@@ -2,283 +2,783 @@ import { storeClient, reconnectMessage } from './client.js';
 import { createGraph } from './graph.js';
 
 const $ = id => document.getElementById(id);
-const types = ['decision','pitfall','pattern','bug','workaround','context'];
+const TYPES = ['decision', 'pitfall', 'pattern', 'bug', 'workaround', 'context'];
+const STATUSES = [['', 'All'], ['active', 'Active'], ['contradicted', 'Contradicted'], ['superseded', 'Superseded'], ['retracted', 'Retracted']];
+const TITLES = { projects: 'Projects', findings: 'Findings', tasks: 'Tasks', graph: 'Graph' };
+
+// The token arrives in the fragment once; keep it out of the address bar and history.
 const token = new URLSearchParams(location.hash.slice(1)).get('t');
 if (location.hash) history.replaceState(null, '', location.pathname + location.search);
-let locked = false;
+
 const stream = new AbortController();
+let locked = false;
 const api = storeClient(token, () => {
+  if (locked) return;
   locked = true;
   stream.abort();
-  message(reconnectMessage);
-  for (const section of document.querySelectorAll('main section, nav')) section.hidden = true;
+  showLocked();
 });
-let view = 'Projects';
-let revision = 0;
-let projectNames = [];
-let editing = false;
-let pendingAction;
-let graphData;
-let focusFinding;
-let timer;
 
-function message(text = '') {
-  $('error').textContent = text;
-  $('error').hidden = !text;
-}
-function safe(fn) {
-  return async event => {
-    try { await fn(event); } catch (err) { message(err.message); }
-  };
-}
-function element(tag, text, name) {
+const state = {
+  view: 'projects',
+  projects: [],
+  loaded: { projects: false, findings: false, tasks: false, graph: false },
+  filters: { project: '', type: '', status: '', q: '', history: false },
+  editing: null,
+  focus: null,
+  newType: '',
+  graph: null,
+  revision: 0,
+};
+
+// ---------- small DOM helpers ----------
+
+function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
-  if (name) node.className = name;
+  for (const [key, value] of Object.entries(props)) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key === 'class') node.className = value;
+    else if (key === 'text') node.textContent = value;
+    else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else if (key in node && typeof value !== 'string') node[key] = value;
+    else node.setAttribute(key, value === true ? '' : value);
+  }
+  for (const child of children.flat()) if (child !== undefined && child !== null && child !== false) node.append(child);
   return node;
 }
-function button(text, run) {
-  const b = element('button', text);
-  b.type = 'button';
-  b.onclick = safe(run);
-  return b;
+
+function icon(name, extra = '') {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', ('icon ' + extra).trim());
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', '#i-' + name);
+  svg.append(use);
+  return svg;
 }
-function options(select, pairs, first) {
+
+const enc = encodeURIComponent;
+const query = params => new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+const plural = (n, one, many = one + 's') => n + ' ' + (n === 1 ? one : many);
+
+function setOptions(select, pairs, first) {
   const old = select.value;
   const items = first === undefined ? pairs : [['', first], ...pairs];
   select.replaceChildren(...items.map(([value, text]) => new Option(text, value)));
-  if (items.some(([value]) => old === value)) select.value = old;
+  if (items.some(([value]) => value === old)) select.value = old;
 }
-const pairs = values => values.map(value => [value, value]);
-const field = (form, key) => form.elements.namedItem(key);
-const endpoint = (row, kind) => kind + '/' + encodeURIComponent(row.project) + '/' + encodeURIComponent(row.id);
-const query = params => new URLSearchParams(Object.entries(params).filter(([,value]) => value)).toString();
 
-function navigate(next) {
-  view = next;
-  editing = false;
-  $('title').textContent = next;
-  for (const section of document.querySelectorAll('main section')) section.hidden = section.id !== next;
-  for (const b of document.querySelectorAll('nav button')) {
+// ---------- dates ----------
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function parseDay(day) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(day || '');
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
+}
+
+function relative(day) {
+  const date = parseDay(day);
+  if (!date) return '';
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const days = Math.round((today - date) / 86400000);
+  if (days <= 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 7) return days + 'd ago';
+  if (days < 35) return Math.floor(days / 7) + 'w ago';
+  const label = MONTHS[date.getMonth()] + ' ' + date.getDate();
+  return date.getFullYear() === today.getFullYear() ? label : label + ', ' + date.getFullYear();
+}
+
+function fullDate(day) {
+  const date = parseDay(day);
+  return date ? date.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) : '';
+}
+
+function timeEl(day) {
+  return el('time', { datetime: day, title: fullDate(day), text: relative(day) });
+}
+
+// ---------- feedback ----------
+
+function toast(text, kind = 'ok') {
+  const node = el('div', { class: 'toast' + (kind === 'error' ? ' error' : ''), role: kind === 'error' ? 'alert' : 'status' },
+    icon(kind === 'error' ? 'alert' : 'check'), el('span', { text }));
+  $('toasts').append(node);
+  setTimeout(() => {
+    node.classList.add('leaving');
+    setTimeout(() => node.remove(), 220);
+  }, kind === 'error' ? 5000 : 2600);
+}
+
+function banner(text) {
+  $('banner-text').textContent = text || '';
+  $('banner').hidden = !text;
+}
+
+// Wraps an async handler: errors become a toast instead of an unhandled rejection.
+function guard(fn, { quiet = false } = {}) {
+  return async (...args) => {
+    try { return await fn(...args); }
+    catch (err) { if (!locked && !quiet) toast(err.message, 'error'); }
+  };
+}
+
+function emptyState(iconName, title, text, action) {
+  return el('div', { class: 'empty' },
+    el('div', { class: 'empty-icon' }, icon(iconName)),
+    el('p', { class: 'empty-title', text: title }),
+    text && el('p', { class: 'empty-text', text }),
+    action);
+}
+
+function showLocked() {
+  for (const section of document.querySelectorAll('.view')) section.hidden = true;
+  for (const id of ['banner', 'new-finding', 'fit']) $(id).hidden = true;
+  for (const c of document.querySelectorAll('.count')) c.textContent = '';
+  for (const b of document.querySelectorAll('.nav-item')) b.hidden = true;
+  $('live').classList.remove('on');
+  $('title').textContent = 'Not connected';
+  $('subtitle').textContent = '';
+  const box = el('div', { class: 'content', id: 'locked' },
+    Object.assign(emptyState('lock', 'This page is not connected to a store', reconnectMessage), { className: 'empty locked' }));
+  $('locked')?.remove();
+  document.querySelector('.main').append(box);
+}
+
+// ---------- skeletons ----------
+
+function skeletonRows(n = 6) {
+  return Array.from({ length: n }, (_, i) => el('div', { class: 'row', 'aria-hidden': 'true' },
+    el('div', { class: 'row-type' }, el('div', { class: 'skeleton sk-badge' })),
+    el('div', { class: 'row-body' },
+      el('div', { class: 'skeleton sk-line ' + (i % 2 ? 'sk-mid' : '') }),
+      el('div', { class: 'skeleton sk-line sk-short' })),
+    el('div')));
+}
+
+function skeletonCards(n = 6) {
+  return Array.from({ length: n }, () => el('div', { class: 'skeleton sk-card', 'aria-hidden': 'true' }));
+}
+
+// ---------- navigation ----------
+
+const views = ['projects', 'findings', 'tasks', 'graph'];
+
+function navigate(next, { refreshNow = true } = {}) {
+  if (locked) return;
+  closeMenu();
+  state.view = next;
+  state.editing = null;
+  $('title').textContent = TITLES[next];
+  for (const v of views) $('view-' + v).hidden = v !== next;
+  for (const b of document.querySelectorAll('.nav-item')) {
     if (b.dataset.view === next) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   }
-  return refresh();
+  $('new-finding').hidden = !(next === 'projects' || next === 'findings');
+  $('fit').hidden = next !== 'graph';
+  updateSubtitle();
+  if (refreshNow) return refresh();
 }
-function showProject(name, id) {
-  $('fp').value = name;
-  $('query').value = '';
-  $('ft').value = $('fs').value = '';
-  $('history').checked = Boolean(id);
-  focusFinding = id;
-  return navigate('Findings');
+
+function updateSubtitle() {
+  const p = state.projects;
+  let text = '';
+  if (state.view === 'projects' && state.loaded.projects) text = plural(p.length, 'project');
+  if (state.view === 'tasks' && state.loaded.projects) text = plural(p.reduce((n, x) => n + x.openTasks, 0), 'open task');
+  $('subtitle').textContent = text;
 }
-function updateProjects(projects) {
-  projectNames = projects.map(p => p.name);
-  for (const id of ['fp', 'tp', 'gp']) options($(id), pairs(projectNames), 'All projects');
-  for (const [form, filter] of [['add-finding','fp'], ['add-task','tp']]) {
-    const select = field($(form), 'project');
-    const previous = select.value;
-    options(select, pairs(projectNames), 'Choose project');
-    if (!previous) select.value = $(filter).value;
+
+function openProject(name, findingId) {
+  state.filters = { project: name, type: '', status: '', q: '', history: Boolean(findingId) };
+  state.focus = findingId || null;
+  syncFilterControls();
+  return navigate('findings');
+}
+
+// ---------- data ----------
+
+async function loadProjects() {
+  const projects = await api.json('projects');
+  state.projects = projects;
+  state.loaded.projects = true;
+  const names = projects.map(p => p.name);
+  $('count-projects').textContent = projects.length ? String(projects.length) : '';
+  const findings = projects.reduce((n, p) => n + p.findings, 0);
+  const open = projects.reduce((n, p) => n + p.openTasks, 0);
+  $('count-findings').textContent = findings ? String(findings) : '';
+  $('count-tasks').textContent = open ? String(open) : '';
+  setOptions($('fp'), names.map(n => [n, n]), 'All projects');
+  setOptions($('gp'), names.map(n => [n, n]), 'All projects');
+  const taskProject = $('add-task').elements.namedItem('project');
+  setOptions(taskProject, names.map(n => [n, n]));
+  if (!taskProject.value && names.length) taskProject.value = names[0];
+  $('project-list').replaceChildren(...names.map(n => el('option', { value: n })));
+  updateSubtitle();
+  return projects;
+}
+
+async function refresh() {
+  if (locked) return;
+  const ticket = ++state.revision;
+  const view = state.view;
+  if (!state.loaded[view]) renderLoading(view);
+  try {
+    await loadProjects();
+    if (ticket !== state.revision) return;
+    if (view === 'projects') await renderProjects(ticket);
+    else if (view === 'findings') await renderFindings(ticket);
+    else if (view === 'tasks') await renderTasks(ticket);
+    else if (view === 'graph') await renderGraph(ticket);
+    state.loaded[view] = true;
+    banner('');
+  } catch (err) {
+    if (locked || ticket !== state.revision) return;
+    banner(err.message || 'Could not load data from the store.');
   }
-  const cards = projects.map(p => {
-    const card = element('article', undefined, 'card');
-    const title = element('h2');
-    title.append(button(p.name, () => showProject(p.name)));
-    card.append(title, element('p', p.summary), element('p', p.findings + ' findings · ' + p.openTasks + ' open tasks · ' + p.doneTasks + ' done', 'meta'));
-    return card;
+}
+
+function renderLoading(view) {
+  if (view === 'projects') $('projects').replaceChildren(...skeletonCards());
+  if (view === 'findings') { $('findings-empty').replaceChildren(); $('findings').replaceChildren(...skeletonRows()); $('findings-meta').textContent = ''; }
+  if (view === 'tasks') $('tasks').replaceChildren(el('div', { class: 'list' }, ...skeletonRows(4)));
+}
+
+// ---------- projects ----------
+
+// Summaries created by default are just "# name"; show real prose only.
+function summaryText(p) {
+  const prose = (p.summary || '').split('\n').filter(line => !/^\s*#/.test(line)).join(' ').replace(/\s+/g, ' ').trim();
+  if (!prose || prose.toLowerCase() === p.name.toLowerCase()) return '';
+  return prose;
+}
+
+async function renderProjects(ticket) {
+  const projects = state.projects;
+  // Last activity: newest finding or task date per project.
+  const [findings, tasks] = await Promise.all([
+    projects.length ? api.json('findings?' + query({ history: '1', limit: '5000' })) : [],
+    projects.length ? api.json('tasks') : [],
+  ]);
+  if (ticket !== state.revision) return;
+  const last = new Map();
+  for (const item of [...findings, ...tasks]) {
+    if ((last.get(item.project) || '') < item.created) last.set(item.project, item.created);
+  }
+  if (!projects.length) {
+    $('projects').replaceChildren(emptyState('projects', 'No projects yet',
+      'Projects appear here once a finding or task is recorded for them.',
+      el('button', { class: 'btn btn-primary', type: 'button', onclick: () => openNewFinding() }, icon('plus'), el('span', { text: 'New finding' }))));
+    return;
+  }
+  $('projects').replaceChildren(...projects.map(p => projectCard(p, last.get(p.name))));
+}
+
+function projectCard(p, lastDay) {
+  const total = p.openTasks + p.doneTasks;
+  const pct = total ? Math.round((p.doneTasks / total) * 20) * 5 : 0;
+  const summary = summaryText(p);
+  const link = el('a', { href: '#', text: p.name, onclick: e => { e.preventDefault(); guard(() => openProject(p.name))(); } });
+  return el('article', { class: 'card' },
+    el('div', { class: 'card-head' },
+      el('span', { class: 'card-mark', 'aria-hidden': 'true', text: p.name.slice(0, 1) }),
+      el('h2', { class: 'card-title' }, link),
+      icon('chevron', 'card-chevron')),
+    summary && el('p', { class: 'card-summary', text: summary }),
+    el('div', { class: 'stats' },
+      stat(p.findings, 'Findings'), stat(p.openTasks, 'Open'), stat(p.doneTasks, 'Done')),
+    total ? el('div', { class: 'progress' },
+      el('div', { class: 'progress-bar', role: 'progressbar', 'aria-label': 'Tasks done', 'aria-valuemin': '0', 'aria-valuemax': String(total), 'aria-valuenow': String(p.doneTasks) },
+        el('div', { class: 'progress-fill w-' + pct }))) : null,
+    el('div', { class: 'card-foot' },
+      el('span', { text: total ? p.doneTasks + ' of ' + plural(total, 'task') + ' done' : 'No tasks' }),
+      lastDay ? el('span', {}, 'Updated ', timeEl(lastDay)) : el('span', { text: 'No activity' })));
+}
+
+function stat(value, label) {
+  return el('div', { class: 'stat' }, el('span', { class: 'stat-value', text: String(value) }), el('span', { class: 'stat-label', text: label }));
+}
+
+// ---------- findings ----------
+
+function buildFilterControls() {
+  const chips = $('type-chips');
+  chips.replaceChildren(...[['', 'All types'], ...TYPES.map(t => [t, t])].map(([value, label]) =>
+    el('button', { type: 'button', class: 'chip' + (value ? ' t-' + value : ''), role: 'radio', 'data-value': value,
+      onclick: () => setFilter('type', value) }, value && el('span', { class: 'swatch', 'aria-hidden': 'true' }), el('span', { text: label }))));
+  $('status-seg').replaceChildren(...STATUSES.map(([value, label]) =>
+    el('button', { type: 'button', role: 'radio', 'data-value': value, text: label, onclick: () => setFilter('status', value) })));
+  radioKeys(chips);
+  radioKeys($('status-seg'));
+}
+
+// Arrow keys move between options in a radio group, like native radios.
+function radioKeys(group) {
+  group.addEventListener('keydown', e => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    const items = [...group.querySelectorAll('[role="radio"]')];
+    const i = items.indexOf(document.activeElement);
+    if (i < 0) return;
+    e.preventDefault();
+    const next = items[(i + (e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? items.length - 1 : 1)) % items.length];
+    next.focus();
+    next.click();
   });
-  $('projects').replaceChildren(...(cards.length ? cards : [element('p', 'No projects in this store.')]));
 }
-function findingRow(f) {
-  const row = element('article');
-  const meta = element('div', [f.project, f.type, f.status, f.created, f.id].filter(Boolean).join(' · '), 'meta');
-  const text = element('p', f.text);
-  const actions = element('div', undefined, 'actions');
-  actions.append(button('Edit', () => edit(row, f)));
-  for (const action of ['Supersede','Retract','Contradict']) actions.append(button(action, () => lifecycle(action, f)));
-  row.append(meta, text);
-  if (f.reason) row.append(element('p', f.reason, 'muted'));
-  row.append(actions);
-  if (f.id === focusFinding) {
-    row.classList.add('focused');
-    row.tabIndex = -1;
-    requestAnimationFrame(() => row.focus());
+
+function syncFilterControls() {
+  const f = state.filters;
+  $('fp').value = f.project;
+  $('query').value = f.q;
+  $('history').checked = f.history;
+  for (const group of [$('type-chips'), $('status-seg')]) {
+    const current = group === $('status-seg') ? f.status : f.type;
+    for (const b of group.querySelectorAll('[role="radio"]')) {
+      const on = b.dataset.value === current;
+      b.setAttribute('aria-checked', String(on));
+      b.tabIndex = on ? 0 : -1;
+    }
   }
+  $('filters-dot').hidden = !(f.type || f.status || f.history);
+}
+
+function setFilter(key, value) {
+  state.filters[key] = value;
+  state.editing = null;
+  syncFilterControls();
+  return guard(refresh)();
+}
+
+async function renderFindings(ticket) {
+  const f = state.filters;
+  const rows = await api.json('findings?' + query({
+    project: f.project, type: f.type, status: f.status, q: f.q.trim(), history: f.history ? '1' : '', limit: '2000',
+  }));
+  if (ticket !== state.revision || state.editing) return;
+  const filtered = f.project || f.type || f.status || f.q.trim();
+  $('findings-meta').textContent = rows.length
+    ? (f.q.trim() ? plural(rows.length, 'result') + ' for “' + f.q.trim() + '”' : plural(rows.length, 'finding'))
+    : '';
+  if (!rows.length) {
+    const any = state.projects.some(p => p.findings > 0);
+    $('findings').replaceChildren();
+    $('findings-empty').replaceChildren(filtered || any
+      ? emptyState('search', 'No findings match', 'Try a different search, or clear the filters.',
+        el('button', { class: 'btn', type: 'button', onclick: () => { state.filters = { project: '', type: '', status: '', q: '', history: false }; syncFilterControls(); guard(refresh)(); } }, el('span', { text: 'Clear filters' })))
+      : emptyState('findings', 'No findings yet', 'Findings are the decisions, pitfalls and patterns worth remembering. Record the first one.',
+        el('button', { class: 'btn btn-primary', type: 'button', onclick: () => openNewFinding() }, icon('plus'), el('span', { text: 'New finding' }))));
+    return;
+  }
+  $('findings-empty').replaceChildren();
+  $('findings').replaceChildren(...rows.map(findingRow));
+  if (state.focus) {
+    const row = $('findings').querySelector('[data-id="' + CSS.escape(state.focus) + '"]');
+    if (row) { row.classList.add('focused'); row.tabIndex = -1; row.focus(); row.scrollIntoView({ block: 'center' }); }
+    state.focus = null;
+  }
+}
+
+function typeBadge(type) {
+  return el('span', { class: 'badge t-' + (type || 'none'), text: type || 'untyped' });
+}
+
+function statusBadge(status) {
+  return status && status !== 'active' ? el('span', { class: 'badge plain s-' + status, text: status }) : null;
+}
+
+function findingRow(f) {
+  const dim = f.status === 'superseded' || f.status === 'retracted';
+  const row = el('div', { class: 'row' + (dim ? ' dim' : '') + (f.status === 'retracted' ? ' retracted' : ''), role: 'listitem', 'data-id': f.id });
+  const note = f.status === 'superseded' && f.supersededBy
+    ? el('p', { class: 'row-note' }, el('b', { text: 'Superseded by ' }), idButton(f.supersededBy))
+    : f.reason ? el('p', { class: 'row-note' }, el('b', { text: f.status === 'contradicted' ? 'Conflict: ' : 'Reason: ' }), el('span', { text: f.reason })) : null;
+  const more = el('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Actions for this finding', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+    onclick: e => openMenu(e.currentTarget, f, row) }, icon('more'));
+  row.append(
+    el('div', { class: 'row-type' }, typeBadge(f.type)),
+    el('div', { class: 'row-body' },
+      el('p', { class: 'row-text', text: f.text }),
+      note,
+      el('div', { class: 'row-meta' },
+        el('button', { type: 'button', class: 'tag', text: f.project, title: 'Show only ' + f.project, onclick: () => setFilter('project', f.project) }),
+        timeEl(f.created),
+        statusBadge(f.status),
+        idButton(f.id))),
+    el('div', { class: 'row-actions' }, more));
   return row;
 }
-function labeled(name, control) {
-  const label = element('label', name);
-  label.append(control);
-  return label;
+
+function idButton(id) {
+  return el('button', { type: 'button', class: 'id', text: id, title: 'Copy id', 'aria-label': 'Copy id ' + id, onclick: () => copy(id) });
 }
-function edit(row, f) {
-  if (editing) return;
-  editing = true;
-  revision++;
-  const form = element('form');
-  const text = element('textarea');
-  text.required = true;
-  text.maxLength = 8000;
+
+async function copy(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Copied ' + text);
+  } catch {
+    toast('Copy failed: select the id and copy it by hand', 'error');
+  }
+}
+
+function startEdit(row, f) {
+  closeMenu();
+  state.editing = f.id;
+  const text = el('textarea', { class: 'input', rows: 3, maxLength: 8000, required: true, 'aria-label': 'Finding text' });
   text.value = f.text;
-  const type = element('select');
-  options(type, pairs(types), 'Untyped');
+  const type = el('select', { class: 'select', 'aria-label': 'Type' });
+  setOptions(type, TYPES.map(t => [t, t]), 'Untyped');
   type.value = f.type || '';
-  const textLabel = labeled('Finding', text);
-  textLabel.className = 'wide';
-  form.append(textLabel, labeled('Type', type), element('button', 'Save'), button('Cancel', () => { editing = false; return refresh(); }));
-  form.onsubmit = safe(async e => {
-    e.preventDefault();
-    await api.json(endpoint(f,'findings'), 'PATCH', { text: text.value, type: type.value || null });
-    editing = false;
+  const cancel = () => { state.editing = null; guard(refresh)(); };
+  const save = guard(async () => {
+    const value = text.value.trim();
+    if (!value) { text.focus(); return; }
+    await api.json('findings/' + enc(f.project) + '/' + enc(f.id), 'PATCH', { text: value, type: type.value || null });
+    state.editing = null;
+    toast('Finding updated');
     await refresh();
   });
-  row.replaceChildren(form);
+  const form = el('form', { class: 'edit', onsubmit: e => { e.preventDefault(); save(); } },
+    text,
+    el('div', { class: 'edit-bar' }, type, el('span', { class: 'spacer' }),
+      el('button', { type: 'button', class: 'btn', text: 'Cancel', onclick: cancel }),
+      el('button', { class: 'btn btn-primary', text: 'Save' })));
+  form.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save(); }
+  });
+  row.replaceChildren(el('div', { class: 'row-type' }, typeBadge(f.type)), form);
   text.focus();
+  text.setSelectionRange(text.value.length, text.value.length);
 }
+
+// ---------- action menu ----------
+
+let menuOwner = null;
+
+function openMenu(button, f, row) {
+  if (menuOwner === button) { closeMenu(); return; }
+  closeMenu();
+  menuOwner = button;
+  button.setAttribute('aria-expanded', 'true');
+  const item = (label, run, cls) => el('button', { type: 'button', role: 'menuitem', class: cls, text: label, tabindex: '-1',
+    onclick: () => { closeMenu(); run(); } });
+  const menu = $('menu');
+  menu.replaceChildren(
+    item('Edit', () => startEdit(row, f)),
+    item('Copy id', () => copy(f.id)),
+    el('hr'),
+    item('Supersede…', () => lifecycle('Supersede', f)),
+    item('Mark contradiction…', () => lifecycle('Contradict', f)),
+    item('Retract…', () => lifecycle('Retract', f), 'danger'));
+  menu.hidden = false;
+  const r = button.getBoundingClientRect();
+  const w = menu.offsetWidth, h = menu.offsetHeight;
+  menu.style.setProperty('left', Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px');
+  menu.style.setProperty('top', (r.bottom + h + 8 > innerHeight ? r.top - h - 4 : r.bottom + 4) + 'px');
+  menu.querySelector('button').focus();
+}
+
+function closeMenu() {
+  if (!menuOwner) return;
+  $('menu').hidden = true;
+  menuOwner.setAttribute('aria-expanded', 'false');
+  const owner = menuOwner;
+  menuOwner = null;
+  if ($('menu').contains(document.activeElement)) owner.focus();
+}
+
+$('menu').addEventListener('keydown', e => {
+  const items = [...$('menu').querySelectorAll('[role="menuitem"]')];
+  const i = items.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+  else if (e.key === 'Home') { e.preventDefault(); items[0].focus(); }
+  else if (e.key === 'End') { e.preventDefault(); items[items.length - 1].focus(); }
+  else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); closeMenu(); }
+});
+document.addEventListener('pointerdown', e => {
+  if (menuOwner && !$('menu').contains(e.target) && !menuOwner.contains(e.target)) closeMenu();
+});
+addEventListener('resize', closeMenu);
+addEventListener('scroll', closeMenu, true);
+
+// ---------- lifecycle dialog ----------
+
+let pending = null;
+const ACTIONS = {
+  Supersede: { title: 'Supersede finding', related: 'Replaced by', reason: false, button: 'Supersede', done: 'Finding superseded' },
+  Contradict: { title: 'Mark contradiction', related: 'Conflicts with', reason: true, button: 'Mark contradiction', done: 'Contradiction recorded' },
+  Retract: { title: 'Retract finding', related: null, reason: true, button: 'Retract', done: 'Finding retracted' },
+};
+
 async function lifecycle(action, f) {
-  const related = action !== 'Retract';
-  const reason = action !== 'Supersede';
-  if (related) {
+  const spec = ACTIONS[action];
+  if (spec.related) {
     const others = await api.json('findings?' + query({ project: f.project, history: '1', limit: '2000' }));
-    options($('related'), others.filter(other => other.id !== f.id).map(other => [other.id, other.id + ' · ' + other.text.slice(0,100)]), 'Choose finding');
+    setOptions($('related'), others.filter(o => o.id !== f.id).map(o => [o.id, o.text.slice(0, 90) + (o.text.length > 90 ? '…' : '') + '  ·  ' + o.id]), 'Choose a finding');
   }
-  $('related-label').hidden = !related;
-  $('related').required = related;
-  $('reason-label').hidden = !reason;
-  $('reason').required = reason;
+  $('related-label').hidden = !spec.related;
+  $('related-caption').textContent = spec.related || '';
+  $('related').required = Boolean(spec.related);
+  $('reason-label').hidden = !spec.reason;
+  $('reason').required = spec.reason;
   $('reason').value = '';
-  $('action-title').textContent = action + ' finding';
+  $('action-error').hidden = true;
+  $('action-title').textContent = spec.title;
   $('action-text').textContent = f.text;
-  $('apply-action').textContent = action;
-  pendingAction = { action, f };
+  $('apply-action').textContent = spec.button;
+  $('apply-action').className = 'btn ' + (action === 'Retract' ? 'btn-danger' : 'btn-primary');
+  pending = { action, f };
   $('action').showModal();
+  (spec.related ? $('related') : $('reason')).focus();
 }
-$('action-form').onsubmit = safe(async e => {
+
+$('action-form').addEventListener('submit', guard(async e => {
   e.preventDefault();
-  const { action, f } = pendingAction;
+  const { action, f } = pending;
   const id = $('related').value;
-  const reason = $('reason').value;
+  const reason = $('reason').value.trim();
   const body = action === 'Supersede' ? { byId: id } : action === 'Retract' ? { reason } : { otherId: id, reason };
   try {
-    await api.json(endpoint(f,'findings') + '/' + action.toLowerCase(), 'POST', body);
+    await api.json('findings/' + enc(f.project) + '/' + enc(f.id) + '/' + action.toLowerCase(), 'POST', body);
   } catch (err) {
-    $('action-text').textContent = f.text + '\n' + err.message;
-    throw err;
+    $('action-error').textContent = err.message;
+    $('action-error').hidden = false;
+    return;
   }
   $('action').close();
+  toast(ACTIONS[action].done);
   await refresh();
-});
-$('cancel-action').onclick = () => $('action').close();
+}));
+for (const id of ['cancel-action', 'action-close']) $(id).addEventListener('click', () => $('action').close());
 
-function taskRow(task) {
-  const row = element('article');
-  row.append(element('div', task.project + ' · ' + (task.done ? 'Done' : 'Open'), 'meta'), element('p', task.text, task.done ? 'done' : ''));
-  if (!task.done) row.append(button('Mark done', async () => {
-    await api.json(endpoint(task,'tasks') + '/done', 'POST', {});
+// ---------- new finding dialog ----------
+
+function buildNewTypeChips() {
+  const group = $('new-type');
+  group.replaceChildren(...[['', 'Untyped'], ...TYPES.map(t => [t, t])].map(([value, label]) =>
+    el('button', { type: 'button', class: 'chip' + (value ? ' t-' + value : ''), role: 'radio', 'data-value': value,
+      onclick: () => { state.newType = value; syncNewType(); } }, value && el('span', { class: 'swatch', 'aria-hidden': 'true' }), el('span', { text: label }))));
+  radioKeys(group);
+}
+
+function syncNewType() {
+  for (const b of $('new-type').querySelectorAll('[role="radio"]')) {
+    const on = b.dataset.value === state.newType;
+    b.setAttribute('aria-checked', String(on));
+    b.tabIndex = on ? 0 : -1;
+  }
+}
+
+function openNewFinding() {
+  if (locked) return;
+  const form = $('add-finding');
+  form.reset();
+  state.newType = '';
+  syncNewType();
+  form.elements.namedItem('project').value = state.filters.project || (state.projects.length === 1 ? state.projects[0].name : '');
+  $('new-count').textContent = '0 / 8000';
+  $('finding-dialog').showModal();
+  (form.elements.namedItem('project').value ? form.elements.namedItem('text') : form.elements.namedItem('project')).focus();
+}
+
+$('add-finding').elements.namedItem('text').addEventListener('input', e => {
+  $('new-count').textContent = e.target.value.length + ' / 8000';
+});
+$('add-finding').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('add-finding').requestSubmit(); }
+});
+$('add-finding').addEventListener('submit', guard(async e => {
+  e.preventDefault();
+  const form = $('add-finding');
+  const project = form.elements.namedItem('project').value.trim();
+  const text = form.elements.namedItem('text').value.trim();
+  if (!project || !text) return;
+  const body = { project, text };
+  if (state.newType) body.type = state.newType;
+  $('finding-submit').disabled = true;
+  try {
+    await api.json('findings', 'POST', body);
+  } finally {
+    $('finding-submit').disabled = false;
+  }
+  $('finding-dialog').close();
+  toast('Finding added to ' + project);
+  if (state.view === 'projects') await refresh();
+  else { state.filters.project = state.filters.project && state.filters.project !== project ? project : state.filters.project; syncFilterControls(); await refresh(); }
+}));
+for (const id of ['finding-cancel', 'finding-close']) $(id).addEventListener('click', () => $('finding-dialog').close());
+$('new-finding').addEventListener('click', openNewFinding);
+
+// ---------- tasks ----------
+
+async function renderTasks(ticket) {
+  const tasks = await api.json('tasks');
+  if (ticket !== state.revision) return;
+  if (!tasks.length) {
+    $('tasks').replaceChildren(emptyState('tasks', 'Nothing to do',
+      state.projects.length ? 'Add a task above. It stays here until you tick it off.' : 'Tasks belong to a project. Record a finding first to create one.'));
+    return;
+  }
+  const groups = new Map();
+  for (const t of tasks) {
+    if (!groups.has(t.project)) groups.set(t.project, []);
+    groups.get(t.project).push(t);
+  }
+  const names = [...groups.keys()].sort((a, b) => {
+    const openA = groups.get(a).some(t => !t.done), openB = groups.get(b).some(t => !t.done);
+    return openA === openB ? a.localeCompare(b) : openA ? -1 : 1;
+  });
+  $('tasks').replaceChildren(...names.map(name => taskGroup(name, groups.get(name))));
+}
+
+function taskGroup(name, tasks) {
+  const open = tasks.filter(t => !t.done).sort((a, b) => b.created.localeCompare(a.created));
+  const done = tasks.filter(t => t.done);
+  return el('section', { class: 'group', 'aria-label': name },
+    el('div', { class: 'group-head' },
+      el('h2', { class: 'group-title', text: name }),
+      el('span', { class: 'group-count', text: open.length ? plural(open.length, 'open task') : 'All done' })),
+    open.length ? el('div', { class: 'list', role: 'list' }, ...open.map(taskRow)) : null,
+    done.length ? el('details', { class: 'completed' },
+      el('summary', {}, icon('chevron'), el('span', { text: 'Completed (' + done.length + ')' })),
+      el('div', { class: 'list', role: 'list' }, ...done.map(taskRow))) : null);
+}
+
+function taskRow(t) {
+  const box = el('input', { type: 'checkbox', checked: t.done, disabled: t.done, 'aria-label': (t.done ? 'Done: ' : 'Mark done: ') + t.text });
+  box.addEventListener('change', guard(async () => {
+    box.disabled = true;
+    try {
+      await api.json('tasks/' + enc(t.project) + '/' + enc(t.id) + '/done', 'POST', {});
+    } catch (err) {
+      box.checked = false;
+      box.disabled = false;
+      throw err;
+    }
+    toast('Task completed');
     await refresh();
   }));
-  return row;
+  return el('div', { class: 'task' + (t.done ? ' done' : ''), role: 'listitem' },
+    el('span', { class: 'check' }, box, icon('check')),
+    el('span', { class: 'task-text', text: t.text }),
+    el('span', { class: 'task-date' }, timeEl(t.created)));
 }
+
+$('add-task').addEventListener('submit', guard(async e => {
+  e.preventDefault();
+  const form = $('add-task');
+  const text = form.elements.namedItem('text').value.trim();
+  const project = form.elements.namedItem('project').value;
+  if (!text || !project) return;
+  await api.json('tasks', 'POST', { project, text });
+  form.elements.namedItem('text').value = '';
+  toast('Task added to ' + project);
+  await refresh();
+}));
+
+// ---------- graph ----------
+
 let selectedNode;
 const graph = createGraph($('canvas'), $('tip'), inspectNode);
-for (const type of types) $('swatches').append(element('li', type, type));
+$('swatches').replaceChildren(...TYPES.map(t => el('li', { class: 't-' + t }, el('span', { class: 'shape', 'aria-hidden': 'true' }), t)));
 
 function inspectNode(node) {
   selectedNode = node;
   $('nodes').value = node?.id || '';
   $('node-open').hidden = !node || node.kind === 'term';
   if (!node) {
-    $('node-detail').textContent = 'Select a node to inspect it.';
+    $('node-detail').replaceChildren(el('p', { class: 'node-empty', text: 'Click a node to see its details.' }));
     return;
   }
-  const fields = [node.kind, node.type, node.status].filter(Boolean);
-  const detail = [element('p', fields.join(' · '), 'meta'), element('p', node.label)];
-  if (node.kind === 'finding') detail.push(element('p', node.project + ' · ' + node.id, 'meta'));
-  if (node.kind === 'project') detail.push(element('p', (node.weight ?? 0) + ' findings', 'muted'));
+  const meta = el('div', { class: 'row-meta' });
+  if (node.kind === 'finding') meta.append(typeBadge(node.type), statusBadge(node.status) || '', el('span', { class: 'tag', text: node.project }));
+  else meta.append(el('span', { class: 'tag', text: node.kind === 'term' ? 'shared term' : 'project' }));
+  const detail = [meta, el('p', { text: node.label })];
+  if (node.kind === 'project') detail.push(el('p', { class: 'node-empty', text: plural(node.weight ?? 0, 'finding') }));
+  if (node.kind === 'term') detail.push(el('p', { class: 'node-empty', text: 'Strength ' + (node.weight ?? 0) }));
   $('node-detail').replaceChildren(...detail);
-  $('node-open').textContent = 'Open ' + node.kind;
+  $('node-open').textContent = node.kind === 'project' ? 'Open project' : 'Open finding';
 }
-$('node-open').onclick = safe(() => {
-  if (selectedNode?.kind === 'project') return showProject(selectedNode.project || selectedNode.label);
-  if (selectedNode?.kind === 'finding') return showProject(selectedNode.project, selectedNode.id);
-});
-function drawGraph() {
-  if (!graphData) return;
-  const nodes = graph.update(graphData, $('gp').value, $('terms').checked);
-  options($('nodes'), nodes.map(n => [n.id, n.label]), 'Choose node');
-  graph.select(nodes.find(n => n.id === selectedNode?.id) || nodes.find(n => n.kind === 'project'));
-  $('graph-info').textContent = nodes.length + ' nodes' + (graphData.truncated ? ' · Store graph capped at 2,000 nodes' : '');
-}
-$('nodes').onchange = () => graph.select(graphData.nodes.find(n => n.id === $('nodes').value));
-$('fit').onclick = () => graph.fit();
-$('gp').onchange = $('terms').onchange = drawGraph;
 
-async function refresh() {
-  if (locked) return;
-  const ticket = ++revision;
-  const projects = await api.json('projects');
-  if (ticket !== revision) return;
-  updateProjects(projects);
-  if (view === 'Findings') {
-    const rows = await api.json('findings?' + query({ project: $('fp').value, type: $('ft').value, status: $('fs').value,
-      q: $('query').value.trim(), history: $('history').checked ? '1' : '', limit: '2000' }));
-    if (ticket !== revision || editing) return;
-    $('findings').replaceChildren(...(rows.length ? rows.map(findingRow) : [element('p','No matching findings.')]));
-    focusFinding = undefined;
-  } else if (view === 'Tasks') {
-    const rows = await api.json('tasks?' + query({ project: $('tp').value }));
-    if (ticket !== revision) return;
-    $('tasks').replaceChildren(...(rows.length ? rows.map(taskRow) : [element('p','No matching tasks.')]));
-  } else if (view === 'Graph') {
-    const data = await api.json('graph');
-    if (ticket !== revision) return;
-    graphData = data;
-    drawGraph();
-  }
-  message();
-}
-for (const b of document.querySelectorAll('nav button')) b.onclick = safe(() => navigate(b.dataset.view));
-for (const id of ['fp','ft','fs','tp','history']) $(id).onchange = safe(() => {
-  editing = false;
-  if (id === 'fp' || id === 'tp') field($(id === 'fp' ? 'add-finding' : 'add-task'),'project').value = $(id).value;
-  return refresh();
-});
-$('query').oninput = () => {
-  clearTimeout(timer);
-  editing = false;
-  revision++;
-  timer = setTimeout(safe(refresh), 130);
-};
-document.addEventListener('keydown', safe(async e => {
-  if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || $('action').open || e.target.closest('input,select,textarea,[contenteditable]') || locked) return;
-  e.preventDefault();
-  if (view !== 'Findings') await navigate('Findings');
-  $('query').focus();
+$('node-open').addEventListener('click', guard(() => {
+  if (selectedNode?.kind === 'project') return openProject(selectedNode.project || selectedNode.label);
+  if (selectedNode?.kind === 'finding') return openProject(selectedNode.project, selectedNode.id);
 }));
-options($('ft'), pairs(types), 'All types');
-options($('fs'), pairs(['active','contradicted','superseded','retracted']), 'All statuses');
-options(field($('add-finding'),'type'), pairs(types), 'Untyped');
-for (const [id, route] of [['add-finding','findings'],['add-task','tasks']]) {
-  const form = $(id);
-  form.onsubmit = safe(async e => {
-    e.preventDefault();
-    const body = Object.fromEntries(new FormData(form));
-    if (!body.type) delete body.type;
-    await api.json(route, 'POST', body);
-    field(form,'text').value = '';
-    $(id === 'add-finding' ? 'fp' : 'tp').value = body.project;
-    await refresh();
-  });
+
+async function renderGraph(ticket) {
+  const data = await api.json('graph');
+  if (ticket !== state.revision) return;
+  state.graph = data;
+  drawGraph();
 }
+
+function drawGraph() {
+  if (!state.graph) return;
+  const nodes = graph.update(state.graph, $('gp').value, $('terms').checked);
+  setOptions($('nodes'), nodes.map(n => [n.id, (n.kind === 'finding' ? '' : n.kind + ': ') + (n.label.length > 60 ? n.label.slice(0, 59) + '…' : n.label)]), 'Choose a node');
+  graph.select(nodes.find(n => n.id === selectedNode?.id) || nodes.find(n => n.kind === 'project'));
+  $('graph-info').textContent = plural(nodes.length, 'node') + (state.graph.truncated ? ' · capped at 2,000' : '');
+}
+
+$('nodes').addEventListener('change', () => graph.select(state.graph.nodes.find(n => n.id === $('nodes').value)));
+$('fit').addEventListener('click', () => graph.fit());
+$('gp').addEventListener('change', drawGraph);
+$('terms').addEventListener('change', drawGraph);
+
+// ---------- wiring ----------
+
+for (const b of document.querySelectorAll('.nav-item')) b.addEventListener('click', () => navigate(b.dataset.view));
+$('banner-retry').addEventListener('click', () => guard(refresh)());
+
+$('fp').addEventListener('change', () => setFilter('project', $('fp').value));
+$('history').addEventListener('change', () => setFilter('history', $('history').checked));
+let searchTimer;
+$('query').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  state.filters.q = $('query').value;
+  searchTimer = setTimeout(guard(refresh), 140);
+});
+$('query').addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('query').value) { e.preventDefault(); $('query').value = ''; setFilter('q', ''); }
+});
+$('filters-toggle').addEventListener('click', () => {
+  const open = $('filter-row').classList.toggle('open');
+  $('filters-toggle').setAttribute('aria-expanded', String(open));
+});
+
+document.addEventListener('keydown', e => {
+  if (locked || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (document.querySelector('dialog[open]') || e.target.closest('input, select, textarea, [contenteditable]')) return;
+  if (e.key === '/') {
+    e.preventDefault();
+    const go = state.view === 'findings' ? Promise.resolve() : navigate('findings');
+    go.then(() => $('query').focus());
+  } else if (e.key === 'n' && (state.view === 'findings' || state.view === 'projects')) {
+    e.preventDefault();
+    openNewFinding();
+  }
+});
 
 async function watch() {
   while (!stream.signal.aborted) {
-    try { await api.events(stream.signal, safe(refresh)); }
-    catch (err) { if (stream.signal.aborted) return; message(err.message); }
+    try {
+      $('live').classList.add('on');
+      await api.events(stream.signal, guard(refresh, { quiet: true }));
+    } catch {
+      if (stream.signal.aborted) return;
+    }
+    $('live').classList.remove('on');
     await new Promise(done => setTimeout(done, 1500));
-    if (!stream.signal.aborted) await safe(refresh)();
+    if (!stream.signal.aborted) await guard(refresh, { quiet: true })();
   }
 }
-safe(async () => { await refresh(); await watch(); })();
+
+buildFilterControls();
+buildNewTypeChips();
+syncFilterControls();
+navigate('projects', { refreshNow: false });
+guard(async () => { await refresh(); await watch(); }, { quiet: true })();

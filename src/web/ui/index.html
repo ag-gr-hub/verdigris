@@ -2,60 +2,188 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<title>Verdigris · Store viewer</title>
+<meta name="color-scheme" content="light dark">
+<title>Verdigris</title>
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="./style.css">
 <script type="module" src="./app.js"></script>
 </head>
 <body>
-<header><div class="brand"><span class="mark" aria-hidden="true">V</span>Verdigris</div><span class="store">Local store</span></header>
-<div class="layout">
-<nav aria-label="Store views">
-<button data-view="Projects" aria-current="page">Projects</button>
-<button data-view="Findings">Findings</button>
-<button data-view="Tasks">Tasks</button>
-<button data-view="Graph">Graph</button>
-</nav>
-<main>
-<p id="error" role="alert" hidden></p>
-<h1 id="title">Projects</h1>
-<section id="Projects" aria-label="Projects"><div id="projects" class="cards"></div></section>
-<section id="Findings" aria-label="Findings" hidden>
-<div class="filters">
-<label>Project<select id="fp"></select></label>
-<label>Type<select id="ft"></select></label>
-<label>Status<select id="fs"></select></label>
-<label>Search<input type="search" id="query" placeholder="Search findings"></label>
-<label class="check"><input type="checkbox" id="history">Show history</label>
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-logo" viewBox="0 0 24 24"><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7z" fill="currentColor" opacity=".18"/><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7zM12 12l8.5-5M12 12v9.5M12 12 3.5 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="i-projects" viewBox="0 0 24 24"><path d="M3.5 6.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+  <symbol id="i-findings" viewBox="0 0 24 24"><path d="M8 6.5h12M8 12h12M8 17.5h12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="4.2" cy="6.5" r="1.2" fill="currentColor"/><circle cx="4.2" cy="12" r="1.2" fill="currentColor"/><circle cx="4.2" cy="17.5" r="1.2" fill="currentColor"/></symbol>
+  <symbol id="i-tasks" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m8 12.2 2.8 2.8L16.2 9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-graph" viewBox="0 0 24 24"><circle cx="6" cy="6.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="18" cy="8" r="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="10" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m8.4 7.2 7.2.6M7 8.8l2 6.9M16.4 10l-4.6 6" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="18.5" cy="12" r="1.7" fill="currentColor"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5v5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="16.6" r="1.1" fill="currentColor"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5.5 12.5 4.2 4.2 8.8-9.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+</svg>
+
+<div class="app">
+  <nav class="rail" aria-label="Views">
+    <div class="brand"><svg class="icon logo" aria-hidden="true"><use href="#i-logo"/></svg><span>Verdigris</span></div>
+    <button type="button" class="nav-item" data-view="projects" aria-current="page">
+      <svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg><span class="nav-label">Projects</span><span class="count" id="count-projects"></span>
+    </button>
+    <button type="button" class="nav-item" data-view="findings">
+      <svg class="icon" aria-hidden="true"><use href="#i-findings"/></svg><span class="nav-label">Findings</span><span class="count" id="count-findings"></span>
+    </button>
+    <button type="button" class="nav-item" data-view="tasks">
+      <svg class="icon" aria-hidden="true"><use href="#i-tasks"/></svg><span class="nav-label">Tasks</span><span class="count" id="count-tasks"></span>
+    </button>
+    <button type="button" class="nav-item" data-view="graph">
+      <svg class="icon" aria-hidden="true"><use href="#i-graph"/></svg><span class="nav-label">Graph</span>
+    </button>
+    <div class="rail-foot"><span class="live" id="live" title="Live updates">Live</span></div>
+  </nav>
+
+  <div class="main">
+    <header class="topbar">
+      <svg class="icon logo top-logo" aria-hidden="true"><use href="#i-logo"/></svg>
+      <h1 id="title">Projects</h1>
+      <span class="subtitle" id="subtitle"></span>
+      <div class="top-actions">
+        <button type="button" class="btn btn-ghost" id="fit" hidden><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg><span>Fit</span></button>
+        <button type="button" class="btn btn-primary" id="new-finding"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span>New finding</span></button>
+      </div>
+    </header>
+
+    <div class="banner" id="banner" role="alert" hidden>
+      <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
+      <p id="banner-text"></p>
+      <button type="button" class="btn btn-small" id="banner-retry">Retry</button>
+    </div>
+
+    <section class="view" id="view-projects" aria-labelledby="title">
+      <div class="content"><div class="project-grid" id="projects"></div></div>
+    </section>
+
+    <section class="view" id="view-findings" aria-labelledby="title" hidden>
+      <div class="toolbar">
+        <div class="toolbar-row">
+          <label class="search">
+            <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+            <span class="sr-only">Search findings</span>
+            <input type="search" id="query" placeholder="Search findings" autocomplete="off" spellcheck="false">
+            <kbd aria-hidden="true">/</kbd>
+          </label>
+          <label class="select-wrap"><span class="sr-only">Project</span><select id="fp" class="select"></select></label>
+          <button type="button" class="btn btn-ghost filters-toggle" id="filters-toggle" aria-expanded="false" aria-controls="filter-row">
+            <svg class="icon" aria-hidden="true"><use href="#i-filter"/></svg><span>Filters</span><span class="dot" id="filters-dot" hidden></span>
+          </button>
+        </div>
+        <div class="toolbar-row filter-row" id="filter-row">
+          <div class="chips" role="radiogroup" aria-label="Type" id="type-chips"></div>
+          <div class="segmented" role="radiogroup" aria-label="Status" id="status-seg"></div>
+          <label class="switch"><input type="checkbox" role="switch" id="history"><span class="track" aria-hidden="true"></span><span>Show history</span></label>
+        </div>
+      </div>
+      <div class="content">
+        <p class="result-meta" id="findings-meta" aria-live="polite"></p>
+        <div id="findings-empty"></div>
+        <div class="list" id="findings" role="list"></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-tasks" aria-labelledby="title" hidden>
+      <div class="toolbar">
+        <form class="toolbar-row add-task" id="add-task">
+          <label class="grow input-wrap"><span class="sr-only">New task</span><input name="text" required maxlength="8000" placeholder="Add a task and press Enter" autocomplete="off"></label>
+          <label class="select-wrap"><span class="sr-only">Project for the new task</span><select name="project" class="select" required></select></label>
+          <button class="btn btn-primary"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span>Add</span></button>
+        </form>
+      </div>
+      <div class="content"><div id="tasks"></div></div>
+    </section>
+
+    <section class="view view-graph" id="view-graph" aria-labelledby="title" hidden>
+      <div class="toolbar">
+        <div class="toolbar-row">
+          <label class="select-wrap"><span class="sr-only">Project</span><select id="gp" class="select"></select></label>
+          <label class="switch"><input type="checkbox" role="switch" checked id="terms"><span class="track" aria-hidden="true"></span><span>Shared terms</span></label>
+          <span class="toolbar-note" id="graph-info"></span>
+        </div>
+      </div>
+      <div class="graph-layout">
+        <div class="plot"><canvas id="canvas" aria-label="Graph of projects, findings and shared terms"></canvas><output id="tip"></output></div>
+        <aside class="inspector" aria-label="Graph inspector">
+          <div class="panel">
+            <h2 class="panel-title">Node</h2>
+            <label class="field"><span class="field-label">Select node</span><select id="nodes" class="select"></select></label>
+            <div id="node-detail" class="node-detail" aria-live="polite"></div>
+            <button type="button" class="btn btn-small" id="node-open" hidden>Open</button>
+          </div>
+          <div class="panel legend">
+            <h2 class="panel-title">Legend</h2>
+            <ul class="legend-list" id="shapes">
+              <li><span class="shape shape-project" aria-hidden="true"></span>Project</li>
+              <li><span class="shape shape-term" aria-hidden="true"></span>Shared term</li>
+              <li><span class="shape shape-dim" aria-hidden="true"></span>Superseded or retracted</li>
+              <li><span class="shape shape-dash" aria-hidden="true"></span>Contradicts</li>
+            </ul>
+            <ul class="legend-list legend-types" id="swatches"></ul>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </div>
 </div>
-<details><summary>Add finding</summary><form id="add-finding">
-<label>Project<select name="project" required></select></label><label>Type<select name="type"></select></label>
-<label class="wide">Finding<textarea name="text" required maxlength="8000"></textarea></label><button>Add finding</button>
-</form></details>
-<div id="findings" class="rows"></div></section>
-<section id="Tasks" aria-label="Tasks" hidden>
-<div class="filters"><label>Project<select id="tp"></select></label></div>
-<form id="add-task"><label>Project<select name="project" required></select></label><label class="grow">Task<input name="text" required maxlength="8000"></label><button>Add task</button></form>
-<div id="tasks" class="rows"></div></section>
-<section id="Graph" aria-label="Graph" hidden>
-<div class="filters"><label>Project<select id="gp"></select></label><label class="check"><input type="checkbox" checked id="terms">Shared terms</label>
-<button id="fit">Fit graph</button></div>
-<div class="graph-layout">
-<div class="plot"><canvas id="canvas" aria-label="Graph of projects, findings and shared terms"></canvas><output id="tip"></output></div>
-<aside class="inspector" aria-label="Graph inspector">
-<div><h2>Node details</h2><label>Select node<select id="nodes"></select></label>
-<div id="node-detail" aria-live="polite"></div><button id="node-open" hidden>Open</button></div>
-<div class="legend"><h3>Legend</h3><ul id="shapes"><li class="project">Project</li><li class="term">Shared term</li><li class="untyped">Finding · untyped</li></ul>
-<h4>Finding types</h4><ul id="swatches"></ul></div>
-<p class="meta" id="graph-info"></p>
-</aside></div>
-</section>
-</main>
-</div>
-<dialog id="action"><form id="action-form"><h2 id="action-title"></h2><p id="action-text"></p>
-<label id="related-label">Related finding<select id="related"></select></label>
-<label id="reason-label">Reason<textarea id="reason" maxlength="8000"></textarea></label>
-<div class="actions"><button id="apply-action">Apply</button><button type="button" id="cancel-action">Cancel</button></div>
-</form></dialog>
-</body></html>
+
+<div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
+<div class="menu" id="menu" role="menu" aria-label="Finding actions" hidden></div>
+
+<dialog class="dialog" id="finding-dialog" aria-labelledby="finding-dialog-title">
+  <form id="add-finding" method="dialog">
+    <header class="dialog-head">
+      <h2 id="finding-dialog-title">New finding</h2>
+      <button type="button" class="icon-btn" id="finding-close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </header>
+    <div class="dialog-body">
+      <label class="field"><span class="field-label">Project</span>
+        <input name="project" list="project-list" required maxlength="100" pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" autocomplete="off" class="input" placeholder="billing">
+        <span class="field-hint">Pick an existing project or type a new name.</span>
+      </label>
+      <datalist id="project-list"></datalist>
+      <fieldset class="field"><legend class="field-label">Type</legend><div class="chips" id="new-type" role="radiogroup" aria-label="Type"></div></fieldset>
+      <label class="field"><span class="field-label">Finding</span>
+        <textarea name="text" required maxlength="8000" rows="5" class="input" placeholder="What did you learn?"></textarea>
+        <span class="field-hint" id="new-count">0 / 8000</span>
+      </label>
+    </div>
+    <footer class="dialog-foot">
+      <button type="button" class="btn" id="finding-cancel">Cancel</button>
+      <button class="btn btn-primary" id="finding-submit">Add finding</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="action" aria-labelledby="action-title">
+  <form id="action-form" method="dialog">
+    <header class="dialog-head">
+      <h2 id="action-title"></h2>
+      <button type="button" class="icon-btn" id="action-close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </header>
+    <div class="dialog-body">
+      <blockquote class="quote" id="action-text"></blockquote>
+      <label class="field" id="related-label"><span class="field-label" id="related-caption">Related finding</span><select id="related" class="select"></select></label>
+      <label class="field" id="reason-label"><span class="field-label">Reason</span><textarea id="reason" maxlength="8000" rows="3" class="input"></textarea></label>
+      <p class="form-error" id="action-error" role="alert" hidden></p>
+    </div>
+    <footer class="dialog-foot">
+      <button type="button" class="btn" id="cancel-action">Cancel</button>
+      <button class="btn btn-primary" id="apply-action">Apply</button>
+    </footer>
+  </form>
+</dialog>
+</body>
+</html>

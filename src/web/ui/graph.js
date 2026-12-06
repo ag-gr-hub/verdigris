@@ -1,4 +1,14 @@
-const palette = { decision:'#529674', pitfall:'#cd7755', pattern:'#568fb4', bug:'#bc636e', workaround:'#a8863e', context:'#9984b0' };
+// Colours come from the stylesheet so the canvas follows the theme and the badges.
+const TYPE_NAMES = ['decision','pitfall','pattern','bug','workaround','context'];
+function readTheme() {
+  const css = getComputedStyle(document.documentElement);
+  const v = name => css.getPropertyValue(name).trim();
+  const types = {};
+  for (const t of TYPE_NAMES) types[t] = v('--t-' + t);
+  return { types, none: v('--t-none'), project: v('--graph-project'), term: v('--graph-term'), edge: v('--graph-edge'),
+    surface: v('--surface'), label: v('--text-2'), ring: v('--text'), contradicts: v('--t-bug'), supersedes: v('--text-3'),
+    font: v('--font') || 'system-ui' };
+}
 export function graphSubset(data, project, terms) {
   const members = new Set(data.nodes.filter(n => !project || n.project === project || (n.kind === 'project' && n.label === project)).map(n => n.id));
   if (project && terms) {
@@ -16,6 +26,7 @@ export function createGraph(canvas, tip, inspectNode) {
   let drag, hover, selected, frame, remaining = 0, autoFit = true;
   let priorities = [];
   const colors = matchMedia('(prefers-color-scheme: dark)');
+  let theme = readTheme();
   function radius(n) {
     if (n.kind === 'project') return 8;
     if (n.kind === 'term') return Math.min(8, 3 + Math.sqrt(n.weight || 1) * .5);
@@ -32,11 +43,11 @@ export function createGraph(canvas, tip, inspectNode) {
   }
   function labels(muted) {
     const boxes = [];
-    ctx.font = '12px system-ui';
+    ctx.font = '500 12px ' + theme.font;
     ctx.lineWidth = 4;
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = colors.matches ? '#1b2c27' : '#fffffa';
-    ctx.fillStyle = muted;
+    ctx.strokeStyle = theme.surface;
+    ctx.fillStyle = theme.label;
     const candidates = new Set([hover,selected,...priorities]);
     for (const n of candidates) {
       if (!n || boxes.length >= 64) continue;
@@ -66,13 +77,13 @@ export function createGraph(canvas, tip, inspectNode) {
       n.sx = width/2 + panX + zoom*n.x;
       n.sy = height/2 + panY + zoom*n.y;
     }
-    const muted = colors.matches ? '#a8beb3' : '#50665a';
+    const muted = theme.edge;
     for (const kind of ['shares','in','supersedes','contradicts']) {
       ctx.beginPath();
-      ctx.lineWidth = kind === 'in' ? 1 : .8;
+      ctx.lineWidth = kind === 'in' ? 1 : kind === 'shares' ? .8 : 1.4;
       ctx.setLineDash(kind === 'contradicts' ? [5,4] : []);
-      ctx.strokeStyle = kind === 'contradicts' ? '#bc636e' : kind === 'supersedes' ? '#a8863e' : muted;
-      ctx.globalAlpha = kind === 'shares' ? (nodes.length > 100 ? .065 : .26) : kind === 'in' ? .32 : .8;
+      ctx.strokeStyle = kind === 'contradicts' ? theme.contradicts : kind === 'supersedes' ? theme.supersedes : muted;
+      ctx.globalAlpha = kind === 'shares' ? (nodes.length > 100 ? .08 : .3) : kind === 'in' ? .45 : .9;
       for (const link of links) if (link.kind === kind) {
         ctx.moveTo(link.a.sx,link.a.sy);
         ctx.lineTo(link.b.sx,link.b.sy);
@@ -82,17 +93,18 @@ export function createGraph(canvas, tip, inspectNode) {
     ctx.setLineDash([]);
     for (const n of nodes) {
       const r = radius(n), x = n.sx, y = n.sy;
-      ctx.globalAlpha = n.status === 'superseded' || n.status === 'retracted' ? .4 : 1;
-      ctx.fillStyle = n.kind === 'project' ? (colors.matches ? '#b2e5b9' : '#24583c') : n.kind === 'term' ? '#aa8442' : palette[n.type] || muted;
+      ctx.globalAlpha = n.status === 'superseded' || n.status === 'retracted' ? .35 : 1;
+      ctx.fillStyle = n.kind === 'project' ? theme.project : n.kind === 'term' ? theme.term : theme.types[n.type] || theme.none;
       ctx.beginPath();
       if (n.kind === 'project') ctx.rect(x-r,y-r,2*r,2*r);
       else if (n.kind === 'term') { ctx.moveTo(x,y-r);ctx.lineTo(x+r,y);ctx.lineTo(x,y+r);ctx.lineTo(x-r,y);ctx.closePath(); }
       else ctx.arc(x,y,r,0,Math.PI*2);
       ctx.fill();
+      if (n.kind !== 'term') { ctx.strokeStyle = theme.surface; ctx.lineWidth = 1.5; ctx.stroke(); }
     }
     ctx.globalAlpha = 1;
     for (const n of new Set([selected,hover])) if (n) {
-      ctx.strokeStyle = muted;
+      ctx.strokeStyle = theme.ring;
       ctx.lineWidth = 1.5;
       ctx.beginPath();ctx.arc(n.sx,n.sy,radius(n)+5,0,Math.PI*2);ctx.stroke();
     }
@@ -208,7 +220,7 @@ export function createGraph(canvas, tip, inspectNode) {
     paint();
   }, { passive:false });
   new ResizeObserver(resize).observe(canvas);
-  colors.addEventListener('change', paint);
+  colors.addEventListener('change', () => { theme = readTheme(); paint(); });
   return { fit, select, update(data, project, terms) {
     const subset = graphSubset(data,project,terms);
     const previous = new Map(nodes.map(n=>[n.id,n]));
