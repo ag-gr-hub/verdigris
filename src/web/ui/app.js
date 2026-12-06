@@ -1,5 +1,5 @@
 import { storeClient, reconnectMessage } from './client.js';
-import { createGraph } from './graph.js';
+import { createGraph, ageStage, stageName, ageText, dayNumber, todayNumber, dayLabel } from './graph.js';
 
 const $ = id => document.getElementById(id);
 const TYPES = ['decision', 'pitfall', 'pattern', 'bug', 'workaround', 'context'];
@@ -45,6 +45,16 @@ function el(tag, props = {}, ...children) {
   }
   for (const child of children.flat()) if (child !== undefined && child !== null && child !== false) node.append(child);
   return node;
+}
+
+function glyph(type, extra = '') {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', ('glyph ' + extra).trim());
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', '#g-' + (type || 'none'));
+  svg.append(use);
+  return svg;
 }
 
 function icon(name, extra = '') {
@@ -100,6 +110,19 @@ function timeEl(day) {
   return el('time', { datetime: day, title: fullDate(day), text: relative(day) });
 }
 
+const daysOld = day => { const d = dayNumber(day); return d === null ? 0 : Math.max(0, todayNumber() - d); };
+
+// Copper when new, verdigris once settled; the stage is also written out beside the dot.
+function ageEl(day) {
+  const days = daysOld(day);
+  const stage = ageStage(days);
+  const words = stageName(stage) + ', ' + ageText(days);
+  return el('span', { class: 'age age-' + stage, title: words },
+    el('span', { class: 'age-dot', 'aria-hidden': 'true' }),
+    el('span', { class: 'age-label', text: stageName(stage) }),
+    el('span', { class: 'sr-only', text: ageText(days) }));
+}
+
 // ---------- feedback ----------
 
 function toast(text, kind = 'ok') {
@@ -127,7 +150,7 @@ function guard(fn, { quiet = false } = {}) {
 
 function emptyState(iconName, title, text, action) {
   return el('div', { class: 'empty' },
-    el('div', { class: 'empty-icon' }, icon(iconName)),
+    iconName === 'mark' ? el('div', { class: 'empty-art' }, icon('mark')) : el('div', { class: 'empty-icon' }, icon(iconName)),
     el('p', { class: 'empty-title', text: title }),
     text && el('p', { class: 'empty-text', text }),
     action);
@@ -141,6 +164,7 @@ function showLocked() {
   $('live').classList.remove('on');
   $('title').textContent = 'Not connected';
   $('subtitle').textContent = '';
+  document.body.classList.add('ready');
   const box = el('div', { class: 'content', id: 'locked' },
     Object.assign(emptyState('lock', 'This page is not connected to a store', reconnectMessage), { className: 'empty locked' }));
   $('locked')?.remove();
@@ -237,6 +261,8 @@ async function refresh() {
   } catch (err) {
     if (locked || ticket !== state.revision) return;
     banner(err.message || 'Could not load data from the store.');
+  } finally {
+    document.body.classList.add('ready');
   }
 }
 
@@ -267,28 +293,67 @@ async function renderProjects(ticket) {
   for (const item of [...findings, ...tasks]) {
     if ((last.get(item.project) || '') < item.created) last.set(item.project, item.created);
   }
+  const stages = new Map();
+  for (const f of findings) {
+    if (f.status === 'superseded' || f.status === 'retracted') continue;
+    if (!stages.has(f.project)) stages.set(f.project, [0, 0, 0, 0, 0]);
+    stages.get(f.project)[ageStage(daysOld(f.created))]++;
+  }
   if (!projects.length) {
-    $('projects').replaceChildren(emptyState('projects', 'No projects yet',
-      'Projects appear here once a finding or task is recorded for them.',
+    $('projects').replaceChildren(emptyState('mark', 'Nothing has oxidised yet',
+      'Projects appear here once a finding or task is recorded. New knowledge starts out copper and settles to verdigris as it ages.',
       el('button', { class: 'btn btn-primary', type: 'button', onclick: () => openNewFinding() }, icon('plus'), el('span', { text: 'New finding' }))));
     return;
   }
-  $('projects').replaceChildren(...projects.map(p => projectCard(p, last.get(p.name))));
+  $('projects').replaceChildren(...projects.map(p => projectCard(p, last.get(p.name), stages.get(p.name) || [0, 0, 0, 0, 0])));
 }
 
-function projectCard(p, lastDay) {
+// A small cross-section: one ring per age stage present, newest outermost.
+function ringsMark(counts) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('class', 'card-rings');
+  svg.setAttribute('viewBox', '0 0 28 28');
+  svg.setAttribute('aria-hidden', 'true');
+  const present = counts.map((n, i) => [n, i]).filter(([n]) => n).map(([, i]) => i);
+  const rings = present.length ? present : [4];
+  rings.forEach((stage, j) => {
+    const c = document.createElementNS(ns, 'circle');
+    c.setAttribute('cx', '14'); c.setAttribute('cy', '14');
+    c.setAttribute('r', String(13 - j * (10 / rings.length)));
+    c.setAttribute('class', 'ring age-' + stage);
+    svg.append(c);
+  });
+  const core = document.createElementNS(ns, 'circle');
+  core.setAttribute('cx', '14'); core.setAttribute('cy', '14'); core.setAttribute('r', '2.2');
+  core.setAttribute('class', 'ring-core');
+  svg.append(core);
+  return svg;
+}
+
+function ageStrip(counts) {
+  const total = counts.reduce((a, b) => a + b, 0);
+  if (!total) return null;
+  const parts = counts.map((n, i) => [n, i]).filter(([n]) => n);
+  const label = parts.map(([n, i]) => n + ' ' + stageName(i).toLowerCase()).join(', ');
+  return el('div', { class: 'age-strip', role: 'img', 'aria-label': 'Finding ages: ' + label, title: label },
+    ...parts.map(([n, i]) => el('span', { class: 'age-' + i + ' w-' + Math.max(5, Math.round((n / total) * 20) * 5) })));
+}
+
+function projectCard(p, lastDay, counts) {
   const total = p.openTasks + p.doneTasks;
   const pct = total ? Math.round((p.doneTasks / total) * 20) * 5 : 0;
   const summary = summaryText(p);
   const link = el('a', { href: '#', text: p.name, onclick: e => { e.preventDefault(); guard(() => openProject(p.name))(); } });
   return el('article', { class: 'card' },
     el('div', { class: 'card-head' },
-      el('span', { class: 'card-mark', 'aria-hidden': 'true', text: p.name.slice(0, 1) }),
+      ringsMark(counts),
       el('h2', { class: 'card-title' }, link),
       icon('chevron', 'card-chevron')),
     summary && el('p', { class: 'card-summary', text: summary }),
     el('div', { class: 'stats' },
-      stat(p.findings, 'Findings'), stat(p.openTasks, 'Open'), stat(p.doneTasks, 'Done')),
+      stat(p.findings, 'Findings'), stat(counts[0], 'Fresh', counts[0] ? 'stat-new' : ''), stat(p.openTasks, 'Open tasks')),
+    ageStrip(counts),
     total ? el('div', { class: 'progress' },
       el('div', { class: 'progress-bar', role: 'progressbar', 'aria-label': 'Tasks done', 'aria-valuemin': '0', 'aria-valuemax': String(total), 'aria-valuenow': String(p.doneTasks) },
         el('div', { class: 'progress-fill w-' + pct }))) : null,
@@ -297,8 +362,8 @@ function projectCard(p, lastDay) {
       lastDay ? el('span', {}, 'Updated ', timeEl(lastDay)) : el('span', { text: 'No activity' })));
 }
 
-function stat(value, label) {
-  return el('div', { class: 'stat' }, el('span', { class: 'stat-value', text: String(value) }), el('span', { class: 'stat-label', text: label }));
+function stat(value, label, extra = '') {
+  return el('div', { class: ('stat ' + extra).trim() }, el('span', { class: 'stat-value', text: String(value) }), el('span', { class: 'stat-label', text: label }));
 }
 
 // ---------- findings ----------
@@ -307,7 +372,7 @@ function buildFilterControls() {
   const chips = $('type-chips');
   chips.replaceChildren(...[['', 'All types'], ...TYPES.map(t => [t, t])].map(([value, label]) =>
     el('button', { type: 'button', class: 'chip' + (value ? ' t-' + value : ''), role: 'radio', 'data-value': value,
-      onclick: () => setFilter('type', value) }, value && el('span', { class: 'swatch', 'aria-hidden': 'true' }), el('span', { text: label }))));
+      onclick: () => setFilter('type', value) }, value && glyph(value), el('span', { text: label }))));
   $('status-seg').replaceChildren(...STATUSES.map(([value, label]) =>
     el('button', { type: 'button', role: 'radio', 'data-value': value, text: label, onclick: () => setFilter('status', value) })));
   radioKeys(chips);
@@ -367,7 +432,7 @@ async function renderFindings(ticket) {
     $('findings-empty').replaceChildren(filtered || any
       ? emptyState('search', 'No findings match', 'Try a different search, or clear the filters.',
         el('button', { class: 'btn', type: 'button', onclick: () => { state.filters = { project: '', type: '', status: '', q: '', history: false }; syncFilterControls(); guard(refresh)(); } }, el('span', { text: 'Clear filters' })))
-      : emptyState('findings', 'No findings yet', 'Findings are the decisions, pitfalls and patterns worth remembering. Record the first one.',
+      : emptyState('mark', 'No findings yet', 'Findings are the decisions, pitfalls and patterns worth remembering. Each starts out copper and settles to verdigris over a year.',
         el('button', { class: 'btn btn-primary', type: 'button', onclick: () => openNewFinding() }, icon('plus'), el('span', { text: 'New finding' }))));
     return;
   }
@@ -381,7 +446,7 @@ async function renderFindings(ticket) {
 }
 
 function typeBadge(type) {
-  return el('span', { class: 'badge t-' + (type || 'none'), text: type || 'untyped' });
+  return el('span', { class: 'badge t-' + (type || 'none') }, glyph(type), el('span', { text: type || 'untyped' }));
 }
 
 function statusBadge(status) {
@@ -403,6 +468,7 @@ function findingRow(f) {
       note,
       el('div', { class: 'row-meta' },
         el('button', { type: 'button', class: 'tag', text: f.project, title: 'Show only ' + f.project, onclick: () => setFilter('project', f.project) }),
+        ageEl(f.created),
         timeEl(f.created),
         statusBadge(f.status),
         idButton(f.id))),
@@ -561,7 +627,7 @@ function buildNewTypeChips() {
   const group = $('new-type');
   group.replaceChildren(...[['', 'Untyped'], ...TYPES.map(t => [t, t])].map(([value, label]) =>
     el('button', { type: 'button', class: 'chip' + (value ? ' t-' + value : ''), role: 'radio', 'data-value': value,
-      onclick: () => { state.newType = value; syncNewType(); } }, value && el('span', { class: 'swatch', 'aria-hidden': 'true' }), el('span', { text: label }))));
+      onclick: () => { state.newType = value; syncNewType(); } }, value && glyph(value), el('span', { text: label }))));
   radioKeys(group);
 }
 
@@ -682,51 +748,218 @@ $('add-task').addEventListener('submit', guard(async e => {
 
 // ---------- graph ----------
 
-let selectedNode;
-const graph = createGraph($('canvas'), $('tip'), inspectNode);
-$('swatches').replaceChildren(...TYPES.map(t => el('li', { class: 't-' + t }, el('span', { class: 'shape', 'aria-hidden': 'true' }), t)));
+const graph = createGraph($('canvas'), { tip: $('tip'), onSelect: inspectNode, onOpen: openNode });
+let createdById = new Map();
+$('swatches').replaceChildren(...[...TYPES, ''].map(t => el('li', {}, glyph(t), el('span', { text: t || 'untyped' }))));
 
-function inspectNode(node) {
-  selectedNode = node;
-  $('nodes').value = node?.id || '';
-  $('node-open').hidden = !node || node.kind === 'term';
-  if (!node) {
-    $('node-detail').replaceChildren(el('p', { class: 'node-empty', text: 'Click a node to see its details.' }));
-    return;
-  }
-  const meta = el('div', { class: 'row-meta' });
-  if (node.kind === 'finding') meta.append(typeBadge(node.type), statusBadge(node.status) || '', el('span', { class: 'tag', text: node.project }));
-  else meta.append(el('span', { class: 'tag', text: node.kind === 'term' ? 'shared term' : 'project' }));
-  const detail = [meta, el('p', { text: node.label })];
-  if (node.kind === 'project') detail.push(el('p', { class: 'node-empty', text: plural(node.weight ?? 0, 'finding') }));
-  if (node.kind === 'term') detail.push(el('p', { class: 'node-empty', text: 'Strength ' + (node.weight ?? 0) }));
-  $('node-detail').replaceChildren(...detail);
-  $('node-open').textContent = node.kind === 'project' ? 'Open project' : 'Open finding';
+function nodeAgeClass(node) {
+  const days = graph.ageOf(node);
+  return days === null ? '' : 'age-' + ageStage(days);
 }
 
-$('node-open').addEventListener('click', guard(() => {
-  if (selectedNode?.kind === 'project') return openProject(selectedNode.project || selectedNode.label);
-  if (selectedNode?.kind === 'finding') return openProject(selectedNode.project, selectedNode.id);
-}));
+function describe(node) {
+  const days = graph.ageOf(node);
+  if (node.kind === 'project') return 'Project ' + node.label + ', ' + plural(node.count ?? 0, 'finding') + ', ' + plural(graph.neighbours(node).length, 'connection') + '.';
+  if (node.kind === 'term') return 'Shared term ' + node.label + ', used by ' + plural(graph.neighbours(node).length, 'finding') + '.';
+  return (node.type || 'Untyped') + ' finding in ' + node.project + (days === null ? '' : ', ' + ageText(days)) +
+    (node.status && node.status !== 'active' ? ', ' + node.status : '') + ': ' + node.label;
+}
+
+function inspectNode(node) {
+  $('node-open').hidden = !node;
+  for (const b of $('node-list').querySelectorAll('[aria-current]')) b.removeAttribute('aria-current');
+  if (!node) {
+    $('node-detail').replaceChildren(el('p', { class: 'node-empty', text: 'Hover or click a node. With the graph focused, arrow keys walk between neighbours and Enter opens.' }));
+    $('graph-live').textContent = '';
+    return;
+  }
+  $('node-list').querySelector('[data-id="' + CSS.escape(node.id) + '"]')?.setAttribute('aria-current', 'true');
+  const days = graph.ageOf(node);
+  const meta = el('div', { class: 'row-meta' });
+  if (node.kind === 'finding') {
+    meta.append(typeBadge(node.type));
+    const status = statusBadge(node.status);
+    if (status) meta.append(status);
+    meta.append(el('span', { class: 'tag', text: node.project }));
+  } else {
+    meta.append(el('span', { class: 'tag', text: node.kind === 'term' ? 'shared term' : 'project' }));
+  }
+  const detail = [meta, el('p', { class: 'node-text', text: node.label })];
+  const facts = [];
+  if (node.kind === 'finding' && days !== null) facts.push(stageName(ageStage(days)) + ', ' + ageText(days));
+  if (node.kind === 'project') facts.push(plural(node.count ?? 0, 'finding'));
+  if (node.kind === 'term') facts.push('Links ' + plural(graph.neighbours(node).length, 'finding'));
+  if (node.kind !== 'term') facts.push(plural(graph.neighbours(node).length, 'connection'));
+  detail.push(el('p', { class: 'node-empty', text: facts.join(' · ') }));
+  $('node-detail').replaceChildren(...detail);
+  $('node-open').textContent = node.kind === 'project' ? 'Open project' : node.kind === 'term' ? 'Find in graph' : 'Open finding';
+  $('graph-live').textContent = describe(node);
+}
+
+function openNode(node) {
+  if (!node) return;
+  if (node.kind === 'project') return guard(() => openProject(node.project || node.label))();
+  if (node.kind === 'finding') return guard(() => openProject(node.project, node.id))();
+  $('graph-search').value = node.label;
+  runGraphSearch();
+}
+
+$('node-open').addEventListener('click', () => openNode(graph.selected()));
 
 async function renderGraph(ticket) {
-  const data = await api.json('graph');
+  const [data, all] = await Promise.all([api.json('graph'), api.json('findings?' + query({ history: '1', limit: '5000' }))]);
   if (ticket !== state.revision) return;
+  createdById = new Map(all.map(f => [f.id, f.created]));
   state.graph = data;
   drawGraph();
 }
 
 function drawGraph() {
   if (!state.graph) return;
-  const nodes = graph.update(state.graph, $('gp').value, $('terms').checked);
-  setOptions($('nodes'), nodes.map(n => [n.id, (n.kind === 'finding' ? '' : n.kind + ': ') + (n.label.length > 60 ? n.label.slice(0, 59) + '…' : n.label)]), 'Choose a node');
-  graph.select(nodes.find(n => n.id === selectedNode?.id) || nodes.find(n => n.kind === 'project'));
-  $('graph-info').textContent = plural(nodes.length, 'node') + (state.graph.truncated ? ' · capped at 2,000' : '');
+  const nodes = graph.update(state.graph, { project: $('gp').value, terms: $('terms').checked, created: createdById });
+  $('plot').querySelector('.plot-empty')?.remove();
+  if (!nodes.length) {
+    $('plot').append(el('div', { class: 'plot-empty' }, emptyState('mark', 'Nothing to draw yet',
+      'Projects, findings and the terms they share appear here as the store grows.')));
+  }
+  if (!graph.selected()) inspectNode(null);
+  syncTimeline();
+  if ($('graph-search').value.trim()) runGraphSearch({ fly: false });
+  if ($('node-list-panel').open) renderNodeList();
 }
 
-$('nodes').addEventListener('change', () => graph.select(state.graph.nodes.find(n => n.id === $('nodes').value)));
+function updateGraphInfo() {
+  const visible = graph.visibleNodes();
+  const b = graph.timeBounds();
+  const findings = visible.filter(n => n.kind === 'finding').length;
+  $('graph-info').textContent = (b.cursor < b.end ? plural(findings, 'finding') + ' by this date' : plural(visible.length, 'node')) +
+    (state.graph?.truncated ? ' · capped at 2,000' : '');
+  $('node-list-count').textContent = String(visible.length);
+}
+
+// Text alternative: every visible node, grouped under its project.
+function renderNodeList() {
+  const visible = graph.visibleNodes();
+  const item = (n, cls) => el('li', {}, el('button', { type: 'button', class: (cls + ' ' + nodeAgeClass(n)).trim(), 'data-id': n.id,
+    onclick: () => graph.select(n.id, { fly: true, zoom: true }) },
+    n.kind === 'term' ? icon('graph') : glyph(n.kind === 'project' ? 'context' : n.type),
+    el('span', { text: (n.kind === 'term' ? 'Term: ' : '') + n.label })));
+  const items = [];
+  for (const p of visible.filter(n => n.kind === 'project')) {
+    items.push(item(p, 'nl-project'));
+    for (const f of visible.filter(n => n.kind === 'finding' && n.project === p.project)) items.push(item(f, ''));
+  }
+  for (const t of visible.filter(n => n.kind === 'term')) items.push(item(t, ''));
+  $('node-list').replaceChildren(...items);
+  const current = graph.selected();
+  if (current) $('node-list').querySelector('[data-id="' + CSS.escape(current.id) + '"]')?.setAttribute('aria-current', 'true');
+}
+$('node-list-panel').addEventListener('toggle', () => { if ($('node-list-panel').open) renderNodeList(); });
+
+// ----- search -----
+
+let graphSearchTimer;
+function runGraphSearch() {
+  const q = $('graph-search').value;
+  const r = graph.search(q);
+  $('graph-matches').textContent = r.active ? (r.count ? plural(r.count, 'match', 'matches') : 'No match') : '';
+}
+$('graph-search').addEventListener('input', () => {
+  clearTimeout(graphSearchTimer);
+  graphSearchTimer = setTimeout(runGraphSearch, 120);
+});
+$('graph-search').addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    clearTimeout(graphSearchTimer);
+    runGraphSearch();
+    const r = graph.stepMatch(e.shiftKey ? -1 : 1);
+    if (r) $('graph-matches').textContent = (r.index + 1) + ' of ' + r.count;
+  } else if (e.key === 'Escape' && $('graph-search').value) {
+    e.preventDefault();
+    $('graph-search').value = '';
+    runGraphSearch();
+  }
+});
+
+// ----- time -----
+
+let playing = 0;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+function syncTimeline() {
+  const b = graph.timeBounds();
+  const range = $('time-range');
+  range.max = String(Math.max(0, b.end - b.start));
+  range.value = String(b.cursor - b.start);
+  range.disabled = b.end === b.start;
+  $('time-play').disabled = b.end === b.start;
+  const label = b.cursor >= b.end ? 'Today' : dayLabel(b.cursor);
+  $('time-label').textContent = label;
+  range.setAttribute('aria-valuetext', dayLabel(b.cursor));
+  updateGraphInfo();
+}
+
+function setCursor(day) {
+  graph.setTime(day);
+  syncTimeline();
+  if ($('node-list-panel').open) renderNodeList();
+}
+
+$('time-range').addEventListener('input', () => {
+  stopPlaying();
+  setCursor(graph.timeBounds().start + Number($('time-range').value));
+});
+
+function setPlayIcon(on) {
+  $('time-play-icon').setAttribute('href', on ? '#i-pause' : '#i-play');
+  $('time-play').setAttribute('aria-label', on ? 'Pause' : 'Play growth over time');
+}
+
+function stopPlaying() {
+  if (!playing) return;
+  cancelAnimationFrame(playing);
+  clearTimeout(playing);
+  playing = 0;
+  setPlayIcon(false);
+}
+
+// Replays the store from its first finding to today in about ten seconds. With reduced
+// motion it steps a month at a time instead of sweeping.
+$('time-play').addEventListener('click', () => {
+  if (playing) { stopPlaying(); return; }
+  const b = graph.timeBounds();
+  if (b.end === b.start) return;
+  let day = b.cursor >= b.end ? b.start : b.cursor;
+  setCursor(day);
+  setPlayIcon(true);
+  if (reducedMotion.matches) {
+    const step = () => {
+      day = Math.min(b.end, day + 30);
+      setCursor(day);
+      if (day >= b.end) { playing = 0; setPlayIcon(false); return; }
+      playing = setTimeout(step, 700);
+    };
+    playing = setTimeout(step, 700);
+    return;
+  }
+  const perMs = (b.end - b.start) / 10000;
+  let last = performance.now();
+  const tick = now => {
+    day = Math.min(b.end, day + (now - last) * perMs);
+    last = now;
+    setCursor(day);
+    if (day >= b.end) { playing = 0; setPlayIcon(false); return; }
+    playing = requestAnimationFrame(tick);
+  };
+  playing = requestAnimationFrame(tick);
+});
+
 $('fit').addEventListener('click', () => graph.fit());
-$('gp').addEventListener('change', drawGraph);
+$('zoom-fit').addEventListener('click', () => graph.fit());
+$('zoom-in').addEventListener('click', () => graph.zoomBy(1.4));
+$('zoom-out').addEventListener('click', () => graph.zoomBy(1 / 1.4));
+$('gp').addEventListener('change', () => { graph.select(null); drawGraph(); });
 $('terms').addEventListener('change', drawGraph);
 
 // ---------- wiring ----------

@@ -63,11 +63,127 @@ test('controls carry accessible names', () => {
   }
 });
 
-test('type colours are defined once and shared by badges and the graph', () => {
+const TYPES = ['decision', 'pitfall', 'pattern', 'bug', 'workaround', 'context'];
+
+test('type and age colours are defined once per theme and the graph reads them', () => {
   const css = read('style.css');
-  for (const t of ['decision', 'pitfall', 'pattern', 'bug', 'workaround', 'context']) {
-    assert.equal(css.match(new RegExp(`--t-${t}:`, 'g'))?.length, 2, `${t}: one light and one dark value`);
+  for (const name of [...TYPES.map(t => 't-' + t), 'age-0', 'age-1', 'age-2', 'age-3', 'age-4']) {
+    assert.equal(css.match(new RegExp(`--${name}:`, 'g'))?.length, 2, `${name}: one light and one dark value`);
   }
-  assert.match(read('graph.js'), /getPropertyValue/);
-  assert.doesNotMatch(read('graph.js'), /#[0-9a-f]{6}\b/i, 'graph takes its colours from the stylesheet');
+  const graph = read('graph.js');
+  assert.match(graph, /getPropertyValue/);
+  assert.match(graph, /'--age-' \+ i/);
+  assert.doesNotMatch(graph, /#[0-9a-f]{6}\b/i, 'graph takes its colours from the stylesheet');
 });
+
+test('brand assets: favicon and mark are self-contained SVG', () => {
+  const icon = read('icon.svg');
+  assert.match(icon, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 32 32">/);
+  assert.doesNotMatch(icon, /<script|<image|<foreignObject|\bon[a-z]+=|href=/i, 'no scripts, images or links');
+  assert.match(html, /<link rel="icon" href="\.\/icon\.svg" type="image\/svg\+xml">/);
+  assert.match(html, /<symbol id="i-mark" viewBox="0 0 32 32">/);
+  for (const t of [...TYPES, 'none']) assert.match(html, new RegExp(`<symbol id="g-${t}"`), `glyph for ${t}`);
+  assert.match(read('style.css'), /--serif:/, 'wordmark face');
+});
+
+test('patina textures are local and switch off for high contrast and reduced transparency', () => {
+  const css = read('style.css');
+  for (const m of css.matchAll(/url\(("|')?([^"')]+)/g)) {
+    if (m[2]!.startsWith('%23')) continue; // a filter reference inside the inline SVG
+    assert.match(m[2]!, /^data:image\/svg\+xml,/, 'only inline SVG data');
+  }
+  assert.match(css, /@media \(prefers-contrast: more\), \(prefers-reduced-transparency: reduce\) \{\s*:root \{ --page-texture: none; --rail-texture: none; --empty-texture: none; \}/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
+});
+
+// ---------- contrast ----------
+
+type RGBA = [number, number, number, number];
+
+function themes(): { light: Map<string, string>; dark: Map<string, string> } {
+  const css = read('style.css');
+  const block = (from: number) => {
+    const open = css.indexOf('{', from);
+    let depth = 0;
+    for (let i = open; i < css.length; i++) {
+      if (css[i] === '{') depth++;
+      else if (css[i] === '}' && --depth === 0) return css.slice(open + 1, i);
+    }
+    throw new Error('unbalanced');
+  };
+  const vars = (text: string) => new Map([...text.matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map(m => [m[1]!, m[2]!.trim()]));
+  const light = vars(block(css.indexOf(':root {')));
+  const darkMedia = css.indexOf('@media (prefers-color-scheme: dark)');
+  const dark = new Map([...light, ...vars(block(css.indexOf(':root {', darkMedia)))]);
+  return { light, dark };
+}
+
+function parse(value: string, theme: Map<string, string>): RGBA {
+  const v = value.trim();
+  const ref = /^var\((--[a-z0-9-]+)\)$/.exec(v);
+  if (ref) return parse(theme.get(ref[1]!)!, theme);
+  const hex = /^#([0-9a-f]{6})$/i.exec(v);
+  if (hex) return [0, 2, 4].map(i => parseInt(hex[1]!.slice(i, i + 2), 16)).concat(1) as RGBA;
+  const rgb = /^rgb\((\d+) (\d+) (\d+)(?: \/ ([\d.]+))?\)$/.exec(v);
+  if (rgb) return [+rgb[1]!, +rgb[2]!, +rgb[3]!, rgb[4] ? +rgb[4] : 1];
+  throw new Error('cannot parse colour ' + v);
+}
+
+const over = (top: RGBA, bottom: RGBA): RGBA =>
+  [0, 1, 2].map(i => top[i]! * top[3] + bottom[i]! * (1 - top[3])).concat(1) as RGBA;
+// color-mix(in srgb, a p%, b): straight interpolation of the encoded channels.
+const mix = (a: RGBA, b: RGBA, p: number): RGBA => [0, 1, 2].map(i => a[i]! * p + b[i]! * (1 - p)).concat(1) as RGBA;
+const fade = (a: RGBA, p: number): RGBA => [a[0], a[1], a[2], a[3] * p];
+
+function luminance([r, g, b]: RGBA): number {
+  const lin = (c: number) => { const s = c / 255; return s <= .03928 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4; };
+  return .2126 * lin(r) + .7152 * lin(g) + .0722 * lin(b);
+}
+function ratio(a: RGBA, b: RGBA): number {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x! + .05) / (y! + .05);
+}
+
+for (const name of ['light', 'dark'] as const) {
+  test(`text and badge colours meet WCAG AA in the ${name} theme`, () => {
+    const theme = themes()[name];
+    const c = (v: string) => parse(`var(${v})`, theme);
+    const surfaces = ['--bg', '--surface', '--surface-2', '--surface-3'];
+    const failures: string[] = [];
+    const check = (label: string, fg: RGBA, bg: RGBA, min = 4.5) => {
+      const r = ratio(over(fg, bg), bg);
+      if (r < min) failures.push(`${label}: ${r.toFixed(2)}`);
+    };
+    for (const text of ['--text', '--text-2', '--text-3']) for (const bg of surfaces) check(`${text} on ${bg}`, c(text), c(bg));
+    for (const bg of ['--surface', '--bg', '--surface-2']) {
+      check(`--accent-text on ${bg}`, c('--accent-text'), c(bg));
+      check(`--copper-text on ${bg}`, c('--copper-text'), c(bg));
+      check(`--danger on ${bg}`, c('--danger'), c(bg));
+    }
+    check('--accent-text on --accent-soft', c('--accent-text'), over(c('--accent-soft'), c('--surface')));
+    check('--copper-text on --copper-soft', c('--copper-text'), over(c('--copper-soft'), c('--surface')));
+    check('--on-copper on --copper', c('--on-copper'), c('--copper'));
+    check('--on-copper on --copper-hover', c('--on-copper'), c('--copper-hover'));
+    check('--on-accent on --accent', c('--on-accent'), c('--accent'));
+    check('--on-copper on --danger', c('--on-copper'), c('--danger'));
+    check('--text on --danger-soft', c('--text'), over(c('--danger-soft'), c('--surface')));
+    check('toast', c('--bg'), c('--text'));
+    // Canvas labels: names on the graph background and term chips.
+    check('graph label', c('--text'), c('--graph-bg'));
+    check('graph secondary label', c('--text-2'), c('--graph-bg'));
+    check('term chip label', c('--text-2'), c('--graph-term'));
+    check('timeline date', c('--text'), c('--surface'));
+    // Badges: the tint over a row, plain or hovered; text is the colour mixed toward --text.
+    const badgeColours = [...TYPES.map(t => '--t-' + t), '--t-none', '--warn', '--text-3', '--copper'];
+    for (const v of badgeColours) {
+      for (const bg of ['--surface', '--surface-2']) {
+        const tint = over(fade(c(v), .12), c(bg));
+        check(`badge ${v} on ${bg}`, mix(c(v), c('--text'), .72), tint);
+      }
+    }
+    // Non-text marks need 3:1: glyphs, age dots and the focus ring against the page.
+    for (const v of [...TYPES.map(t => '--t-' + t), '--focus', '--accent', '--copper']) check(`mark ${v} on --surface`, c(v), c('--surface'), 3);
+    for (const v of ['--age-0', '--age-4']) check(`age ${v} on --surface`, c(v), c('--surface'), 3);
+    assert.deepEqual(failures, []);
+  });
+}

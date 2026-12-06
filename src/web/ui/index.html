@@ -12,12 +12,51 @@
 </head>
 <body>
 <svg class="sprite" aria-hidden="true" focusable="false">
-  <symbol id="i-logo" viewBox="0 0 24 24"><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7z" fill="currentColor" opacity=".18"/><path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7zM12 12l8.5-5M12 12v9.5M12 12 3.5 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <defs>
+    <radialGradient id="g-copper" cx="34%" cy="28%" r="78%">
+      <stop offset="0" stop-color="#f3b98a"/>
+      <stop offset=".42" stop-color="#cf7a45"/>
+      <stop offset="1" stop-color="#8a3f1e"/>
+    </radialGradient>
+    <radialGradient id="g-patina" cx="28%" cy="82%" r="80%">
+      <stop offset="0" stop-color="#8fe0cb"/>
+      <stop offset=".5" stop-color="#3fa595"/>
+      <stop offset="1" stop-color="#1d6c66"/>
+    </radialGradient>
+    <clipPath id="c-disc"><circle cx="16" cy="16" r="13.6"/></clipPath>
+  </defs>
+  <!-- Mark: a copper disc with growth rings, half overtaken by a patina bloom. -->
+  <symbol id="i-mark" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="14.4" fill="#6f3216" opacity=".28"/>
+    <circle cx="16" cy="16" r="13.6" fill="url(#g-copper)"/>
+    <g clip-path="url(#c-disc)" fill="none" stroke="#7a3518" stroke-opacity=".38" stroke-width=".7">
+      <circle cx="16" cy="16" r="10.4"/><circle cx="16" cy="16" r="7.2"/><circle cx="16" cy="16" r="4"/>
+    </g>
+    <g clip-path="url(#c-disc)">
+      <path d="M1 19.6c3.2-3.6 6.6-1.6 9.1-4.8 2.4-3.1 6.2-2.3 7.6.7 1.5 3.3 4.4 2.6 6.8 3.7 2.8 1.2 4.5 4.3 4.5 6.8V33H1z" fill="url(#g-patina)"/>
+      <path d="M21.2 7.4c1.6-1.4 4.1-.9 4.7 1 .6 1.8-.9 3.6-2.8 3.4-1.4-.1-2.2-1-2.4-2.1-.1-.9 0-1.7.5-2.3z" fill="url(#g-patina)" opacity=".9"/>
+      <circle cx="12.4" cy="12.3" r=".9" fill="#5cc0aa"/>
+      <circle cx="25.4" cy="15.2" r=".7" fill="#5cc0aa" opacity=".85"/>
+      <circle cx="8.2" cy="15.6" r=".55" fill="#7fd3bf"/>
+    </g>
+    <path d="M7.6 9.2a11 11 0 0 1 7.2-4.6" fill="none" stroke="#fff3e6" stroke-opacity=".55" stroke-width="1.1" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- Finding type glyphs; the graph draws the same shapes. -->
+  <symbol id="g-decision" viewBox="0 0 16 16"><path d="M8 1.8 14.2 8 8 14.2 1.8 8z" fill="currentColor"/></symbol>
+  <symbol id="g-pitfall" viewBox="0 0 16 16"><path d="M8 1.9 14.6 13.3H1.4z" fill="currentColor"/></symbol>
+  <symbol id="g-pattern" viewBox="0 0 16 16"><path d="M8 1.6 13.6 4.8v6.4L8 14.4l-5.6-3.2V4.8z" fill="currentColor"/></symbol>
+  <symbol id="g-bug" viewBox="0 0 16 16"><rect x="2.6" y="2.6" width="10.8" height="10.8" rx="1.6" fill="currentColor"/></symbol>
+  <symbol id="g-workaround" viewBox="0 0 16 16"><path d="M5.8 1.8h4.4v4h4v4.4h-4v4H5.8v-4h-4V5.8h4z" fill="currentColor"/></symbol>
+  <symbol id="g-context" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="currentColor"/></symbol>
+  <symbol id="g-none" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+
   <symbol id="i-projects" viewBox="0 0 24 24"><path d="M3.5 6.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
   <symbol id="i-findings" viewBox="0 0 24 24"><path d="M8 6.5h12M8 12h12M8 17.5h12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="4.2" cy="6.5" r="1.2" fill="currentColor"/><circle cx="4.2" cy="12" r="1.2" fill="currentColor"/><circle cx="4.2" cy="17.5" r="1.2" fill="currentColor"/></symbol>
   <symbol id="i-tasks" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m8 12.2 2.8 2.8L16.2 9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="i-graph" viewBox="0 0 24 24"><circle cx="6" cy="6.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="18" cy="8" r="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="10" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m8.4 7.2 7.2.6M7 8.8l2 6.9M16.4 10l-4.6 6" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-graph" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 2.4"/><circle cx="19.5" cy="5" r="1.8" fill="currentColor"/><circle cx="4.5" cy="18.5" r="1.8" fill="currentColor"/><path d="m14.4 9.6 3.8-3.4M9.6 14.4l-3.8 3" fill="none" stroke="currentColor" stroke-width="1.4"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m16 16 4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="18.5" cy="12" r="1.7" fill="currentColor"/></symbol>
   <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
@@ -27,11 +66,22 @@
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5.5 12.5 4.2 4.2 8.8-9.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5.5" width="4" height="13" rx="1" fill="currentColor"/><rect x="13.5" y="5.5" width="4" height="13" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 7h11M9 12h11M9 17h11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M4 7h1M4 12h1M4 17h1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
 </svg>
+
+<div class="boot" id="boot" role="status" aria-live="polite">
+  <svg class="boot-mark" aria-hidden="true"><use href="#i-mark"/></svg>
+  <span class="boot-text">Opening the store</span>
+</div>
 
 <div class="app">
   <nav class="rail" aria-label="Views">
-    <div class="brand"><svg class="icon logo" aria-hidden="true"><use href="#i-logo"/></svg><span>Verdigris</span></div>
+    <div class="brand">
+      <svg class="mark" aria-hidden="true"><use href="#i-mark"/></svg>
+      <span class="wordmark">Verdigris</span>
+    </div>
     <button type="button" class="nav-item" data-view="projects" aria-current="page">
       <svg class="icon" aria-hidden="true"><use href="#i-projects"/></svg><span class="nav-label">Projects</span><span class="count" id="count-projects"></span>
     </button>
@@ -44,12 +94,12 @@
     <button type="button" class="nav-item" data-view="graph">
       <svg class="icon" aria-hidden="true"><use href="#i-graph"/></svg><span class="nav-label">Graph</span>
     </button>
-    <div class="rail-foot"><span class="live" id="live" title="Live updates">Live</span></div>
+    <div class="rail-foot"><span class="live" id="live" title="Live updates from the store">Live</span></div>
   </nav>
 
   <div class="main">
     <header class="topbar">
-      <svg class="icon logo top-logo" aria-hidden="true"><use href="#i-logo"/></svg>
+      <svg class="mark top-mark" aria-hidden="true"><use href="#i-mark"/></svg>
       <h1 id="title">Projects</h1>
       <span class="subtitle" id="subtitle"></span>
       <div class="top-actions">
@@ -89,7 +139,14 @@
         </div>
       </div>
       <div class="content">
-        <p class="result-meta" id="findings-meta" aria-live="polite"></p>
+        <div class="result-bar">
+          <p class="result-meta" id="findings-meta" aria-live="polite"></p>
+          <div class="age-key" title="Each finding ages from fresh copper to settled verdigris over about a year">
+            <span class="age-key-label">Fresh</span>
+            <span class="age-ramp" aria-hidden="true"></span>
+            <span class="age-key-label">Settled</span>
+          </div>
+        </div>
         <div id="findings-empty"></div>
         <div class="list" id="findings" role="list"></div>
       </div>
@@ -109,30 +166,59 @@
     <section class="view view-graph" id="view-graph" aria-labelledby="title" hidden>
       <div class="toolbar">
         <div class="toolbar-row">
+          <label class="search graph-search">
+            <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+            <span class="sr-only">Find nodes in the graph</span>
+            <input type="search" id="graph-search" placeholder="Find in graph" autocomplete="off" spellcheck="false">
+            <output class="search-count" id="graph-matches"></output>
+          </label>
           <label class="select-wrap"><span class="sr-only">Project</span><select id="gp" class="select"></select></label>
           <label class="switch"><input type="checkbox" role="switch" checked id="terms"><span class="track" aria-hidden="true"></span><span>Shared terms</span></label>
           <span class="toolbar-note" id="graph-info"></span>
         </div>
       </div>
       <div class="graph-layout">
-        <div class="plot"><canvas id="canvas" aria-label="Graph of projects, findings and shared terms"></canvas><output id="tip"></output></div>
-        <aside class="inspector" aria-label="Graph inspector">
+        <div class="plot" id="plot">
+          <canvas id="canvas" tabindex="0" role="application" aria-roledescription="knowledge graph"
+            aria-label="Graph of projects, findings and shared terms. Arrow keys move between neighbours, Enter opens, Escape clears."
+            aria-describedby="graph-live"></canvas>
+          <output id="tip"></output>
+          <div class="plot-tools" role="group" aria-label="Zoom">
+            <button type="button" class="tool" id="zoom-in" aria-label="Zoom in"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+            <button type="button" class="tool" id="zoom-out" aria-label="Zoom out"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+            <button type="button" class="tool" id="zoom-fit" aria-label="Fit graph"><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg></button>
+          </div>
+          <div class="timeline" role="group" aria-label="Replay by date">
+            <button type="button" class="tool tool-play" id="time-play" aria-label="Play growth over time"><svg class="icon" aria-hidden="true"><use id="time-play-icon" href="#i-play"/></svg></button>
+            <label class="timeline-track"><span class="sr-only">Show the store as of</span><input type="range" id="time-range" min="0" max="0" value="0" step="1"></label>
+            <output class="timeline-date" id="time-label" for="time-range"></output>
+          </div>
+          <p class="sr-only" id="graph-live" aria-live="polite"></p>
+        </div>
+        <aside class="inspector" aria-label="Graph details">
           <div class="panel">
-            <h2 class="panel-title">Node</h2>
-            <label class="field"><span class="field-label">Select node</span><select id="nodes" class="select"></select></label>
+            <h2 class="panel-title">Selected</h2>
             <div id="node-detail" class="node-detail" aria-live="polite"></div>
             <button type="button" class="btn btn-small" id="node-open" hidden>Open</button>
           </div>
           <div class="panel legend">
-            <h2 class="panel-title">Legend</h2>
-            <ul class="legend-list" id="shapes">
-              <li><span class="shape shape-project" aria-hidden="true"></span>Project</li>
-              <li><span class="shape shape-term" aria-hidden="true"></span>Shared term</li>
-              <li><span class="shape shape-dim" aria-hidden="true"></span>Superseded or retracted</li>
-              <li><span class="shape shape-dash" aria-hidden="true"></span>Contradicts</li>
-            </ul>
+            <h2 class="panel-title">Age</h2>
+            <div class="legend-ramp" aria-hidden="true"></div>
+            <div class="legend-ticks"><span>now</span><span>6 months</span><span>1 year+</span></div>
+            <h2 class="panel-title">Finding type</h2>
             <ul class="legend-list legend-types" id="swatches"></ul>
+            <h2 class="panel-title">Structure</h2>
+            <ul class="legend-list" id="shapes">
+              <li><span class="key-hub" aria-hidden="true"></span>Project, rings grow with findings</li>
+              <li><span class="key-chip" aria-hidden="true"></span>Term shared across projects</li>
+              <li><span class="key-dim" aria-hidden="true"></span>Superseded or retracted</li>
+              <li><span class="key-dash" aria-hidden="true"></span>Contradicts</li>
+            </ul>
           </div>
+          <details class="panel node-list-panel" id="node-list-panel">
+            <summary class="panel-title"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><span>Node list</span><span class="count" id="node-list-count"></span></summary>
+            <ul class="node-list" id="node-list" aria-label="Nodes in the graph"></ul>
+          </details>
         </aside>
       </div>
     </section>
