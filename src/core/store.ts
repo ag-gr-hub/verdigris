@@ -5,12 +5,12 @@
 // relative '.js' specifiers to '.ts' files. Only type imports cross files.
 
 import {
-  closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync,
-  renameSync, statSync, unlinkSync, writeFileSync,
+  accessSync, chmodSync, closeSync, constants, existsSync, mkdirSync, openSync, readdirSync, readFileSync,
+  realpathSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync,
 } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
-import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { homedir, hostname } from 'node:os';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type {
   Finding, FindingStatus, FindingType, SearchHit, SearchOptions, SessionRecord, Store, Task,
@@ -62,18 +62,48 @@ function checkProject(name: string): void {
   if (!validProjectName(name)) throw new VerdigrisError('INVALID', `invalid project name: ${JSON.stringify(name)}`);
 }
 
+export const MAX_TEXT = 8000;
+
+function checkLength(text: string, what: string): void {
+  if (text.length > MAX_TEXT) {
+    throw new VerdigrisError('INVALID', `${what} is ${text.length} characters, the limit is ${MAX_TEXT}`);
+  }
+}
+
 // Single line, and nothing that could close our metadata comment early.
-function cleanText(text: string): string {
+function cleanText(text: string, what = 'text'): string {
   const t = text.replace(/\s+/g, ' ').replace(/<!--/g, '<! --').replace(/-->/g, '-- >').trim();
-  if (!t) throw new VerdigrisError('INVALID', 'text is empty');
+  if (!t) throw new VerdigrisError('INVALID', `${what} is empty`);
+  checkLength(t, what);
   return t;
+}
+
+// realpath of `p`, or of its nearest existing ancestor with the missing tail appended.
+function realOrNearest(p: string): string {
+  const tail: string[] = [];
+  let cur = p;
+  for (;;) {
+    try {
+      return join(realpathSync(cur), ...tail.reverse());
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') throw e;
+      const parent = dirname(cur);
+      if (parent === cur) return p;
+      tail.push(basename(cur));
+      cur = parent;
+    }
+  }
 }
 
 export function writeFileAtomic(path: string, data: string): void {
   mkdirSync(dirname(path), { recursive: true });
+  let mode: number | undefined;
+  try { mode = statSync(path).mode & 0o7777; } catch { /* new file */ }
   const tmp = `${path}.${process.pid}.${randomBytes(3).toString('hex')}.tmp`;
   try {
     writeFileSync(tmp, data);
+    if (mode !== undefined) chmodSync(tmp, mode);
     renameSync(tmp, path);
   } catch (e) {
     try { unlinkSync(tmp); } catch { /* already gone */ }
@@ -82,26 +112,57 @@ export function writeFileAtomic(path: string, data: string): void {
 }
 
 const sleeper = new Int32Array(new SharedArrayBuffer(4));
+const HOST = hostname();
 
-// Cross-process mutex around read-modify-write of one file.
-function withLock<T>(path: string, fn: () => T): T {
+function pidAlive(pid: number): boolean {
+  try { process.kill(pid, 0); return true; } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+// A lock can be taken over only when its owner is provably gone: a dead pid on
+// this host, or no sign of life for a long time from another host or a crash
+// between creating the file and writing the token.
+function lockIsStale(content: string, ageMs: number): boolean {
+  const m = /^(.*):(\d+):([0-9a-f]+)$/.exec(content.trim());
+  if (!m) return ageMs > 10_000;
+  if (m[1] === HOST) return !pidAlive(Number(m[2]));
+  return ageMs > 60_000;
+}
+
+export interface LockOptions { timeoutMs?: number }
+
+// Cross-process mutex around read-modify-write of one file. The lock file holds
+// an owner token; only the owner removes it.
+export function withLock<T>(path: string, fn: () => T, opts: LockOptions = {}): T {
   const lock = `${path}.lock`;
+  const token = `${HOST}:${process.pid}:${randomBytes(6).toString('hex')}`;
   mkdirSync(dirname(path), { recursive: true });
-  const deadline = Date.now() + 3000;
+  const deadline = Date.now() + (opts.timeoutMs ?? 3000);
   for (;;) {
     try {
-      closeSync(openSync(lock, 'wx'));
+      const fd = openSync(lock, 'wx');
+      try { writeSync(fd, token); } finally { closeSync(fd); }
       break;
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
       try {
-        if (Date.now() - statSync(lock).mtimeMs > 10_000) { unlinkSync(lock); continue; }
+        const held = readFileSync(lock, 'utf8');
+        if (lockIsStale(held, Date.now() - statSync(lock).mtimeMs)) {
+          // Re-read right before removing so a lock that changed hands is left alone.
+          if (readFileSync(lock, 'utf8') === held) unlinkSync(lock);
+          continue;
+        }
       } catch { continue; }
       if (Date.now() > deadline) throw new VerdigrisError('LOCKED', `timed out waiting for ${lock}`);
       Atomics.wait(sleeper, 0, 0, 10);
     }
   }
-  try { return fn(); } finally { try { unlinkSync(lock); } catch { /* ignore */ } }
+  try {
+    return fn();
+  } finally {
+    try { if (readFileSync(lock, 'utf8') === token) unlinkSync(lock); } catch { /* gone */ }
+  }
 }
 
 function readText(path: string): string | undefined {
@@ -156,11 +217,47 @@ const FINDING_META_ORDER = ['id', 'source', 'status', 'supersededBy', 'contradic
 
 interface ParsedFinding { finding: Finding; line: number; meta: Meta; tag?: string }
 
+// Text that begins with '[' or '\\' is stored with a leading backslash so a
+// literal "[decision] ..." is never read back as a type tag.
+function escapeLead(text: string): string {
+  return /^[[\\]/.test(text) ? `\\${text}` : text;
+}
+
+function unescapeLead(text: string): string {
+  return text.startsWith('\\') ? text.slice(1) : text;
+}
+
+// Ids for lines written by hand: content plus occurrence index among all lines
+// with the same text (identified or not), so pinning one line's id never shifts
+// another's. A clash with an explicit id moves to the next free slot.
+class DerivedIds {
+  private readonly seen = new Map<string, number>();
+  private readonly used: Set<string>;
+  private readonly prefix: string;
+  private readonly project: string;
+  constructor(prefix: string, project: string, explicit: Iterable<string>) {
+    this.prefix = prefix;
+    this.project = project;
+    this.used = new Set(explicit);
+  }
+  // Every matching line must pass through here, in file order.
+  idFor(text: string, explicitId: string | undefined): string {
+    const n = (this.seen.get(text) ?? 0) + 1;
+    this.seen.set(text, n);
+    if (explicitId) return explicitId;
+    for (let k = n; ; k++) {
+      const id = stableId(this.prefix, this.project, text, String(k));
+      if (!this.used.has(id)) { this.used.add(id); return id; }
+    }
+  }
+}
+
 export function parseFindings(project: string, content: string, today = isoDate(new Date())): ParsedFinding[] {
   const out: ParsedFinding[] = [];
-  const seen = new Map<string, number>();
   let date: string | undefined;
   const { lines } = splitLines(content);
+  const explicit = [...content.matchAll(/<!--[^\n]*?\bid:(f[0-9a-f]{8})\b/g)].map((m) => m[1]!);
+  const derived = new DerivedIds('f', project, explicit);
   lines.forEach((line, i) => {
     if (line.startsWith('#')) {
       const h = DATE_HEADING.exec(line);
@@ -179,16 +276,11 @@ export function parseFindings(project: string, content: string, today = isoDate(
       if (FINDING_TYPES.includes(lower)) type = lower;
       else { text = `[${tag}] ${text}`; tag = undefined; }
     }
-    text = text.trim();
+    text = unescapeLead(text.trim());
     if (!text) return;
     // A bullet counts as a finding if it carries an id or sits under a date heading.
     if (!meta.has('id') && !date) return;
-    let id = meta.get('id');
-    if (!id) {
-      const n = (seen.get(text) ?? 0) + 1;
-      seen.set(text, n);
-      id = stableId('f', project, text, String(n));
-    }
+    const id = derived.idFor(text, meta.get('id'));
     const status = meta.get('status') as FindingStatus | undefined;
     const finding: Finding = {
       id,
@@ -215,7 +307,7 @@ function formatFindingLine(f: Finding, meta: Meta, needsDate: boolean): string {
   if (f.reason) m.set('reason', f.reason); else m.delete('reason');
   if (needsDate) m.set('date', f.created);
   const tag = f.type ? `[${f.type}] ` : '';
-  return `- ${tag}${f.text} <!-- ${formatMeta(m, FINDING_META_ORDER)} -->`;
+  return `- ${tag}${escapeLead(f.text)} <!-- ${formatMeta(m, FINDING_META_ORDER)} -->`;
 }
 
 // Index of the last non-blank line in the section that starts at `heading`.
@@ -252,19 +344,15 @@ interface ParsedTask { task: Task; line: number; meta: Meta }
 
 export function parseTasks(project: string, content: string, today = isoDate(new Date())): ParsedTask[] {
   const out: ParsedTask[] = [];
-  const seen = new Map<string, number>();
+  const explicit = [...content.matchAll(/<!--[^\n]*?\bid:(t[0-9a-f]{8})\b/g)].map((m) => m[1]!);
+  const derived = new DerivedIds('t', project, explicit);
   splitLines(content).lines.forEach((line, i) => {
     const m = TASK_LINE.exec(line);
     if (!m) return;
     const text = (m[2] ?? '').trim();
     if (!text) return;
     const meta = parseMeta(m[3]);
-    let id = meta.get('id');
-    if (!id) {
-      const n = (seen.get(text) ?? 0) + 1;
-      seen.set(text, n);
-      id = stableId('t', project, text, String(n));
-    }
+    const id = derived.idFor(text, meta.get('id'));
     out.push({
       task: { id, project, text, done: m[1] !== ' ', created: meta.get('date') ?? today },
       line: i,
@@ -322,6 +410,7 @@ interface IndexRow {
 export class VerdigrisStore implements Store {
   readonly root: string;
   private db: DatabaseSync | undefined;
+  private memoryIndex = false;
   private readonly now: () => Date;
 
   constructor(root?: string, opts: OpenStoreOptions = {}) {
@@ -331,31 +420,56 @@ export class VerdigrisStore implements Store {
 
   private today(): string { return isoDate(this.now()); }
 
+  // Every path the store reads or writes goes through here: after resolving
+  // symlinks it must still lie inside the (resolved) store root.
+  private inStore(path: string): string {
+    const rel = relative(realOrNearest(this.root), realOrNearest(path));
+    if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+      throw new VerdigrisError('INVALID', `path resolves outside the store: ${path}`);
+    }
+    return path;
+  }
+
   private projectDir(project: string): string {
     checkProject(project);
-    return join(this.root, project);
+    return this.inStore(join(this.root, project));
+  }
+
+  private projectFile(project: string, file: string): string {
+    return this.inStore(join(this.projectDir(project), file));
+  }
+
+  private writable(): boolean {
+    try { accessSync(this.root, constants.W_OK); return true; } catch { return false; }
   }
 
   private ensureRoot(): void {
     mkdirSync(this.root, { recursive: true });
-    const gi = join(this.root, '.gitignore');
-    const cur = readText(gi) ?? '';
-    const have = new Set(cur.split(/\r?\n/).map((l) => l.trim()));
-    const missing = STORE_GITIGNORE_LINES.filter((l) => !have.has(l));
-    if (!missing.length) return;
-    const sep = cur && !cur.endsWith('\n') ? '\n' : '';
-    writeFileAtomic(gi, `${cur}${sep}${missing.join('\n')}\n`);
+    const gi = this.inStore(join(this.root, '.gitignore'));
+    const missingFrom = (cur: string) => {
+      const have = new Set(cur.split(/\r?\n/).map((l) => l.trim()));
+      return STORE_GITIGNORE_LINES.filter((l) => !have.has(l));
+    };
+    if (!missingFrom(readText(gi) ?? '').length) return;
+    withLock(gi, () => {
+      const cur = readText(gi) ?? '';
+      const missing = missingFrom(cur);
+      if (!missing.length) return;
+      const nl = cur && !cur.endsWith('\n') ? '\n' : '';
+      writeFileAtomic(gi, `${cur}${nl}${missing.join('\n')}\n`);
+    });
   }
 
-  private ensureProject(project: string): string {
+  // Creates the directory only; files are created under their own lock by the writer.
+  private ensureProjectDir(project: string): string {
     const dir = this.projectDir(project);
     this.ensureRoot();
     mkdirSync(dir, { recursive: true });
-    const f = join(dir, FINDINGS_FILE);
-    if (!existsSync(f)) writeFileAtomic(f, `# ${project} findings\n`);
-    const t = join(dir, TASKS_FILE);
-    if (!existsSync(t)) writeFileAtomic(t, `# ${project} tasks\n`);
     return dir;
+  }
+
+  private createIfMissing(path: string, content: string): void {
+    withLock(path, () => { if (!existsSync(path)) writeFileAtomic(path, content); });
   }
 
   listProjects(): string[] {
@@ -368,27 +482,30 @@ export class VerdigrisStore implements Store {
   }
 
   addProject(name: string, summary?: string): void {
-    const dir = this.ensureProject(name);
-    const s = join(dir, SUMMARY_FILE);
-    if (summary !== undefined) writeFileAtomic(s, summary.endsWith('\n') ? summary : `${summary}\n`);
-    else if (!existsSync(s)) writeFileAtomic(s, `# ${name}\n`);
+    if (summary !== undefined) checkLength(summary, 'summary');
+    this.ensureProjectDir(name);
+    this.createIfMissing(this.findingsPath(name), `# ${name} findings\n`);
+    this.createIfMissing(this.tasksPath(name), `# ${name} tasks\n`);
+    const s = this.projectFile(name, SUMMARY_FILE);
+    if (summary === undefined) this.createIfMissing(s, `# ${name}\n`);
+    else withLock(s, () => writeFileAtomic(s, summary.endsWith('\n') ? summary : `${summary}\n`));
   }
 
   getSummary(project: string): string | undefined {
-    return readText(join(this.projectDir(project), SUMMARY_FILE));
+    return readText(this.projectFile(project, SUMMARY_FILE));
   }
 
   // ---- findings ----
 
   private findingsPath(project: string): string {
-    return join(this.projectDir(project), FINDINGS_FILE);
+    return this.projectFile(project, FINDINGS_FILE);
   }
 
   addFinding(project: string, text: string, opts: { type?: FindingType; source?: string } = {}): Finding {
     if (opts.type && !FINDING_TYPES.includes(opts.type)) throw new VerdigrisError('INVALID', `unknown finding type: ${opts.type}`);
     const clean = cleanText(text);
-    const source = opts.source ? opts.source.replace(/\s+/g, '-') : undefined;
-    this.ensureProject(project);
+    const source = opts.source ? opts.source.replace(/\s+/g, '-').slice(0, 100) : undefined;
+    this.ensureProjectDir(project);
     const path = this.findingsPath(project);
     return withLock(path, () => {
       const content = readText(path) ?? `# ${project} findings\n`;
@@ -463,7 +580,7 @@ export class VerdigrisStore implements Store {
   }
 
   retract(project: string, id: string, reason: string): void {
-    const r = cleanText(reason);
+    const r = cleanText(reason, 'reason');
     this.updateFindings(project, [id], (f) => {
       f.status = 'retracted';
       f.reason = r;
@@ -473,7 +590,7 @@ export class VerdigrisStore implements Store {
   // Both sides are marked: the conflict stays open until one is superseded or retracted.
   contradict(project: string, id: string, otherId: string, reason: string): void {
     if (id === otherId) throw new VerdigrisError('INVALID', 'a finding cannot contradict itself');
-    const r = cleanText(reason);
+    const r = cleanText(reason, 'reason');
     this.updateFindings(project, [id, otherId], (f, meta) => {
       if (f.status === 'superseded' || f.status === 'retracted') return;
       f.status = 'contradicted';
@@ -487,12 +604,12 @@ export class VerdigrisStore implements Store {
   // ---- tasks ----
 
   private tasksPath(project: string): string {
-    return join(this.projectDir(project), TASKS_FILE);
+    return this.projectFile(project, TASKS_FILE);
   }
 
   addTask(project: string, text: string): Task {
     const clean = cleanText(text);
-    this.ensureProject(project);
+    this.ensureProjectDir(project);
     const path = this.tasksPath(project);
     return withLock(path, () => {
       const content = readText(path) ?? `# ${project} tasks\n`;
@@ -542,7 +659,11 @@ export class VerdigrisStore implements Store {
 
   // ---- sessions ----
 
-  private sessionsDir(): string { return join(this.root, SESSIONS_DIR); }
+  private sessionsDir(): string { return this.inStore(join(this.root, SESSIONS_DIR)); }
+
+  private sessionFile(id: string): string {
+    return this.inStore(join(this.sessionsDir(), `${id}.json`));
+  }
 
   listSessions(): SessionRecord[] {
     let names: string[];
@@ -551,7 +672,7 @@ export class VerdigrisStore implements Store {
     for (const n of names) {
       if (!n.endsWith('.json')) continue;
       try {
-        const r = JSON.parse(readFileSync(join(this.sessionsDir(), n), 'utf8')) as SessionRecord;
+        const r = JSON.parse(readFileSync(this.inStore(join(this.sessionsDir(), n)), 'utf8')) as SessionRecord;
         if (r && typeof r.id === 'string' && typeof r.started === 'string') out.push(r);
       } catch { /* skip unreadable */ }
     }
@@ -572,13 +693,14 @@ export class VerdigrisStore implements Store {
     const taken = new Set(this.listSessions().map((s) => s.id));
     const session: SessionRecord = { id: newId('s', taken), started: this.now().toISOString() };
     if (project) session.project = project;
-    writeFileAtomic(join(this.sessionsDir(), `${session.id}.json`), `${JSON.stringify(session, null, 2)}\n`);
+    writeFileAtomic(this.sessionFile(session.id), `${JSON.stringify(session, null, 2)}\n`);
     return prior ? { session, prior } : { session };
   }
 
   endSession(id: string, summary: string): void {
     if (!/^s[0-9a-f]{8}$/.test(id)) throw new VerdigrisError('INVALID', `invalid session id: ${id}`);
-    const path = join(this.sessionsDir(), `${id}.json`);
+    checkLength(summary, 'summary');
+    const path = this.sessionFile(id);
     withLock(path, () => {
       const raw = readText(path);
       if (raw === undefined) throw new VerdigrisError('NOT_FOUND', `session ${id} not found`);
@@ -591,35 +713,66 @@ export class VerdigrisStore implements Store {
 
   // ---- index ----
 
-  private openDb(): DatabaseSync {
-    if (this.db) return this.db;
-    this.ensureRoot();
-    const path = join(this.root, INDEX_FILE);
+  private static createSchema(db: DatabaseSync): void {
+    db.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)');
+    const v = db.prepare("SELECT v FROM meta WHERE k = 'schema'").get() as { v: string } | undefined;
+    if (v?.v === SCHEMA_VERSION) return;
+    db.exec('DROP TABLE IF EXISTS entries');
+    db.exec('DELETE FROM meta');
+    db.exec(`CREATE VIRTUAL TABLE entries USING fts5(
+      body, project UNINDEXED, kind UNINDEXED, id UNINDEXED, type UNINDEXED,
+      status UNINDEXED, created UNINDEXED, tokenize = 'porter unicode61')`);
+    db.prepare("INSERT INTO meta (k, v) VALUES ('schema', ?)").run(SCHEMA_VERSION);
+  }
+
+  private openFileDb(): DatabaseSync {
+    const path = this.inStore(join(this.root, INDEX_FILE));
     const open = () => {
       const db = new DatabaseSync(path);
-      db.exec('PRAGMA busy_timeout = 2000');
-      db.exec('PRAGMA journal_mode = WAL');
-      db.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)');
-      const v = db.prepare("SELECT v FROM meta WHERE k = 'schema'").get() as { v: string } | undefined;
-      if (v?.v !== SCHEMA_VERSION) {
-        db.exec('DROP TABLE IF EXISTS entries');
-        db.exec('DELETE FROM meta');
-        db.exec(`CREATE VIRTUAL TABLE entries USING fts5(
-          body, project UNINDEXED, kind UNINDEXED, id UNINDEXED, type UNINDEXED,
-          status UNINDEXED, created UNINDEXED, tokenize = 'porter unicode61')`);
-        db.prepare("INSERT INTO meta (k, v) VALUES ('schema', ?)").run(SCHEMA_VERSION);
+      try {
+        db.exec('PRAGMA busy_timeout = 2000');
+        db.exec('PRAGMA journal_mode = WAL');
+        VerdigrisStore.createSchema(db);
+        return db;
+      } catch (e) {
+        db.close();
+        throw e;
       }
-      return db;
     };
     try {
-      this.db = open();
+      return open();
     } catch {
       // The index is disposable; start over if it is unreadable.
       for (const suffix of ['', '-wal', '-shm']) { try { unlinkSync(path + suffix); } catch { /* ignore */ } }
-      this.db = open();
+      return open();
     }
+  }
+
+  private openMemoryDb(): DatabaseSync {
+    const db = new DatabaseSync(':memory:');
+    VerdigrisStore.createSchema(db);
+    return db;
+  }
+
+  // On a store we cannot write to, nothing is written: the index lives in memory
+  // for this process and is built from the markdown on first use.
+  private openDb(): DatabaseSync {
+    if (this.db) return this.db;
+    if (this.writable()) {
+      try { this.ensureRoot(); } catch { /* .gitignore is a convenience */ }
+      try {
+        this.db = this.openFileDb();
+        this.memoryIndex = false;
+        return this.db;
+      } catch { /* fall back below */ }
+    }
+    this.db = this.openMemoryDb();
+    this.memoryIndex = true;
     return this.db;
   }
+
+  /** True when the index could not be stored on disk and is held in memory. */
+  get indexInMemory(): boolean { return this.memoryIndex; }
 
   close(): void {
     this.db?.close();
@@ -644,14 +797,23 @@ export class VerdigrisStore implements Store {
 
   private projectRows(project: string): IndexRow[] {
     const rows: IndexRow[] = [];
-    const summary = readText(join(this.root, project, SUMMARY_FILE));
+    let summary: string | undefined;
+    let findings: Finding[];
+    let tasks: Task[];
+    try {
+      summary = this.getSummary(project);
+      findings = this.getFindings(project);
+      tasks = this.getTasks(project);
+    } catch {
+      return rows; // unreadable or escapes the store: leave it out of the index
+    }
     if (summary?.trim()) {
       rows.push({ body: summary, project, kind: 'doc', id: `${project}/${SUMMARY_FILE}`, type: '', status: '', created: '' });
     }
-    for (const f of this.getFindings(project)) {
+    for (const f of findings) {
       rows.push({ body: f.text, project, kind: 'finding', id: f.id, type: f.type ?? '', status: f.status, created: f.created });
     }
-    for (const t of this.getTasks(project)) {
+    for (const t of tasks) {
       if (t.done) continue;
       rows.push({ body: t.text, project, kind: 'task', id: t.id, type: '', status: '', created: t.created });
     }
@@ -687,26 +849,45 @@ export class VerdigrisStore implements Store {
       }
       db.exec('COMMIT');
     } catch (e) {
-      db.exec('ROLLBACK');
+      try { db.exec('ROLLBACK'); } catch { /* nothing to roll back */ }
       throw e;
     }
   }
 
-  private freshDb(): DatabaseSync {
+  // Refreshes the index; if the on-disk copy refuses writes, switches to memory.
+  private freshDb(full = false): DatabaseSync {
     const db = this.openDb();
-    this.refresh(db, false);
-    return db;
+    try {
+      this.refresh(db, full);
+      return db;
+    } catch (e) {
+      if (this.memoryIndex) throw e;
+      this.close();
+      this.db = this.openMemoryDb();
+      this.memoryIndex = true;
+      this.refresh(this.db, true);
+      return this.db;
+    }
   }
 
   reindex(): void {
-    this.refresh(this.openDb(), true);
+    this.freshDb(true);
   }
 
+  // Scores are in (0, 1]. Text relevance (bm25) is divided by the best relevance
+  // among the matches for this query, so it is 1 for the strongest match whatever
+  // the size or make-up of the store. It is then multiplied by the age decay
+  // (findings only, 0.05..1) and by 0.5 for contradicted findings. The most
+  // relevant hit therefore scores exactly its own weight: 1 for docs, tasks and
+  // fresh or never-decaying findings, as low as 0.025 for an old contradicted one.
   search(query: string, opts: SearchOptions = {}): SearchHit[] {
+    if (opts.project !== undefined) checkProject(opts.project);
+    if (opts.type !== undefined && !FINDING_TYPES.includes(opts.type)) {
+      throw new VerdigrisError('INVALID', `unknown finding type: ${opts.type}`);
+    }
     const match = sanitizeQuery(query);
     if (!match) return [];
     if (!existsSync(this.root)) return [];
-    if (opts.project !== undefined) checkProject(opts.project);
     const limit = Math.max(1, Math.min(opts.limit ?? 10, 200));
     const db = this.freshDb();
 
@@ -723,11 +904,16 @@ export class VerdigrisStore implements Store {
               snippet(entries, 0, '', '', '…', 24) AS snip, bm25(entries) AS rank
        FROM entries WHERE ${where.join(' AND ')} ORDER BY rank LIMIT ?`,
     ).all(...args) as unknown as (IndexRow & { snip: string; rank: number })[];
+    if (!rows.length) return [];
 
+    // bm25 is negative, lower is better. A term found in half the rows or more
+    // gets a near-zero weight, so only the ratio to the best match is meaningful.
+    const relevance = (r: { rank: number }) => Math.max(-r.rank, 1e-12);
+    const best = Math.max(...rows.map(relevance));
     const now = this.now();
     const hits = rows.map((r): SearchHit => {
       const type = (r.type || undefined) as FindingType | undefined;
-      let score = Math.max(-r.rank, 1e-6);
+      let score = Math.min(1, relevance(r) / best);
       if (r.kind === 'finding') {
         score *= decayFactor(type, r.created, now);
         if (r.status === 'contradicted') score *= 0.5;
@@ -743,7 +929,7 @@ export class VerdigrisStore implements Store {
       if (r.created) hit.created = r.created;
       return hit;
     });
-    hits.sort((a, b) => b.score - a.score);
+    hits.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
     return hits.slice(0, limit);
   }
 }

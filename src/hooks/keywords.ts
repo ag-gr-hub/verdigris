@@ -17,3 +17,9 @@ export function topKeywords(prompt: unknown): string[] {
   }
   return [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)!).slice(0, 6);
 }
+
+// Keep inflected matches from the search index when measuring snippet overlap.
+export function keywordRoot(word: string): string {
+  if (!/^[a-z]{5,}$/.test(word)) return word;
+  return word.replace(/(?:ations?|ates?)$/, 'at').replace(/(?:ing|ed|s)$/, '');
+}

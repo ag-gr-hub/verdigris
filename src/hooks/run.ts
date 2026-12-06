@@ -1,4 +1,4 @@
-import { topKeywords } from './keywords.js';
+import { keywordRoot, topKeywords } from './keywords.js';
 import { basename } from 'node:path';
 import { loadStore } from '../cli/store.js';
 
@@ -20,13 +20,22 @@ export async function runHook(event: string) {
     const project = store.listProjects().includes(name) ? name : undefined;
     let context: string;
     if (event === 'session-start') {
+      if (!project) return;
       context = store.lastSession(project)?.summary ?? '';
     } else {
       // Core joins these terms with OR when building its FTS expression.
-      const hits = store.search(keywords.join(' '), { project, limit: 8 })
-        .sort((a, b) => b.score - a.score);
-      const cutoff = Math.max(0.0000005, (hits[0]?.score ?? 0) / 5);
-      context = hits.filter(hit => hit.score >= cutoff).slice(0, 4)
+      const roots = new Set(keywords.map(keywordRoot));
+      const candidates = store.search(keywords.join(' '), { project, limit: 24 }).map(hit => {
+        const words = new Set((hit.snippet.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []).map(keywordRoot));
+        const overlap = [...roots].filter(root => words.has(root)).length;
+        return { hit, overlap };
+      }).sort((a, b) => b.overlap - a.overlap || b.hit.score - a.hit.score);
+      const best = candidates[0];
+      const minimum = roots.size >= 3 ? 2 : 1;
+      if (!best || best.overlap < minimum) return;
+      const cutoff = Math.max(0.05, best.hit.score * 0.65);
+      context = candidates.filter(({ hit, overlap }) => overlap === best.overlap && hit.score >= cutoff)
+        .map(candidate => candidate.hit).slice(0, 4)
         .map(hit => hit.project + ': ' + hit.snippet.slice(0, 350)).join('\n');
     }
     if (context.trim()) console.log(JSON.stringify({ hookSpecificOutput: {

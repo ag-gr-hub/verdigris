@@ -1,4 +1,5 @@
 #!/usr/bin/env -S node --no-warnings=ExperimentalWarning
+import { SurfaceError, describeError } from './errors.js';
 import { parseArgs } from 'node:util';
 import { findingTypes, loadStore } from './store.js';
 import type { FindingType } from '../core/types.js';
@@ -20,11 +21,16 @@ async function main() {
     help: { type: 'boolean', short: 'h' }, json: { type: 'boolean' }, apply: { type: 'boolean' },
     type: { type: 'string' }, project: { type: 'string' }, settings: { type: 'string' }, 'mcp-config': { type: 'string' }
   }});
-  if (values.help || !command) { console.log(usage); return; }
+  if (!command && !values.help) throw new SurfaceError(usage, 2);
+  if (values.help) { console.log(usage); return; }
   function count(min: number, max = min) {
-    if (args.length < min || args.length > max || args.some(arg => !arg.trim())) throw new Error('Invalid arguments for ' + command + '\n' + usage);
+    if (args.length < min || args.length > max || args.some(arg => !arg.trim())) throw new SurfaceError('Invalid arguments. See --help.', 2);
   }
-  if (command === 'hook') { count(1); return (await import('../hooks/run.js')).runHook(args[0]!); }
+  if (command === 'hook') {
+    count(1);
+    if (!['prompt', 'session-start', 'stop'].includes(args[0]!)) throw new SurfaceError('Unknown hook.', 2);
+    return (await import('../hooks/run.js')).runHook(args[0]!);
+  }
   if (command === 'mcp') { count(0); return (await import('../mcp/server.js')).serve(); }
   const store = await loadStore();
   function print(value: unknown) {
@@ -41,7 +47,7 @@ async function main() {
     case 'add-finding': {
       count(2);
       const type = values.type as FindingType | undefined;
-      if (type !== undefined && !findingTypes.includes(type)) throw new Error('Unknown finding type: ' + type);
+      if (type !== undefined && !findingTypes.includes(type)) throw new SurfaceError('Unknown finding type.', 4);
       return print(store.addFinding(first, second, { type }));
     }
     case 'findings': count(1); return print(store.getFindings(first));
@@ -60,15 +66,18 @@ async function main() {
     case 'contradict': count(4); return store.contradict(first, second, third, args[3]!);
     case 'sync': count(0); return (await import('./sync.js')).sync(store.root);
     case 'reindex': count(0); return store.reindex();
-    case 'doctor':
+    case 'doctor': {
       count(0);
-      store.search('verdigris', { limit: 1 });
-      return print({ root: store.root, projects: store.listProjects(), index: 'ok' });
+      const checks = (await import('./doctor.js')).checkStore(store.root);
+      if (Object.values(checks).includes(false)) process.exitCode = 1;
+      return print(checks);
+    }
   }
-  throw new Error('Unknown command\n' + usage);
+  throw new SurfaceError('Unknown command. See --help.', 2);
 }
 
 main().catch(error => {
-  console.error('verdigris: ' + (error instanceof Error ? error.message : String(error)));
-  process.exitCode = 1;
+  const failure = describeError(error);
+  console.error('verdigris: ' + failure.message);
+  process.exitCode = failure.status;
 });
