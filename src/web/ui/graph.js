@@ -311,24 +311,44 @@ export function createGraph(canvas, { tip, onSelect, onOpen, onHover } = {}) {
     if (!frame) frame = requestAnimationFrame(paint);
   }
 
+  // While the view moves or the hover highlight changes on a high density screen the canvas drops to one pixel per CSS
+  // pixel: a quarter of the pixels to fill each frame. Full resolution returns once it
+  // has been still for a moment.
+  let moving = false, stillTimer = 0;
+  const targetRatio = () => (moving ? Math.min(1, devicePixelRatio || 1) : devicePixelRatio || 1);
+
+  function applyBacking() {
+    const ratio = targetRatio();
+    const w = Math.round(width * ratio), h = Math.round(height * ratio);
+    if (ratio === dpr && canvas.width === w && canvas.height === h) return;
+    dpr = ratio;
+    canvas.width = w;
+    canvas.height = h;
+    invalidate();
+  }
+
+  function interacting(ms = 160) {
+    if ((devicePixelRatio || 1) <= 1) return;
+    clearTimeout(stillTimer);
+    if (!moving) { moving = true; applyBacking(); }
+    stillTimer = setTimeout(() => { moving = false; applyBacking(); }, ms);
+  }
+
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    const ratio = devicePixelRatio || 1;
-    if (w === width && h === height && ratio === dpr) return;
+    if (w === width && h === height && targetRatio() === dpr) return;
     const first = !width;
-    width = w; height = h; dpr = ratio;
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-    sprites = new Map();
-    if (first) fit(false); else invalidate();
+    width = w; height = h;
+    applyBacking();
+    if (first) fit(false);
   }
 
   // One sprite per type, age colour and state, drawn at the largest size a finding ever
   // reaches and scaled down by drawImage, so zooming never redraws the cache.
   const SPRITE_R = 9;
   function sprite(type, colour, hollow) {
-    const k = type + '|' + colour + '|' + (hollow ? 1 : 0);
+    const k = type + '|' + colour + '|' + (hollow ? 1 : 0) + '|' + dpr;
     let c = sprites.get(k);
     if (c) return c;
     const size = SPRITE_R;
@@ -771,6 +791,7 @@ export function createGraph(canvas, { tip, onSelect, onOpen, onHover } = {}) {
     target.k = Math.max(.04, Math.min(14, target.k));
     if (!motion() || !width) { Object.assign(view, target); flight = null; invalidate(); return; }
     flight = { from: { ...view }, to: target, t0: performance.now(), ms };
+    interacting(ms + 120);
     invalidate();
   }
 
@@ -882,9 +903,37 @@ export function createGraph(canvas, { tip, onSelect, onOpen, onHover } = {}) {
     return best;
   }
 
+  // The tip is rebuilt and measured only when the node under the pointer changes; in
+  // between it just moves, which is a transform on its own layer.
+  // When the pointer sweeps across many nodes the tip waits until it rests on one, so a
+  // fast sweep never re-lays out text every frame.
+  let tipNode = null, tipW = 0, tipH = 0, tipTimer = 0, tipAt = [0, 0];
+  function placeTip() {
+    const [sx, sy] = tipAt;
+    const x = Math.min(width - tipW - 8, Math.max(8, sx + 14));
+    const y = sy + 18 + tipH > height - 60 ? Math.max(8, sy - tipH - 14) : sy + 18;
+    tip.style.setProperty('transform', `translate(${Math.round(x)}px, ${Math.round(y)}px)`);
+  }
   function showTip(n, sx, sy) {
     if (!tip) return;
+    tipAt = [sx, sy];
+    if (n === tipNode) { if (n && !tipTimer) placeTip(); return; }
+    clearTimeout(tipTimer);
+    tipTimer = 0;
+    const wasShowing = tipNode !== null;
+    tipNode = n;
     if (!n) { tip.replaceChildren(); return; }
+    if (wasShowing) tip.replaceChildren();
+    tipTimer = setTimeout(() => {
+      tipTimer = 0;
+      if (tipNode !== n) return;
+      fillTip(n);
+      tipW = tip.offsetWidth; tipH = tip.offsetHeight;
+      placeTip();
+    }, 80);
+  }
+
+  function fillTip(n) {
     const meta = document.createElement('div');
     meta.className = 'tip-meta';
     const parts = [];
@@ -901,10 +950,6 @@ export function createGraph(canvas, { tip, onSelect, onOpen, onHover } = {}) {
     const body = document.createElement('div');
     body.textContent = n.label.length > 220 ? n.label.slice(0, 219) + '…' : n.label;
     tip.replaceChildren(meta, body);
-    const w = tip.offsetWidth, h = tip.offsetHeight;
-    const x = Math.min(width - w - 8, Math.max(8, sx + 14));
-    const y = sy + 18 + h > height - 60 ? Math.max(8, sy - h - 14) : sy + 18;
-    tip.style.setProperty('transform', `translate(${Math.round(x)}px, ${Math.round(y)}px)`);
   }
 
   const pointers = new Map();
@@ -928,6 +973,7 @@ export function createGraph(canvas, { tip, onSelect, onOpen, onHover } = {}) {
     if (pinch && pointers.size === 2) {
       const [a, b] = [...pointers.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
+      interacting();
       zoomBy((pinch.k * d / pinch.d) / view.k, (a.x + b.x) / 2, (a.y + b.y) / 2);
       return;
     }
@@ -935,6 +981,7 @@ export function createGraph(canvas, { tip, onSelect, onOpen, onHover } = {}) {
       const dx = e.offsetX - press.x, dy = e.offsetY - press.y;
       if (!press.moved && Math.hypot(dx, dy) > 4) press.moved = true;
       if (press.moved) {
+        interacting();
         view.x = press.vx - dx / view.k;
         view.y = press.vy - dy / view.k;
         showTip(null);
@@ -944,7 +991,7 @@ export function createGraph(canvas, { tip, onSelect, onOpen, onHover } = {}) {
     }
     const n = nodeAt(e.offsetX, e.offsetY);
     canvas.classList.toggle('pointing', Boolean(n));
-    if (n !== hover) { hover = n; onHover?.(n); invalidate(); }
+    if (n !== hover) { interacting(); hover = n; onHover?.(n); invalidate(); }
     showTip(n, e.offsetX, e.offsetY);
   });
   const release = e => {
@@ -956,7 +1003,7 @@ export function createGraph(canvas, { tip, onSelect, onOpen, onHover } = {}) {
   canvas.addEventListener('pointerup', release);
   canvas.addEventListener('pointercancel', release);
   canvas.addEventListener('pointerleave', () => {
-    if (hover) { hover = null; onHover?.(null); invalidate(); }
+    if (hover) { interacting(); hover = null; onHover?.(null); invalidate(); }
     canvas.classList.remove('pointing');
     showTip(null);
   });
@@ -967,6 +1014,7 @@ export function createGraph(canvas, { tip, onSelect, onOpen, onHover } = {}) {
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
     const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+    interacting();
     zoomBy(Math.exp(-delta * .0016), e.offsetX, e.offsetY);
   }, { passive: false });
   canvas.addEventListener('focus', () => {

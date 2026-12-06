@@ -610,6 +610,7 @@ canvas:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; bo
   padding: var(--s2) var(--s3); border-radius: var(--r2);
   background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-2);
   font-size: var(--fs-sm); line-height: 1.45; pointer-events: none; overflow-wrap: anywhere;
+  will-change: transform; contain: layout paint;
 }
 #tip .tip-meta { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; color: var(--text-3); font-size: var(--fs-xs); }
 .plot-tools {
