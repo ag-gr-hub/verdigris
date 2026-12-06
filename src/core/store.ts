@@ -24,8 +24,8 @@ const TASKS_FILE = 'tasks.md';
 const SUMMARY_FILE = 'summary.md';
 const SESSIONS_DIR = '.sessions';
 const INDEX_FILE = '.index.db';
-const SCHEMA_VERSION = '1';
-const STORE_GITIGNORE = ['.index.db', '.index.db-*', '*.lock', '*.tmp', ''].join('\n');
+const SCHEMA_VERSION = '2';
+export const STORE_GITIGNORE_LINES: readonly string[] = ['.index.db', '.index.db-*', '*.lock', '.sessions/*.lock', '*.tmp'];
 
 export class VerdigrisError extends Error {
   code: 'NOT_FOUND' | 'INVALID' | 'LOCKED';
@@ -339,7 +339,12 @@ export class VerdigrisStore implements Store {
   private ensureRoot(): void {
     mkdirSync(this.root, { recursive: true });
     const gi = join(this.root, '.gitignore');
-    if (!existsSync(gi)) writeFileAtomic(gi, STORE_GITIGNORE);
+    const cur = readText(gi) ?? '';
+    const have = new Set(cur.split(/\r?\n/).map((l) => l.trim()));
+    const missing = STORE_GITIGNORE_LINES.filter((l) => !have.has(l));
+    if (!missing.length) return;
+    const sep = cur && !cur.endsWith('\n') ? '\n' : '';
+    writeFileAtomic(gi, `${cur}${sep}${missing.join('\n')}\n`);
   }
 
   private ensureProject(project: string): string {
@@ -434,7 +439,9 @@ export class VerdigrisStore implements Store {
         const underDate = this.lineHasDateHeading(l.lines, p.line);
         l.lines[p.line] = formatFindingLine(p.finding, p.meta, !underDate);
       }
-      writeFileAtomic(path, joinLines(l));
+      const next = joinLines(l);
+      // Skip no-op rewrites so repeated calls leave the file and index alone.
+      if (next !== content) writeFileAtomic(path, next);
     });
   }
 
@@ -471,7 +478,9 @@ export class VerdigrisStore implements Store {
       if (f.status === 'superseded' || f.status === 'retracted') return;
       f.status = 'contradicted';
       f.reason = r;
-      meta.set('contradicts', f.id === id ? otherId : id);
+      const others = new Set((meta.get('contradicts') ?? '').split(',').filter(Boolean));
+      others.add(f.id === id ? otherId : id);
+      meta.set('contradicts', [...others].sort().join(','));
     });
   }
 
@@ -546,11 +555,14 @@ export class VerdigrisStore implements Store {
         if (r && typeof r.id === 'string' && typeof r.started === 'string') out.push(r);
       } catch { /* skip unreadable */ }
     }
-    return out.sort((a, b) => (b.ended ?? b.started).localeCompare(a.ended ?? a.started));
+    // Newest first; id breaks ties so the order never depends on readdir.
+    return out.sort((a, b) =>
+      (b.ended ?? b.started).localeCompare(a.ended ?? a.started) || b.id.localeCompare(a.id));
   }
 
+  // Most recent ended session with a summary. Read-only.
   lastSession(project?: string): SessionRecord | undefined {
-    return this.listSessions().find((s) => s.summary && (!project || s.project === project));
+    return this.listSessions().find((s) => s.ended && s.summary && (!project || s.project === project));
   }
 
   startSession(project?: string): { session: SessionRecord; prior?: SessionRecord } {
@@ -614,46 +626,65 @@ export class VerdigrisStore implements Store {
     this.db = undefined;
   }
 
-  // Cheap fingerprint of the source files; inode catches atomic renames.
-  private signature(): string {
-    const h = createHash('sha1');
+  // Cheap per-project fingerprint of the source files; inode catches atomic renames.
+  private signatures(): Map<string, string> {
+    const out = new Map<string, string>();
     for (const p of this.listProjects()) {
+      let sig = '';
       for (const f of [SUMMARY_FILE, FINDINGS_FILE, TASKS_FILE]) {
         try {
-          const s = statSync(join(this.root, p, f));
-          h.update(`${p}/${f}:${s.ino}:${s.size}:${s.mtimeMs}\n`);
+          const st = statSync(join(this.root, p, f));
+          sig += `${f}:${st.ino}:${st.size}:${st.mtimeMs};`;
         } catch { /* missing file */ }
       }
+      out.set(p, sig);
     }
-    return h.digest('hex');
+    return out;
   }
 
-  private collectRows(): IndexRow[] {
+  private projectRows(project: string): IndexRow[] {
     const rows: IndexRow[] = [];
-    for (const project of this.listProjects()) {
-      const summary = readText(join(this.root, project, SUMMARY_FILE));
-      if (summary?.trim()) {
-        rows.push({ body: summary, project, kind: 'doc', id: `${project}/${SUMMARY_FILE}`, type: '', status: '', created: '' });
-      }
-      for (const f of this.getFindings(project)) {
-        rows.push({ body: f.text, project, kind: 'finding', id: f.id, type: f.type ?? '', status: f.status, created: f.created });
-      }
-      for (const t of this.getTasks(project)) {
-        if (t.done) continue;
-        rows.push({ body: t.text, project, kind: 'task', id: t.id, type: '', status: '', created: t.created });
-      }
+    const summary = readText(join(this.root, project, SUMMARY_FILE));
+    if (summary?.trim()) {
+      rows.push({ body: summary, project, kind: 'doc', id: `${project}/${SUMMARY_FILE}`, type: '', status: '', created: '' });
+    }
+    for (const f of this.getFindings(project)) {
+      rows.push({ body: f.text, project, kind: 'finding', id: f.id, type: f.type ?? '', status: f.status, created: f.created });
+    }
+    for (const t of this.getTasks(project)) {
+      if (t.done) continue;
+      rows.push({ body: t.text, project, kind: 'task', id: t.id, type: '', status: '', created: t.created });
     }
     return rows;
   }
 
-  private rebuild(db: DatabaseSync, sig: string): void {
-    const rows = this.collectRows();
+  // Re-indexes only projects whose files changed since the last refresh (all of them when full).
+  private refresh(db: DatabaseSync, full: boolean): void {
+    const current = this.signatures();
+    const stored = new Map(
+      (db.prepare("SELECT k, v FROM meta WHERE k LIKE 'sig:%'").all() as unknown as { k: string; v: string }[])
+        .map((r) => [r.k.slice(4), r.v]),
+    );
+    const changed = [...current].filter(([p, sig]) => full || stored.get(p) !== sig).map(([p]) => p);
+    const removed = [...stored.keys()].filter((p) => !current.has(p));
+    if (!changed.length && !removed.length && !full) return;
+
     db.exec('BEGIN IMMEDIATE');
     try {
-      db.exec('DELETE FROM entries');
+      const delRows = db.prepare('DELETE FROM entries WHERE project = ?');
+      const delSig = db.prepare('DELETE FROM meta WHERE k = ?');
+      const setSig = db.prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)');
       const ins = db.prepare('INSERT INTO entries (body, project, kind, id, type, status, created) VALUES (?, ?, ?, ?, ?, ?, ?)');
-      for (const r of rows) ins.run(r.body, r.project, r.kind, r.id, r.type, r.status, r.created);
-      db.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('signature', ?)").run(sig);
+      if (full) {
+        db.exec('DELETE FROM entries');
+        db.exec("DELETE FROM meta WHERE k LIKE 'sig:%'");
+      }
+      for (const p of removed) { delRows.run(p); delSig.run(`sig:${p}`); }
+      for (const p of changed) {
+        if (!full) delRows.run(p);
+        for (const r of this.projectRows(p)) ins.run(r.body, r.project, r.kind, r.id, r.type, r.status, r.created);
+        setSig.run(`sig:${p}`, current.get(p)!);
+      }
       db.exec('COMMIT');
     } catch (e) {
       db.exec('ROLLBACK');
@@ -663,14 +694,12 @@ export class VerdigrisStore implements Store {
 
   private freshDb(): DatabaseSync {
     const db = this.openDb();
-    const sig = this.signature();
-    const cur = db.prepare("SELECT v FROM meta WHERE k = 'signature'").get() as { v: string } | undefined;
-    if (cur?.v !== sig) this.rebuild(db, sig);
+    this.refresh(db, false);
     return db;
   }
 
   reindex(): void {
-    this.rebuild(this.openDb(), this.signature());
+    this.refresh(this.openDb(), true);
   }
 
   search(query: string, opts: SearchOptions = {}): SearchHit[] {

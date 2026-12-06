@@ -22,6 +22,10 @@ export async function serve() {
   server.tool('session_start', 'Start a session', { project: project.optional() }, ({ project }) => result(store.startSession(project)));
   server.tool('session_end', 'Close a session', { id, summary: string }, ({ id, summary }) => { store.endSession(id, summary); return result({ id }); });
   server.tool('supersede_finding', 'Replace a finding', { project, id, byId: id }, ({ project, id, byId }) => { store.supersede(project, id, byId); return result({ id }); });
+  server.tool('contradict_finding', 'Record a conflicting finding', { project, id, otherId: id, reason: string }, ({ project, id, otherId, reason }) => {
+    store.contradict(project, id, otherId, reason);
+    return result({ id });
+  });
   server.tool('retract_finding', 'Retract a finding', { project, id, reason: string }, ({ project, id, reason }) => { store.retract(project, id, reason); return result({ id }); });
   await server.connect(new StdioServerTransport());
 }

@@ -128,3 +128,14 @@ test('long summaries come back as a short snippet', () => {
   assert.ok(hit.snippet.length < 400);
   assert.match(hit.snippet, /deploy/);
 });
+
+test('deleted projects drop out of the index; reindex matches incremental state', () => {
+  const t = tempStore();
+  t.store.addFinding('keep', 'shared term elasticsearch');
+  t.store.addFinding('gone', 'shared term elasticsearch too');
+  assert.equal(t.store.search('elasticsearch').length, 2);
+  rmSync(join(t.root, 'gone'), { recursive: true, force: true });
+  assert.deepEqual(t.store.search('elasticsearch').map((h) => h.project), ['keep']);
+  t.store.reindex();
+  assert.deepEqual(t.store.search('elasticsearch').map((h) => h.project), ['keep']);
+});

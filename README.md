@@ -27,13 +27,15 @@ vg session start billing
 vg session end SESSION_ID "Checked settlement dates"
 ```
 
-Finding types are `decision`, `pitfall`, `pattern`, `bug`, `workaround` and `context`. Use `vg supersede PROJECT OLD_ID NEW_ID` to replace a finding or `vg retract PROJECT ID REASON` to withdraw it.
+Finding types are `decision`, `pitfall`, `pattern`, `bug`, `workaround` and `context`. Use `vg supersede PROJECT OLD_ID NEW_ID` to replace a finding or `vg retract PROJECT ID REASON` to withdraw it. Record conflicting evidence with `vg contradict PROJECT ID OTHER_ID REASON` or the MCP tool `contradict_finding`.
 
 ## Agent integration
 
-Run `vg init` in the workspace where you want the MCP configuration. It initializes Git in the memory store and previews the merged `.mcp.json`. Select a different MCP file with `--mcp-config FILE`. Include `--settings FILE` to register prompt, session-start and stop hooks in a host settings file. Add `--apply` to write the previewed configs. Each changed existing file gets a sibling backup.
+Run `vg init` in the workspace where you want the MCP configuration. It creates the store directory, initializes Git there, and makes the first commit with your configured Git identity. It previews the merged `.mcp.json`. Select a different MCP file with `--mcp-config FILE`. Include `--settings FILE` to register prompt, session-start and stop hooks in a host settings file. Add `--apply` to write the previewed configs. Each changed existing file gets a sibling backup.
 
-The stdio server starts with `verdigris mcp`. The prompt hook searches for keywords in its JSON input and returns matching snippets. The session-start hook returns the prior summary when available. Hooks associate a working directory with a project by its directory name.
+The stdio server starts with `verdigris mcp`. The prompt hook searches once for the most frequent keywords, skips common words, and returns up to four high-scoring snippets. The session-start hook reads the last session summary. Start a new session explicitly with `vg session start`. Hooks associate a working directory with a project by its directory name.
+
+Run `vg sync` to commit pending store changes. With a configured remote it also pulls and pushes. Without one, the commit stays local.
 
 ## Store layout
 

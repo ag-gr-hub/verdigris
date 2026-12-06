@@ -1,7 +1,8 @@
-import { execFileSync } from 'node:child_process';
+import type { Store } from '../core/types.js';
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, mkdirSync, writeFileSync, renameSync, lstatSync, unlinkSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Expected a JSON object');
@@ -13,8 +14,15 @@ function section(parent: Record<string, unknown>, key: string) {
   return object(parent[key]);
 }
 
-export function initialize(root: string, apply: boolean, settings?: string, mcpConfig = '.mcp.json') {
-  execFileSync('git', ['init', '--quiet', root]);
+export async function initialize(store: Store, apply: boolean, settings?: string, mcpConfig = '.mcp.json') {
+  const { root } = store;
+  const { gitInit, gitCommitAll } = await import('../core/git.js');
+  mkdirSync(root, { recursive: true });
+  await gitInit(root);
+  if (spawnSync('git', ['-C', root, 'rev-parse', '--verify', 'HEAD'], { stdio: 'ignore' }).status !== 0) {
+    if (!existsSync(join(root, '.gitignore'))) store.reindex();
+    await gitCommitAll(root, 'initial store');
+  }
   const plans = new Map<string, { original?: string; data: Record<string, unknown>; mode: number }>();
   function config(file: string) {
     const path = resolve(file);

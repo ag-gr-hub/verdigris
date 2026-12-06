@@ -1,6 +1,6 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -214,4 +214,50 @@ test('helpers: sanitizeQuery and decayFactor', () => {
   assert.ok(Math.abs(decayFactor(undefined, '2026-08-07', now) - 0.5) < 0.02);
   assert.ok(Math.abs(decayFactor('pattern', '2025-12-05', now) - 0.5) < 0.02);
   assert.equal(decayFactor('context', '1990-01-01', now), 0.05);
+});
+
+test('contradict is safe to call twice and accumulates partners', () => {
+  const t = tempStore();
+  const a = t.store.addFinding('app', 'alpha');
+  const b = t.store.addFinding('app', 'beta');
+  const c = t.store.addFinding('app', 'gamma');
+  t.store.contradict('app', a.id, b.id, 'conflict');
+  const path = join(t.root, 'app', 'FINDINGS.md');
+  const once = readFileSync(path, 'utf8');
+  t.store.contradict('app', a.id, b.id, 'conflict');
+  t.store.contradict('app', b.id, a.id, 'conflict');
+  assert.equal(readFileSync(path, 'utf8'), once);
+  t.store.contradict('app', a.id, c.id, 'conflict');
+  const line = readFileSync(path, 'utf8').split('\n').find((l) => l.includes(`id:${a.id}`))!;
+  assert.ok(line.includes(`contradicts:${encodeURIComponent([b.id, c.id].sort().join(','))}`));
+});
+
+test('lastSession is read-only and ignores open sessions', () => {
+  let clock = Date.parse('2026-12-05T10:00:00Z');
+  const t = tempStore(() => new Date(clock++));
+  assert.equal(t.store.lastSession(), undefined);
+  assert.ok(!existsSync(join(t.root, '.sessions')));
+  const s1 = t.store.startSession('app');
+  t.store.endSession(s1.session.id, 'one');
+  const s2 = t.store.startSession('app'); // left open
+  void s2;
+  const before = readdirSync(join(t.root, '.sessions')).sort();
+  assert.equal(t.store.lastSession('app')?.id, s1.session.id);
+  assert.equal(t.store.lastSession()?.id, s1.session.id);
+  assert.equal(t.store.lastSession('other'), undefined);
+  assert.deepEqual(readdirSync(join(t.root, '.sessions')).sort(), before);
+  const s3 = t.store.startSession('app');
+  t.store.endSession(s3.session.id, 'three');
+  assert.equal(t.store.lastSession('app')?.summary, 'three');
+});
+
+test('store .gitignore is completed, not replaced', () => {
+  const t = tempStore();
+  mkdirSync(t.root, { recursive: true });
+  writeFileSync(join(t.root, '.gitignore'), 'personal-notes/\n.index.db');
+  t.store.addProject('app');
+  const gi = readFileSync(join(t.root, '.gitignore'), 'utf8').split('\n');
+  assert.equal(gi[0], 'personal-notes/');
+  for (const l of ['.index.db', '.index.db-*', '*.lock', '.sessions/*.lock', '*.tmp']) assert.ok(gi.includes(l), l);
+  assert.equal(gi.filter((l) => l === '.index.db').length, 1);
 });

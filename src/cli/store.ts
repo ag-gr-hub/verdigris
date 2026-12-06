@@ -2,7 +2,7 @@ import type { Store } from '../core/types.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export async function loadStore(): Promise<Store> {
+export async function loadStore() {
   const { openStore } = await import('../core/store.js');
   return openStore();
 }

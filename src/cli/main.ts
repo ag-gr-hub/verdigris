@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env -S node --no-warnings=ExperimentalWarning
 import { parseArgs } from 'node:util';
 import { findingTypes, loadStore } from './store.js';
 import type { FindingType } from '../core/types.js';
@@ -11,7 +11,8 @@ const usage = `verdigris (vg)
   tasks add PROJECT TEXT | tasks done PROJECT ID | tasks list PROJECT
   session start [PROJECT] | session end ID SUMMARY
   supersede PROJECT ID BY_ID | retract PROJECT ID REASON
-  reindex | doctor | mcp | hook prompt|session-start|stop
+  contradict PROJECT ID OTHER_ID REASON
+  sync | reindex | doctor | mcp | hook prompt|session-start|stop
   Use --json for machine-readable output.`;
 
 async function main() {
@@ -35,7 +36,7 @@ async function main() {
   const [first = '', second = '', third = ''] = args;
   switch (command) {
     case 'init':
-      count(0); return (await import('./init.js')).initialize(store.root, !!values.apply, values.settings, values['mcp-config']);
+      count(0); return (await import('./init.js')).initialize(store, !!values.apply, values.settings, values['mcp-config']);
     case 'add-project': count(1, 2); return store.addProject(first, args[1]);
     case 'add-finding': {
       count(2);
@@ -56,6 +57,8 @@ async function main() {
       break;
     case 'supersede': count(3); return store.supersede(first, second, third);
     case 'retract': count(3); return store.retract(first, second, third);
+    case 'contradict': count(4); return store.contradict(first, second, third, args[3]!);
+    case 'sync': count(0); return (await import('./sync.js')).sync(store.root);
     case 'reindex': count(0); return store.reindex();
     case 'doctor':
       count(0);
