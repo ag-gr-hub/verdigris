@@ -40,4 +40,10 @@ export interface Store {                       // implemented in src/core/store.
   endSession(id: string, summary: string): void;
   search(query: string, opts?: SearchOptions): SearchHit[];   // backed by SQLite FTS5 index
   reindex(): void;
+  updateFinding(project: string, id: string, patch: { text?: string; type?: FindingType | null }): Finding;  // keeps id, date and lifecycle metadata
+  graph(): Graph;
 }
+
+export interface GraphNode { id: string; kind: 'project' | 'finding' | 'term'; label: string; project?: string; type?: FindingType; status?: FindingStatus; weight?: number; }
+export interface GraphEdge { source: string; target: string; kind: 'in' | 'supersedes' | 'contradicts' | 'shares'; }
+export interface Graph { nodes: GraphNode[]; edges: GraphEdge[]; truncated?: boolean; }

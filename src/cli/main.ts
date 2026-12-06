@@ -13,12 +13,14 @@ const usage = `verdigris (vg)
   session start [PROJECT] | session end ID SUMMARY
   supersede PROJECT ID BY_ID | retract PROJECT ID REASON
   contradict PROJECT ID OTHER_ID REASON
+  web [--port N] [--no-open]
   sync | reindex | doctor | mcp | hook prompt|session-start|stop
   Use --json for machine-readable output.`;
 
 async function main() {
   const { positionals: [command, ...args], values } = parseArgs({ allowPositionals: true, options: {
     help: { type: 'boolean', short: 'h' }, json: { type: 'boolean' }, apply: { type: 'boolean' },
+    port: { type: 'string' }, 'no-open': { type: 'boolean' },
     type: { type: 'string' }, project: { type: 'string' }, settings: { type: 'string' }, 'mcp-config': { type: 'string' }
   }});
   if (!command && !values.help) throw new SurfaceError(usage, 2);
@@ -30,6 +32,18 @@ async function main() {
     count(1);
     if (!['prompt', 'session-start', 'stop'].includes(args[0]!)) throw new SurfaceError('Unknown hook.', 2);
     return (await import('../hooks/run.js')).runHook(args[0]!);
+  }
+  if (command === 'web') {
+    count(0);
+    const port = values.port === undefined ? undefined : Number(values.port);
+    if (port !== undefined && (!/^\d+$/.test(values.port!) || !Number.isInteger(port) || port > 65535)) {
+      throw new SurfaceError('Port must be an integer between 0 and 65535.', 2);
+    }
+    const { startWeb } = await import('../web/server.js');
+    const viewer = await startWeb({ port, open: !values['no-open'] });
+    console.log(viewer.url);
+    process.once('SIGINT', () => { viewer.close().catch(() => { process.exitCode = 1; }); });
+    return;
   }
   if (command === 'mcp') { count(0); return (await import('../mcp/server.js')).serve(); }
   const store = await loadStore();

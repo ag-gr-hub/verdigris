@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Verdigris · Store viewer</title>
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<header><div class="brand"><span class="mark" aria-hidden="true">V</span>Verdigris</div><span class="store">Local store</span></header>
+<div class="layout">
+<nav aria-label="Store views">
+<button data-view="Projects" aria-current="page">Projects</button>
+<button data-view="Findings">Findings</button>
+<button data-view="Tasks">Tasks</button>
+<button data-view="Graph">Graph</button>
+</nav>
+<main>
+<p id="error" role="alert" hidden></p>
+<h1 id="title">Projects</h1>
+<section id="Projects" aria-label="Projects"><div id="projects" class="cards"></div></section>
+<section id="Findings" aria-label="Findings" hidden>
+<div class="filters">
+<label>Project<select id="fp"></select></label>
+<label>Type<select id="ft"></select></label>
+<label>Status<select id="fs"></select></label>
+<label>Search<input type="search" id="query" placeholder="Search findings"></label>
+<label class="check"><input type="checkbox" id="history">Show history</label>
+</div>
+<details><summary>Add finding</summary><form id="add-finding">
+<label>Project<select name="project" required></select></label><label>Type<select name="type"></select></label>
+<label class="wide">Finding<textarea name="text" required maxlength="8000"></textarea></label><button>Add finding</button>
+</form></details>
+<div id="findings" class="rows"></div></section>
+<section id="Tasks" aria-label="Tasks" hidden>
+<div class="filters"><label>Project<select id="tp"></select></label></div>
+<form id="add-task"><label>Project<select name="project" required></select></label><label class="grow">Task<input name="text" required maxlength="8000"></label><button>Add task</button></form>
+<div id="tasks" class="rows"></div></section>
+<section id="Graph" aria-label="Graph" hidden>
+<div class="filters"><label>Project<select id="gp"></select></label><label class="check"><input type="checkbox" checked id="terms">Shared terms</label>
+<button id="fit">Fit graph</button></div>
+<div class="graph-layout">
+<div class="plot"><canvas id="canvas" aria-label="Graph of projects, findings and shared terms"></canvas><output id="tip"></output></div>
+<aside class="inspector" aria-label="Graph inspector">
+<div><h2>Node details</h2><label>Select node<select id="nodes"></select></label>
+<div id="node-detail" aria-live="polite"></div><button id="node-open" hidden>Open</button></div>
+<div class="legend"><h3>Legend</h3><ul id="shapes"><li class="project">Project</li><li class="term">Shared term</li><li class="untyped">Finding · untyped</li></ul>
+<h4>Finding types</h4><ul id="swatches"></ul></div>
+<p class="meta" id="graph-info"></p>
+</aside></div>
+</section>
+</main>
+</div>
+<dialog id="action"><form id="action-form"><h2 id="action-title"></h2><p id="action-text"></p>
+<label id="related-label">Related finding<select id="related"></select></label>
+<label id="reason-label">Reason<textarea id="reason" maxlength="8000"></textarea></label>
+<div class="actions"><button id="apply-action">Apply</button><button type="button" id="cancel-action">Cancel</button></div>
+</form></dialog>
+</body></html>

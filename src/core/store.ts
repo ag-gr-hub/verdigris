@@ -13,7 +13,7 @@ import { homedir, hostname } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type {
-  Finding, FindingStatus, FindingType, SearchHit, SearchOptions, SessionRecord, Store, Task,
+  Finding, FindingStatus, FindingType, Graph, GraphEdge, GraphNode, SearchHit, SearchOptions, SessionRecord, Store, Task,
 } from './types.js';
 
 export const FINDING_TYPES: readonly FindingType[] = ['decision', 'pitfall', 'pattern', 'bug', 'workaround', 'context'];
@@ -154,7 +154,7 @@ export function withLock<T>(path: string, fn: () => T, opts: LockOptions = {}): 
           continue;
         }
       } catch { continue; }
-      if (Date.now() > deadline) throw new VerdigrisError('LOCKED', `timed out waiting for ${lock}`);
+      if (Date.now() > deadline) throw new VerdigrisError('LOCKED', `${basename(path)} is locked by another writer, try again`);
       Atomics.wait(sleeper, 0, 0, 10);
     }
   }
@@ -398,6 +398,46 @@ export function sanitizeQuery(query: string): string {
   return uniq.map((w) => (w.length >= 3 ? `"${w}"*` : `"${w}"`)).join(' OR ');
 }
 
+// ---------- graph ----------
+
+export const GRAPH_MAX_NODES = 2000;
+export const GRAPH_MAX_TERMS = 60;
+
+// Words too common to link findings meaningfully. Terms are 4+ characters,
+// so shorter words need not be listed.
+const GRAPH_STOP_WORDS = new Set(`
+  able about above across actually after again against ahead almost alone along already also
+  although always among another anyone anything anyway anywhere around aside away back based
+  basically became because become becomes been before behind being below best better between
+  beyond both bring brings came cannot case cases certain certainly change changed changes clear
+  clearly come comes coming could currently daily does doing done down during each easily easy
+  either else elsewhere enough entire especially even ever every everyone everything exactly
+  example except fact fairly falls far fast feel few fine first fixed followed following follows
+  found from full fully further gave gets getting give given gives giving goes going gone good
+  great half happen happens hard have having here however huge idea ideas instead into itself just
+  keep keeps kept kind know known large last later least less like likely little long longer look
+  looks lots made main mainly make makes making many maybe mean means might more most mostly much
+  must near nearly need needed needs never next nice none normally note noted nothing often okay
+  once only onto other others otherwise ours over overall part perhaps place point possible
+  pretty probably proper properly quite rather real really right same seem seems seen sense
+  several should show shows side simple simply since small some someone something sometimes
+  somewhere soon sort still such sure take taken takes than that their them then there therefore
+  these they thing things think this those though thought through thus time times together took
+  toward towards tried tries truly turn turns twice under unless until upon used useful uses
+  using usual usually various very want wants well went were what whatever when whenever where
+  whether which while whole whom whose wide will wish with within without work works would wrong
+  year years your yours
+`.trim().split(/\s+/));
+
+export function graphTerms(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const [w] of text.toLowerCase().matchAll(/[\p{L}\p{N}_]{4,}/gu)) {
+    if (/^[\p{N}_]+$/u.test(w) || GRAPH_STOP_WORDS.has(w)) continue;
+    out.add(w);
+  }
+  return out;
+}
+
 // ---------- store ----------
 
 export interface OpenStoreOptions { now?: () => Date }
@@ -425,7 +465,7 @@ export class VerdigrisStore implements Store {
   private inStore(path: string): string {
     const rel = relative(realOrNearest(this.root), realOrNearest(path));
     if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
-      throw new VerdigrisError('INVALID', `path resolves outside the store: ${path}`);
+      throw new VerdigrisError('INVALID', `${relative(this.root, path) || basename(path)} resolves outside the store`);
     }
     return path;
   }
@@ -541,6 +581,8 @@ export class VerdigrisStore implements Store {
   // Applies `change` to the named findings and rewrites only their lines.
   private updateFindings(project: string, ids: string[], change: (f: Finding, meta: Meta) => void): void {
     const path = this.findingsPath(project);
+    // Checked before locking: taking the lock would create the project directory.
+    if (!existsSync(path)) throw new VerdigrisError('NOT_FOUND', `project not found: ${project}`);
     withLock(path, () => {
       const content = readText(path);
       if (content === undefined) throw new VerdigrisError('NOT_FOUND', `project not found: ${project}`);
@@ -567,6 +609,23 @@ export class VerdigrisStore implements Store {
       if (lines[i]!.startsWith('#')) return DATE_HEADING.test(lines[i]!);
     }
     return false;
+  }
+
+  // Changes text and/or type; id, date and lifecycle metadata stay as they are.
+  // type: null removes the tag.
+  updateFinding(project: string, id: string, patch: { text?: string; type?: FindingType | null }): Finding {
+    if (patch.type !== undefined && patch.type !== null && !FINDING_TYPES.includes(patch.type)) {
+      throw new VerdigrisError('INVALID', `unknown finding type: ${String(patch.type)}`);
+    }
+    const text = patch.text === undefined ? undefined : cleanText(patch.text);
+    let updated: Finding | undefined;
+    this.updateFindings(project, [id], (f) => {
+      if (text !== undefined) f.text = text;
+      if (patch.type === null) delete f.type;
+      else if (patch.type !== undefined) f.type = patch.type;
+      updated = { ...f };
+    });
+    return updated!;
   }
 
   supersede(project: string, id: string, byId: string): void {
@@ -599,6 +658,93 @@ export class VerdigrisStore implements Store {
       others.add(f.id === id ? otherId : id);
       meta.set('contradicts', [...others].sort().join(','));
     });
+  }
+
+  // ---- graph ----
+
+  // Node ids: 'project:<name>', the finding id itself, 'term:<word>'.
+  // When more than GRAPH_MAX_NODES nodes would result, the oldest findings are
+  // dropped and the result carries truncated: true.
+  graph(): Graph {
+    const projects = this.listProjects();
+    interface Item { p: ParsedFinding; order: number }
+    const items: Item[] = [];
+    for (const project of projects) {
+      let parsed: ParsedFinding[];
+      try {
+        const content = readText(this.findingsPath(project));
+        parsed = content === undefined ? [] : parseFindings(project, content, this.today());
+      } catch { continue; }
+      for (const p of parsed) items.push({ p, order: items.length });
+    }
+    // Newest first; later lines in the file win ties.
+    items.sort((a, b) => b.p.finding.created.localeCompare(a.p.finding.created) || b.order - a.order);
+    const budget = Math.max(0, GRAPH_MAX_NODES - projects.length - GRAPH_MAX_TERMS);
+    const kept = items.slice(0, budget).map((i) => i.p);
+    const truncated = kept.length < items.length;
+
+    const nodes: GraphNode[] = [];
+    const edges: GraphEdge[] = [];
+    const perProject = new Map<string, number>();
+    for (const { finding: f } of kept) perProject.set(f.project, (perProject.get(f.project) ?? 0) + 1);
+    for (const name of projects) {
+      nodes.push({ id: `project:${name}`, kind: 'project', label: name, project: name, weight: perProject.get(name) ?? 0 });
+    }
+
+    const byId = new Map<string, Finding>();
+    for (const { finding: f } of kept) {
+      byId.set(f.id, f);
+      const node: GraphNode = { id: f.id, kind: 'finding', label: f.text.length > 200 ? `${f.text.slice(0, 199)}…` : f.text, project: f.project, status: f.status };
+      if (f.type) node.type = f.type;
+      nodes.push(node);
+      edges.push({ source: f.id, target: `project:${f.project}`, kind: 'in' });
+    }
+
+    const pairs = new Set<string>();
+    for (const { finding: f, meta } of kept) {
+      if (f.supersededBy && byId.has(f.supersededBy)) {
+        edges.push({ source: f.supersededBy, target: f.id, kind: 'supersedes' });
+      }
+      for (const other of (meta.get('contradicts') ?? '').split(',').filter(Boolean)) {
+        if (!byId.has(other) || other === f.id) continue;
+        const key = [f.id, other].sort().join(' ');
+        if (pairs.has(key)) continue;
+        pairs.add(key);
+        edges.push({ source: f.id, target: other, kind: 'contradicts' });
+      }
+    }
+
+    // Terms shared by findings of at least two projects, weighted by finding count.
+    const termsOf = new Map<string, Set<string>>();
+    const termProjects = new Map<string, Set<string>>();
+    const termCount = new Map<string, number>();
+    for (const { finding: f } of kept) {
+      const terms = graphTerms(f.text);
+      termsOf.set(f.id, terms);
+      for (const t of terms) {
+        let ps = termProjects.get(t);
+        if (!ps) termProjects.set(t, (ps = new Set()));
+        ps.add(f.project);
+        termCount.set(t, (termCount.get(t) ?? 0) + 1);
+      }
+    }
+    // Strength = findings using the term x projects it spans, so a topic shared
+    // widely outranks one repeated inside a single project. Weight carries it.
+    const strength = (t: string) => termCount.get(t)! * termProjects.get(t)!.size;
+    const top = [...termProjects]
+      .filter(([, ps]) => ps.size >= 2)
+      .map(([t]) => t)
+      .sort((a, b) => strength(b) - strength(a) || termCount.get(b)! - termCount.get(a)! || a.localeCompare(b))
+      .slice(0, GRAPH_MAX_TERMS);
+    const chosen = new Set(top);
+    for (const t of top) nodes.push({ id: `term:${t}`, kind: 'term', label: t, weight: strength(t) });
+    for (const { finding: f } of kept) {
+      for (const t of termsOf.get(f.id)!) {
+        if (chosen.has(t)) edges.push({ source: f.id, target: `term:${t}`, kind: 'shares' });
+      }
+    }
+
+    return truncated ? { nodes, edges, truncated: true } : { nodes, edges };
   }
 
   // ---- tasks ----
@@ -637,6 +783,7 @@ export class VerdigrisStore implements Store {
 
   completeTask(project: string, id: string): void {
     const path = this.tasksPath(project);
+    if (!existsSync(path)) throw new VerdigrisError('NOT_FOUND', `project not found: ${project}`);
     withLock(path, () => {
       const content = readText(path);
       if (content === undefined) throw new VerdigrisError('NOT_FOUND', `project not found: ${project}`);
@@ -701,6 +848,7 @@ export class VerdigrisStore implements Store {
     if (!/^s[0-9a-f]{8}$/.test(id)) throw new VerdigrisError('INVALID', `invalid session id: ${id}`);
     checkLength(summary, 'summary');
     const path = this.sessionFile(id);
+    if (!existsSync(path)) throw new VerdigrisError('NOT_FOUND', `session ${id} not found`);
     withLock(path, () => {
       const raw = readText(path);
       if (raw === undefined) throw new VerdigrisError('NOT_FOUND', `session ${id} not found`);

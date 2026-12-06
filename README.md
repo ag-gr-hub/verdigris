@@ -40,3 +40,9 @@ Run `vg sync` to commit pending store changes. With a configured remote it also 
 ## Store layout
 
 Set `VERDIGRIS_HOME` to override the default `~/.verdigris`. Each project has a `summary.md`, `FINDINGS.md` and `tasks.md`. Findings are dated bullets and tasks are checkboxes. Inline HTML comments carry IDs and lifecycle metadata. Session records live in `.sessions/`. Search automatically refreshes the index when Markdown changes. Use `vg reindex` to force a full rebuild. `vg doctor --json` checks whether the store directory exists, its contents can be listed, and its SQLite index opens and can be queried. Any failed check gives a nonzero exit status.
+
+## Web viewer
+
+Run `vg web` to open the local viewer. Use `--port N` to select a port or `--no-open` to print the URL without launching a browser. Open the complete printed URL, including its fragment, to connect to the store. Press Ctrl+C in the terminal to stop the server.
+
+Browse project totals, search or edit findings, record conflicts and replacements, and manage tasks. Press `/` to search. The graph links findings to projects, shared terms, and related findings. Drag the background to pan, scroll to zoom, and select a node to inspect its details. Use the side panel to open a project or finding. Views refresh when store files change.

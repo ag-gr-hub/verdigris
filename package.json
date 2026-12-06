@@ -7,7 +7,7 @@
   "bin": { "verdigris": "dist/cli/main.js", "vg": "dist/cli/main.js" },
   "engines": { "node": ">=22.5" },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node -e \"require('node:fs').cpSync('src/web/ui','dist/web/ui',{recursive:true})\"",
     "test": "node --no-warnings --test --experimental-strip-types test/*.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
