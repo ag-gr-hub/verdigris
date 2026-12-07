@@ -775,6 +775,7 @@ export class VerdigrisStore implements Store {
 
   supersede(project: string, id: string, byId: string): void {
     if (id === byId) throw new VerdigrisError('INVALID', 'a finding cannot supersede itself');
+    this.requireProject(project);
     if (!this.getFinding(project, byId)) throw new VerdigrisError('NOT_FOUND', `finding ${byId} not found in ${project}`);
     this.updateFindings(project, [id], (f, meta) => {
       f.status = 'superseded';
@@ -1163,6 +1164,7 @@ export class VerdigrisStore implements Store {
   // approve: keep it. A contradicted finding wins, and the findings it conflicts
   // with are superseded by it. reject: retract it with the reason.
   resolveReview(project: string, id: string, decision: 'approve' | 'reject', reason?: string): Finding {
+    this.requireProject(project);
     const f = this.getFinding(project, id);
     if (!f) throw new VerdigrisError('NOT_FOUND', `finding ${id} not found in ${project}`);
     if (decision === 'reject') {
@@ -1191,6 +1193,7 @@ export class VerdigrisStore implements Store {
   // Every finding linked to this one through supersede, oldest first, and the
   // findings it is in conflict with.
   findingHistory(project: string, id: string): FindingHistory {
+    this.requireProject(project);
     const all = this.getFindings(project);
     const finding = all.find((f) => f.id === id);
     if (!finding) throw new VerdigrisError('NOT_FOUND', `finding ${id} not found in ${project}`);

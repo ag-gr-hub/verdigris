@@ -75,7 +75,7 @@ function install(plans: Plan[]) {
   }
 }
 
-export async function initialize(store: Store, apply: boolean, settings?: string, mcpConfig?: string) {
+export async function initialize(store: Store, apply: boolean, settings?: string, mcpConfig?: string): Promise<InitReport> {
   const plans = new Map<string, Plan>();
   function config(file: string, key: string): Plan {
     try {
@@ -125,26 +125,50 @@ export async function initialize(store: Store, apply: boolean, settings?: string
   const { root } = store;
   const { gitInit, gitCommitAll } = await import('../core/git.js');
   mkdirSync(root, { recursive: true });
+  const hadRepo = existsSync(join(root, '.git'));
   gitInit(root);
+  let committed = false;
   if (spawnSync('git', ['-C', root, 'rev-parse', '--verify', 'HEAD'], { stdio: 'ignore' }).status !== 0) {
     if (!existsSync(join(root, '.gitignore'))) store.reindex();
     gitCommitAll(root, 'initial store');
+    committed = true;
   }
+  const files: InitFile[] = [];
   const changed: Plan[] = [];
   for (const plan of plans.values()) {
     if (plan.original !== undefined && JSON.stringify(JSON.parse(plan.original)) === JSON.stringify(plan.data)) {
-      console.log('Already configured: ' + plan.path);
+      files.push({ path: plan.path, state: 'unchanged' });
       continue;
     }
     plan.rendered = JSON.stringify(plan.data, null, 2) + '\n';
     changed.push(plan);
-    if (!apply) console.log('Would write ' + plan.path + '\n' + plan.rendered.trimEnd());
   }
-  if (apply) {
-    install(changed);
-    for (const plan of changed) {
-      console.log('Configured: ' + plan.path);
-      if (plan.backup) console.log('Backup: ' + plan.backup);
-    }
+  if (apply) install(changed);
+  for (const plan of changed) {
+    files.push(apply
+      ? { path: plan.path, state: 'written', ...(plan.backup && { backup: plan.backup }) }
+      : { path: plan.path, state: 'preview', content: plan.data });
   }
+  return { store: root, git: { created: !hadRepo, committed }, applied: apply, files };
+}
+
+export interface InitFile {
+  path: string;
+  state: 'unchanged' | 'preview' | 'written';
+  backup?: string;
+  content?: Config;
+}
+export type InitReport = { store: string; git: { created: boolean; committed: boolean }; applied: boolean; files: InitFile[] };
+
+export function describeInit(report: InitReport): string {
+  const lines: string[] = [];
+  for (const file of report.files) {
+    if (file.state === 'unchanged') lines.push('Already configured: ' + file.path);
+    else if (file.state === 'written') {
+      lines.push('Configured: ' + file.path);
+      if (file.backup) lines.push('Backup: ' + file.backup);
+    } else lines.push('Would write ' + file.path, JSON.stringify(file.content, null, 2));
+  }
+  if (!report.applied && report.files.some((f) => f.state === 'preview')) lines.push('Run again with --apply to write these files.');
+  return lines.join('\n');
 }

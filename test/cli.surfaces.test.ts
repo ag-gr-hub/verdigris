@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, symlinkSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 
@@ -44,6 +44,20 @@ test('init previews, backs up, merges and reapplies without duplicates', () => {
   assert.equal(config.hooks.UserPromptSubmit[0].hooks[0].command, 'verdigris hook prompt');
   assert.match(run([...args, '--apply']), /Already configured/);
   assert.equal(readdirSync(work).filter(name => name.includes('.bak.')).length, 1);
+  // --json reports the same plan as data.
+  const other = ['init', '--settings', join(work, 'other.json'), '--json'];
+  const report = JSON.parse(run(other));
+  assert.deepEqual(report.git, { created: false, committed: false });
+  assert.equal(report.applied, false);
+  const states = Object.fromEntries(report.files.map((f: { path: string; state: string }) => [basename(f.path), f.state]));
+  assert.deepEqual(states, { '.mcp.json': 'unchanged', 'other.json': 'preview' });
+  const preview = report.files.find((f: { state: string }) => f.state === 'preview');
+  assert.equal(preview.content.hooks.SessionStart[0].hooks[0].command, 'verdigris hook session-start');
+  assert.equal(existsSync(join(work, 'other.json')), false);
+  const written = JSON.parse(run([...other, '--apply']));
+  assert.equal(written.applied, true);
+  assert.deepEqual(written.files.map((f: { state: string }) => f.state).sort(), ['unchanged', 'written']);
+  assert.ok(existsSync(join(work, 'other.json')));
 });
 
 test('commands and hooks share projects, tasks, search and session history', () => {

@@ -122,7 +122,7 @@ async function confirm(question: string, answer: string): Promise<boolean> {
 
 async function main() {
   const { positionals: [command, ...args], values } = parseArgs({ allowPositionals: true, options: OPTIONS });
-  if (values.version) { console.log(version()); return; }
+  if (values.version) { console.log(values.json ? JSON.stringify({ version: version() }) : version()); return; }
   if (command === 'help') {
     const topic = args.join(' ');
     const text = topic ? commandHelp(topic) : usage();
@@ -208,8 +208,13 @@ async function main() {
   const sub = (name: string) => first === name;
 
   switch (command) {
-    case 'init':
-      count(0); return (await import('./init.js')).initialize(store, !!values.apply, values.settings, values['mcp-config']);
+    case 'init': {
+      count(0);
+      const { initialize, describeInit } = await import('./init.js');
+      const report = await initialize(store, !!values.apply, values.settings, values['mcp-config']);
+      console.log(json ? JSON.stringify(report) : describeInit(report));
+      return;
+    }
 
     case 'status': {
       count(0);
@@ -445,8 +450,13 @@ async function main() {
   throw new SurfaceError(known ? `Unknown subcommand "${first}". See vg help ${command}.` : `Unknown command "${command}". See vg --help.`, EXIT.usage);
 }
 
+const ERROR_NAMES: Record<number, string> = { [EXIT.failure]: 'failure', [EXIT.usage]: 'usage', [EXIT.notFound]: 'not_found', [EXIT.invalid]: 'invalid', [EXIT.conflict]: 'conflict' };
+
 main().catch(error => {
   const failure = describeError(error);
-  console.error('verdigris: ' + failure.message);
+  // With --json, errors are an object on stderr too, so scripts can read both streams the same way.
+  if (process.argv.slice(2).includes('--json')) {
+    console.error(JSON.stringify({ ok: false, error: { code: ERROR_NAMES[failure.status] ?? 'failure', exit: failure.status, message: failure.message } }));
+  } else console.error('verdigris: ' + failure.message);
   process.exitCode = failure.status;
 });

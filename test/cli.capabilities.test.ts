@@ -149,6 +149,12 @@ test('help, completions, version, usage errors and messages without paths', () =
   assert.match(run(['help', 'project']), /vg project rename OLD NEW/);
   assert.match(run(['tasks', '--help']), /vg tasks move PROJECT ID POSITION/);
   assert.equal(run(['--version']), '9.8.7');
+  assert.deepEqual(json(['--version']), { version: '9.8.7' });
+  const missing = exec(['finding', 'show', 'nowhere', 'f00000000', '--json']);
+  assert.equal(missing.status, 3);
+  assert.equal(missing.stdout, '');
+  assert.deepEqual(JSON.parse(missing.stderr).error, { code: 'not_found', exit: 3, message: 'Project not found: nowhere.' });
+  assert.equal(JSON.parse(exec(['frobnicate', '--json']).stderr).error.code, 'usage');
   for (const shell of ['bash', 'zsh', 'fish']) assert.match(run(['completion', shell]), /vg projects/);
   assert.equal(exec(['completion', 'tcsh']).status, 2);
   const wrong = exec(['tasks', 'add', 'alpha']);
