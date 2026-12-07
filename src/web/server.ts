@@ -2,7 +2,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync, statSync, watch, type FSWatcher } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync, watch, type FSWatcher } from 'node:fs';
 import { dirname, extname, join, relative, isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
@@ -217,23 +217,37 @@ export async function startWeb(opts: WebOptions = {}): Promise<WebHandle> {
   port = (server.address() as { port: number }).port;
 
   // Change notifications for open pages, debounced.
-  let watcher: FSWatcher | undefined;
+  // Watch the store root and each folder directly under it: projects, .sessions, .trash
+  // and .archive. Node's recursive watch on Linux follows file inodes, so it misses files
+  // the store replaces by renaming a temporary file over them; folder watches see those.
+  const watchers = new Map<string, FSWatcher>();
   let timer: NodeJS.Timeout | undefined;
   const notify = () => {
     clearTimeout(timer);
     timer = setTimeout(() => { for (const s of streams) s.write('data: changed\n\n'); }, 200);
   };
-  // The store may not exist yet (or may be replaced); keep trying to watch it.
   const startWatching = () => {
-    if (watcher) return;
+    let dirs: string[] = [];
     try {
-      watcher = watch(store.root, { recursive: true }, (_event, name) => {
-        if (name && IGNORED_CHANGE.test(String(name))) return;
-        notify();
-      });
-      watcher.on('error', () => { watcher?.close(); watcher = undefined; });
-      notify(); // whatever happened before the watch started
-    } catch { watcher = undefined; }
+      dirs = [store.root, ...readdirSync(store.root, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && e.name !== '.git').map((e) => join(store.root, e.name))];
+    } catch { /* the store may not exist yet, or may be replaced; try again shortly */ }
+    for (const [dir, w] of watchers) if (!dirs.includes(dir)) { w.close(); watchers.delete(dir); }
+    let added = false;
+    for (const dir of dirs) {
+      if (watchers.has(dir)) continue;
+      try {
+        const w = watch(dir, (_event, name) => {
+          if (name && IGNORED_CHANGE.test(relative(store.root, join(dir, String(name))))) return;
+          if (dir === store.root) startWatching();
+          notify();
+        });
+        w.on('error', () => { w.close(); watchers.delete(dir); });
+        watchers.set(dir, w);
+        added = true;
+      } catch { /* gone again before we could watch it */ }
+    }
+    if (added) notify(); // whatever happened before the watch started
   };
   startWatching();
   const rewatch = setInterval(startWatching, 1000);
@@ -251,7 +265,7 @@ export async function startWeb(opts: WebOptions = {}): Promise<WebHandle> {
       clearInterval(heartbeat);
       clearInterval(rewatch);
       clearTimeout(timer);
-      watcher?.close();
+      for (const w of watchers.values()) w.close();
       for (const s of streams) s.end();
       streams.clear();
       server.close(() => { store.close(); resolve(); });

@@ -2,7 +2,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { request } from 'node:http';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, appendFileSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, appendFileSync, symlinkSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -228,6 +228,46 @@ test('unknown endpoints and errors carry no paths', async () => {
   assert.equal(e.status, 400);
   assert.doesNotMatch(e.text, new RegExp(work.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   rmSync(join(root, 'linked-out'));
+});
+
+// The store saves by renaming a temporary file over the old one. Each save must reach
+// open pages, not only the first: a recursive watch on Linux loses the file after one.
+test('event stream reports every atomic save and new project folders', async () => {
+  let text = '';
+  const req = request({ host: '127.0.0.1', port, path: '/api/events', headers: { Host: `127.0.0.1:${port}`, 'X-Verdigris-Token': token } }, (res) => {
+    res.setEncoding('utf8');
+    res.on('data', (c) => { text += c; });
+  });
+  req.on('error', () => { /* destroyed at the end */ });
+  req.end();
+  const events = () => text.split('data: changed').length - 1;
+  const nextEvent = async (what: string) => {
+    const seen = events();
+    const until = Date.now() + 3000;
+    while (events() === seen) {
+      if (Date.now() > until) throw new Error('no change event for ' + what);
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  };
+  try {
+    await new Promise((r) => setTimeout(r, 400)); // let the opening notification pass
+    const file = join(root, 'app', 'FINDINGS.md');
+    for (let i = 0; i < 4; i++) {
+      writeFileSync(file + '.swap', `## 2026-01-0${i + 1}\n\n- saved ${i}\n`);
+      const wait = nextEvent('save ' + i);
+      renameSync(file + '.swap', file);
+      await wait;
+    }
+    mkdirSync(join(root, 'later'));
+    await nextEvent('the new folder');
+    await new Promise((r) => setTimeout(r, 300));
+    const wait = nextEvent('a file in the new folder');
+    writeFileSync(join(root, 'later', 'FINDINGS.md'), '## 2026-01-01\n\n- later\n');
+    await wait;
+  } finally {
+    req.destroy();
+    rmSync(join(root, 'later'), { recursive: true, force: true });
+  }
 });
 
 test('event stream reports store changes', async () => {

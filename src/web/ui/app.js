@@ -293,7 +293,7 @@ async function refresh() {
 }
 
 function renderLoading(view) {
-  if (view === 'projects') $('projects').replaceChildren(...skeletonCards());
+  if (view === 'projects') { $('projects').replaceChildren(...skeletonCards()); delete $('projects').dataset.rendered; }
   if (view === 'findings') { $('findings-empty').replaceChildren(); $('findings').replaceChildren(...skeletonRows()); $('findings-meta').textContent = ''; }
   if (view === 'tasks') $('tasks').replaceChildren(el('div', { class: 'list' }, ...skeletonRows(4)));
   if (view === 'review') $('review').replaceChildren(el('div', { class: 'list' }, ...skeletonRows(3)));
@@ -327,6 +327,11 @@ async function renderProjects(ticket) {
     if (!stages.has(f.project)) stages.set(f.project, [0, 0, 0, 0, 0]);
     stages.get(f.project)[ageStage(daysOld(f.created))]++;
   }
+  // A live refresh that changes nothing keeps the cards, so a click or focus on one survives.
+  const grid = $('projects');
+  const key = JSON.stringify([projects, [...last], [...stages]]);
+  if (grid.dataset.rendered === key) return;
+  grid.dataset.rendered = key;
   if (!projects.length) {
     $('projects').replaceChildren(emptyState('mark', 'Nothing has oxidised yet',
       'Projects appear here once a finding or task is recorded. New knowledge starts out copper and settles to verdigris as it ages.',
@@ -1232,17 +1237,22 @@ async function renderSettings(ticket) {
   syncThemeControls();
 }
 
-// A live refresh must not wipe settings someone is still editing; a save or reset re-renders.
-let configSaved = false;
+// A live refresh must not wipe settings someone is still editing, or replace the field
+// they are typing into. Saving marks what was sent as saved, so the form redraws with the
+// stored values unless something has been typed since.
+const configText = (values, key) => {
+  const value = key.split('.').reduce((o, k) => o?.[k], values);
+  return Array.isArray(value) ? value.join(', ') : String(value);
+};
+
 function renderConfig(config) {
-  const editing = [...$('config-form').querySelectorAll('input[name]')].some(i => i.value !== i.dataset.saved);
-  if (editing && !configSaved) return;
-  configSaved = false;
+  const form = $('config-form');
+  const inputs = [...form.querySelectorAll('input[name]')];
+  if (inputs.includes(document.activeElement) || inputs.some(i => i.value !== i.dataset.saved)) return;
   const rows = Object.entries(config.keys).map(([key, help]) => {
-    const value = key.split('.').reduce((o, k) => o?.[k], config.values);
-    const words = Array.isArray(value);
+    const words = Array.isArray(key.split('.').reduce((o, k) => o?.[k], config.values));
     const id = 'cfg-' + key.replace(/\W/g, '-');
-    const input = el('input', { id, class: 'input', name: key, value: words ? value.join(', ') : String(value),
+    const input = el('input', { id, class: 'input', name: key, value: configText(config.values, key),
       inputmode: words ? undefined : 'decimal', autocomplete: 'off', 'aria-describedby': id + '-help', 'data-words': words ? '1' : undefined });
     input.dataset.saved = input.value;
     return el('div', { class: 'config-row' },
@@ -1250,22 +1260,30 @@ function renderConfig(config) {
       input,
       el('p', { class: 'field-hint', id: id + '-help', text: help }),
       el('button', { type: 'button', class: 'btn btn-small btn-ghost', 'aria-label': 'Reset ' + key + ' to its default',
-        onclick: guard(async () => { await api.json('config', 'PATCH', { [key]: null }); configSaved = true; toast(key + ' reset'); await refresh(); }) }, el('span', { text: 'Reset' })));
+        onclick: guard(async () => {
+          const saved = await api.json('config', 'PATCH', { [key]: null });
+          input.value = input.dataset.saved = configText(saved.values, key);
+          toast(key + ' reset');
+          await refresh();
+        }) }, el('span', { text: 'Reset' })));
   });
-  $('config-form').replaceChildren(...rows,
+  form.replaceChildren(...rows,
     el('p', { class: 'form-error', id: 'config-error', role: 'alert', hidden: true }),
     el('div', {}, el('button', { type: 'submit', class: 'btn btn-primary', text: 'Save settings' })));
 }
 
 $('config-form').addEventListener('submit', guard(async e => {
   e.preventDefault();
+  const inputs = [...$('config-form').querySelectorAll('input[name]')];
+  const sent = inputs.map(input => [input, input.value]);
   const body = {};
-  for (const input of $('config-form').querySelectorAll('input[name]')) {
+  for (const input of inputs) {
     body[input.name] = input.dataset.words ? input.value.split(/[\s,]+/).filter(Boolean) : input.value.trim();
   }
   try { await api.json('config', 'PATCH', body); }
   catch (err) { $('config-error').textContent = err.message; $('config-error').hidden = false; return; }
-  configSaved = true;
+  // What was sent is now stored; anything typed while the request ran stays unsaved.
+  for (const [input, value] of sent) input.dataset.saved = value;
   toast('Settings saved');
   await refresh();
 }));

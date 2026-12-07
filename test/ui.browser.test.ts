@@ -98,8 +98,9 @@ async function viewerSuite(t: TestContext, engine: string) {
 
   await t.test('bulk pin with undo', async () => {
     await view('findings');
-    await page.waitForSelector('#findings .row');
+    // Loading placeholders are rows too; wait for the real ones.
     const rows = page.locator('#findings .row', { hasText: /Webhooks|Commit offsets/ });
+    await rows.nth(1).waitFor();
     assert.equal(await rows.count(), 2);
     for (let i = 0; i < 2; i++) await rows.nth(i).locator('.row-pick').check();
     await page.waitForSelector('#bulk-bar:not([hidden])');
@@ -164,19 +165,40 @@ async function viewerSuite(t: TestContext, engine: string) {
   await t.test('settings save to the config file', async () => {
     await view('settings');
     const field = page.locator('#config-form input[name="retentionDays"]');
+    const configCall = (method: string) => page.waitForResponse(r => r.request().method() === method && new URL(r.url()).pathname === '/api/config');
+    // A live refresh from the previous test may still be landing; the form must keep what is typed.
     await field.fill('45');
+    assert.equal(await field.inputValue(), '45');
+    const saved = configCall('PATCH');
     await page.click('#config-form button[type="submit"]');
+    assert.equal((await saved).status(), 200);
     await toast(/Settings saved/);
     assert.equal(await page.locator('#config-error').isHidden(), true);
     assert.equal(store.config().retentionDays, 45);
     // An edit in progress survives a change made elsewhere; reset brings the default back.
     await field.fill('60');
+    // The stats are redrawn in the same pass as the form, so a new count means the live refresh ran.
+    const count = () => page.evaluate(() => Number([...document.querySelectorAll('#store-stats .stat')]
+      .find(s => s.querySelector('.stat-label')?.textContent === 'Findings')?.querySelector('.stat-value')?.textContent));
+    const before = await count();
     store.addFinding('billing', 'Changed while the form was open.');
-    await page.waitForTimeout(600);
+    await page.waitForFunction(n => Number([...document.querySelectorAll('#store-stats .stat')]
+      .find(s => s.querySelector('.stat-label')?.textContent === 'Findings')?.querySelector('.stat-value')?.textContent) === n, before + 1);
     assert.equal(await field.inputValue(), '60');
+    const reset = configCall('PATCH');
     await page.locator('.config-row', { hasText: 'retentionDays' }).getByRole('button', { name: /Reset retentionDays/ }).click();
-    await page.waitForFunction(() => (document.querySelector('#config-form input[name="retentionDays"]') as HTMLInputElement).value === '30');
+    assert.equal((await reset).status(), 200);
     assert.equal(store.config().retentionDays, 30);
+    await page.waitForFunction(() => (document.querySelector('#config-form input[name="retentionDays"]') as HTMLInputElement).value === '30');
+    // A focused field is not replaced by a live refresh, even before anything is typed.
+    await field.focus();
+    const focused = await field.elementHandle();
+    const now = await count();
+    store.addFinding('billing', 'Changed while a field had focus.');
+    await page.waitForFunction(n => Number([...document.querySelectorAll('#store-stats .stat')]
+      .find(s => s.querySelector('.stat-label')?.textContent === 'Findings')?.querySelector('.stat-value')?.textContent) === n, now + 1);
+    assert.equal(await focused!.evaluate(e => e.isConnected && e === document.activeElement), true);
+    await page.keyboard.press('Tab');
   });
 
   await t.test('tidy up previews retention before applying it', async () => {

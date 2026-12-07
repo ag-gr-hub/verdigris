@@ -26,8 +26,14 @@
 - `vg tui`, a terminal dashboard with projects, findings, search and a finding view with its history, using no extra packages.
 - Automatic retention: `retention.archiveAfterDays` archives quiet projects and `retention.expireAfterDays` moves long-withdrawn findings to the trash. `vg maintain` previews or applies it, `vg sync` runs it before committing and has `--dry-run`, and the viewer's Store view has **Tidy up**. Superseding and retracting now record the date of the change.
 - `vg install claude` adds the MCP server and prompt hooks to the `claude` client's project or user settings, previewing first and backing up what it changes.
-- CI on Node.js 22 and 24, with an optional job that runs the viewer test in Chromium and Firefox.
+- CI on Node.js 22 and 24, with a job that runs the viewer test in Chromium and Firefox and fails the build when it fails.
 - A security policy, issue templates and a release checklist.
+
+### Fixed
+
+- The viewer's live updates notice every change to a store file. The server watched the store recursively, and on Linux that watch lost track of a file once it had been replaced by an atomic save, so later edits went unseen until a reload. It now watches each folder of the store directly.
+- A live update no longer replaces the settings field you are typing in, and saving or resetting a setting keeps whatever you typed in the others meanwhile.
+- A live update that changes nothing leaves the project cards in place, so a click on one is not lost.
 
 ## 0.1.0 - 2026-12-06
 
