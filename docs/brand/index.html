@@ -13,6 +13,9 @@
   --vg-success: #216241;
   --vg-warning: #805010;
   --vg-danger: #9B3534;
+  --vg-azurite: #1F5781;
+  --vg-brass: #566D27;
+  --vg-pewter: #5B5D69;
   --vg-ramp-raw-copper: #894327;
   --vg-ramp-burnished: #BC7049;
   --vg-ramp-weathered: #997B57;
@@ -35,8 +38,9 @@
   --vg-motion-normal: 200ms;
   --vg-motion-ease: cubic-bezier(.2,.7,.2,1);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
+/* Dark values follow the system setting unless a page sets data-theme on the root
+   element, as the viewer does when the reader picks a theme. */
+:root[data-theme="dark"] {
   --vg-paper: #112522;
   --vg-surface: #192F2A;
   --vg-ink: #EDF1E6;
@@ -47,6 +51,25 @@
   --vg-success: #9ED4A5;
   --vg-warning: #E7C17F;
   --vg-danger: #FFAAA0;
+  --vg-azurite: #78C2E6;
+  --vg-brass: #ADC367;
+  --vg-pewter: #C6D1E9;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+  --vg-paper: #112522;
+  --vg-surface: #192F2A;
+  --vg-ink: #EDF1E6;
+  --vg-muted: #AEC1B5;
+  --vg-accent: #88D0B1;
+  --vg-copper: #EBA782;
+  --vg-line: #758F80;
+  --vg-success: #9ED4A5;
+  --vg-warning: #E7C17F;
+  --vg-danger: #FFAAA0;
+  --vg-azurite: #78C2E6;
+  --vg-brass: #ADC367;
+  --vg-pewter: #C6D1E9;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -85,6 +108,9 @@
 <tr><th><code>--vg-success</code></th><td><i class="swatch" style="background:#216241"></i><code>#216241</code></td><td>6.65:1</td><td><i class="swatch" style="background:#9ED4A5"></i><code>#9ED4A5</code></td><td>9.47:1</td></tr>
 <tr><th><code>--vg-warning</code></th><td><i class="swatch" style="background:#805010"></i><code>#805010</code></td><td>6.25:1</td><td><i class="swatch" style="background:#E7C17F"></i><code>#E7C17F</code></td><td>9.40:1</td></tr>
 <tr><th><code>--vg-danger</code></th><td><i class="swatch" style="background:#9B3534"></i><code>#9B3534</code></td><td>6.51:1</td><td><i class="swatch" style="background:#FFAAA0"></i><code>#FFAAA0</code></td><td>8.78:1</td></tr>
+<tr><th><code>--vg-azurite</code></th><td><i class="swatch" style="background:#1F5781"></i><code>#1F5781</code></td><td>7.02:1</td><td><i class="swatch" style="background:#78C2E6"></i><code>#78C2E6</code></td><td>8.13:1</td></tr>
+<tr><th><code>--vg-brass</code></th><td><i class="swatch" style="background:#566D27"></i><code>#566D27</code></td><td>5.32:1</td><td><i class="swatch" style="background:#ADC367"></i><code>#ADC367</code></td><td>8.22:1</td></tr>
+<tr><th><code>--vg-pewter</code></th><td><i class="swatch" style="background:#5B5D69"></i><code>#5B5D69</code></td><td>5.98:1</td><td><i class="swatch" style="background:#C6D1E9"></i><code>#C6D1E9</code></td><td>10.44:1</td></tr>
 <!-- /swatches --></tbody></table></div>
 <h3>Age ramp</h3><p>Read from fresh copper to settled green. Pair colour with a date or age label. Ratios below each token are against light paper / dark paper.</p><div class="ramp"><!-- ramp -->
 <div><i style="background:#894327"></i><strong>raw-copper</strong><code>--vg-ramp-raw-copper</code><code>#894327</code><small>6.64 / 2.21</small></div>
@@ -92,7 +118,16 @@
 <div><i style="background:#997B57"></i><strong>weathered</strong><code>--vg-ramp-weathered</code><code>#997B57</code><small>3.61 / 4.06</small></div>
 <div><i style="background:#59937A"></i><strong>patina</strong><code>--vg-ramp-patina</code><code>#59937A</code><small>3.27 / 4.48</small></div>
 <div><i style="background:#17604F"></i><strong>verdigris</strong><code>--vg-ramp-verdigris</code><code>#17604F</code><small>6.81 / 2.15</small></div>
-<!-- /ramp --></div></section>
+<!-- /ramp --></div>
+<h3>Finding types</h3><p>Each type has its own glyph shape and is always labelled, so colour is a second cue. Types reuse the semantic tokens where the meaning matches and take azurite, brass and pewter, other colours of weathered or alloyed copper, for the rest. Ratios are against each theme’s paper; marks need 3:1.</p><div class="tablewrap"><table><thead><tr><th>Type</th><th>Token</th><th>Light</th><th>Ratio</th><th>Dark</th><th>Ratio</th></tr></thead><tbody><!-- types -->
+<tr><th>decision</th><td><code>accent</code></td><td><i class="swatch" style="background:#17604F"></i><code>#17604F</code></td><td>6.81:1</td><td><i class="swatch" style="background:#88D0B1"></i><code>#88D0B1</code></td><td>8.92:1</td></tr>
+<tr><th>pitfall</th><td><code>warning</code></td><td><i class="swatch" style="background:#805010"></i><code>#805010</code></td><td>6.25:1</td><td><i class="swatch" style="background:#E7C17F"></i><code>#E7C17F</code></td><td>9.40:1</td></tr>
+<tr><th>pattern</th><td><code>azurite</code></td><td><i class="swatch" style="background:#1F5781"></i><code>#1F5781</code></td><td>7.02:1</td><td><i class="swatch" style="background:#78C2E6"></i><code>#78C2E6</code></td><td>8.13:1</td></tr>
+<tr><th>bug</th><td><code>danger</code></td><td><i class="swatch" style="background:#9B3534"></i><code>#9B3534</code></td><td>6.51:1</td><td><i class="swatch" style="background:#FFAAA0"></i><code>#FFAAA0</code></td><td>8.78:1</td></tr>
+<tr><th>workaround</th><td><code>brass</code></td><td><i class="swatch" style="background:#566D27"></i><code>#566D27</code></td><td>5.32:1</td><td><i class="swatch" style="background:#ADC367"></i><code>#ADC367</code></td><td>8.22:1</td></tr>
+<tr><th>context</th><td><code>pewter</code></td><td><i class="swatch" style="background:#5B5D69"></i><code>#5B5D69</code></td><td>5.98:1</td><td><i class="swatch" style="background:#C6D1E9"></i><code>#C6D1E9</code></td><td>10.44:1</td></tr>
+<tr><th>none</th><td><code>line 85% with ink</code></td><td><i class="swatch" style="background:#697F73"></i><code>#697F73</code></td><td>3.93:1</td><td><i class="swatch" style="background:#879E8F"></i><code>#879E8F</code></td><td>5.58:1</td></tr>
+<!-- /types --></tbody></table></div></section>
 <section id="type"><h2>Type &amp; interface</h2><div class="duo"><div class="panel"><p class="display">Settlement notes</p><p>Georgia sets the heading. System sans serif carries the working text, controls and navigation.</p><code>f12345678 · 2026-12-05</code></div>
 <div class="panel component"><button type="button">Save finding</button> <button type="button">Cancel</button>
 <div class="record"><span class="badge">Decision</span> <span class="badge">Pinned</span><p>Reconcile invoices after settlement.</p><span class="sample-id">billing / f12345678</span></div>

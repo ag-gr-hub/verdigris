@@ -9,6 +9,9 @@
   --vg-success: #216241;
   --vg-warning: #805010;
   --vg-danger: #9B3534;
+  --vg-azurite: #1F5781;
+  --vg-brass: #566D27;
+  --vg-pewter: #5B5D69;
   --vg-ramp-raw-copper: #894327;
   --vg-ramp-burnished: #BC7049;
   --vg-ramp-weathered: #997B57;
@@ -31,8 +34,9 @@
   --vg-motion-normal: 200ms;
   --vg-motion-ease: cubic-bezier(.2,.7,.2,1);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
+/* Dark values follow the system setting unless a page sets data-theme on the root
+   element, as the viewer does when the reader picks a theme. */
+:root[data-theme="dark"] {
   --vg-paper: #112522;
   --vg-surface: #192F2A;
   --vg-ink: #EDF1E6;
@@ -43,6 +47,25 @@
   --vg-success: #9ED4A5;
   --vg-warning: #E7C17F;
   --vg-danger: #FFAAA0;
+  --vg-azurite: #78C2E6;
+  --vg-brass: #ADC367;
+  --vg-pewter: #C6D1E9;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+  --vg-paper: #112522;
+  --vg-surface: #192F2A;
+  --vg-ink: #EDF1E6;
+  --vg-muted: #AEC1B5;
+  --vg-accent: #88D0B1;
+  --vg-copper: #EBA782;
+  --vg-line: #758F80;
+  --vg-success: #9ED4A5;
+  --vg-warning: #E7C17F;
+  --vg-danger: #FFAAA0;
+  --vg-azurite: #78C2E6;
+  --vg-brass: #ADC367;
+  --vg-pewter: #C6D1E9;
   }
 }
 @media (prefers-reduced-motion: reduce) {

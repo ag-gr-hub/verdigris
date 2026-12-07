@@ -29,10 +29,17 @@ const misuses = [
   ['faint','Strong contrast','Low contrast']
 ].map(([cls,good,bad])=>'<div class="pair"><figure><div>'+artwork('mark','light')+'</div><figcaption>Do · '+good+'</figcaption></figure><figure class="'+cls+'"><div>'+artwork('mark','light')+'</div><figcaption>Avoid · '+bad+'</figcaption></figure></div>').join('\n');
 const channels = hex => hex.slice(1).match(/../g).map(s=>parseInt(s,16));
+// Finding types: a token each, except untyped findings, which darken the line token
+// towards ink so they still reach 3:1 on a badge. Keep in step with --t-* in the viewer.
+export const TYPE_COLOURS = { decision:'accent', pitfall:'warning', pattern:'azurite', bug:'danger', workaround:'brass', context:'pewter', none:['line', 85, 'ink'] };
+const mixHex = (a, p, b) => '#'+channels(a).map((v,i)=>Math.round(v*p/100+channels(b)[i]*(1-p/100)).toString(16).padStart(2,'0')).join('').toUpperCase();
+const typeHex = (spec, theme) => Array.isArray(spec) ? mixHex(tokens[theme][spec[0]], spec[1], tokens[theme][spec[2]]) : tokens[theme][spec];
+const typeName = spec => Array.isArray(spec) ? spec[0]+' '+spec[1]+'% with '+spec[2] : spec;
+const types = Object.entries(TYPE_COLOURS).map(([t,spec]) => '<tr><th>'+t+'</th><td><code>'+typeName(spec)+'</code></td>'+cell(typeHex(spec,'light'),'light')+cell(typeHex(spec,'dark'),'dark')+'</tr>').join('\n');
 const danger = '#'+channels(tokens.light.danger).map((v,i)=>Math.floor((v+channels(tokens.dark.danger)[i])/2).toString(16).padStart(2,'0')).join('').toUpperCase();
 const terminal = Object.entries({copper:tokens.ramp.burnished,verdigris:tokens.ramp.patina,muted:tokens.light.line,danger}).map(([k,v])=>'<li>'+dot(v)+'<span>'+k+'</span><code>'+v+'</code></li>').join('\n');
 let page = read('index.html');
-for (const [name, content] of Object.entries({tokens:asset('tokens.css'),logos,sizes,swatches,ramp,misuses,terminal,cover:artwork('mark','dark')})) {
+for (const [name, content] of Object.entries({tokens:asset('tokens.css'),logos,sizes,swatches,ramp,types,misuses,terminal,cover:artwork('mark','dark')})) {
   const style = name === 'tokens';
   const before = style ? '/* tokens */' : '<!-- '+name+' -->';
   const after = style ? '/* /tokens */' : '<!-- /'+name+' -->';
@@ -46,8 +53,14 @@ const table = roles.map(role => {
   const light = tokens.light[role], dark = tokens.dark[role];
   return '| '+[role,light,contrast(light,tokens.light.paper),dark,contrast(dark,tokens.dark.paper)].join(' | ')+' |';
 }).join('\n');
-const revisedGuide = guide.replace(/(\| Role \| Light \| Ratio \| Dark \| Ratio \|\n[^\n]+\n)(?:\|[^\n]*\n)+/, (_, head) => head+table+'\n');
+let revisedGuide = guide.replace(/(\| Role \| Light \| Ratio \| Dark \| Ratio \|\n[^\n]+\n)(?:\|[^\n]*\n)+/, (_, head) => head+table+'\n');
 if (!revisedGuide.includes(table)) throw Error('Missing Markdown contrast table');
+const typeTable = Object.entries(TYPE_COLOURS).map(([t,spec]) => {
+  const light = typeHex(spec,'light'), dark = typeHex(spec,'dark');
+  return '| '+[t,typeName(spec),light,contrast(light,tokens.light.paper),dark,contrast(dark,tokens.dark.paper)].join(' | ')+' |';
+}).join('\n');
+revisedGuide = revisedGuide.replace(/(\| Type \| Token \| Light \| Ratio \| Dark \| Ratio \|\n[^\n]+\n)(?:\|[^\n]*\n)+/, (_, head) => head+typeTable+'\n');
+if (!revisedGuide.includes(typeTable)) throw Error('Missing Markdown finding type table');
 for (const [file, output] of [['index.html',page],['../brand.md',revisedGuide]]) {
   if (output === read(file)) continue;
   if (process.argv.includes('--check')) throw Error('Stale '+file+'. Run node docs/brand/render.mjs');

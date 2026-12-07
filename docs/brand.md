@@ -27,6 +27,20 @@ WCAG contrast ratios below use the light paper (#F7F5EB) and dark paper (#112522
 | danger | #9B3534 | 6.51 | #FFAAA0 | 8.78 |
 | line | #788D80 | 3.25 | #758F80 | 4.57 |
 
+### Finding types
+
+Each finding type has a glyph of its own shape and a written name, so colour is never the only cue. Types reuse a semantic token where the meaning matches: verdigris for settled decisions, warning for pitfalls and danger for bugs. Patterns, workarounds and context take three tokens added for them: azurite, brass and pewter, other colours that copper weathers or alloys into, chosen to stay apart from each other and from the semantic tokens. Untyped findings use the line token darkened 15% towards ink, so their glyph still reaches 3:1 on its badge tint. The viewer tests check 3:1 for every type on paper, surface and badge, 4.5:1 for badge text, and an OKLab distance of at least 8 (×100) between any two types in each theme. Ratios below are against each theme's paper.
+
+| Type | Token | Light | Ratio | Dark | Ratio |
+|---|---|---|---:|---|---:|
+| decision | accent | #17604F | 6.81 | #88D0B1 | 8.92 |
+| pitfall | warning | #805010 | 6.25 | #E7C17F | 9.40 |
+| pattern | azurite | #1F5781 | 7.02 | #78C2E6 | 8.13 |
+| bug | danger | #9B3534 | 6.51 | #FFAAA0 | 8.78 |
+| workaround | brass | #566D27 | 5.32 | #ADC367 | 8.22 |
+| context | pewter | #5B5D69 | 5.98 | #C6D1E9 | 10.44 |
+| none | line 85% with ink | #697F73 | 3.93 | #879E8F | 5.58 |
+
 ## Type, spacing and motion
 
 Use the system sans serif for controls and prose, Georgia with a serif fallback for titles, and system monospace for IDs, commands and paths. The spacing scale starts at 4 px at the default root size. Use the small radius on controls and the panel radius on cards. Honour reduced motion. The CSS sets transition durations to zero.
@@ -61,7 +75,7 @@ Write in the language of the work. “Marked task done” confirms an action. �
 
 ## Apply the tokens
 
-Load the token stylesheet before component styles. Use a semantic colour on its corresponding ground and let the stylesheet select its dark value. Pair finding types with a written name or shape. Use the five material-ramp colours for age and show a date when the exact age matters.
+Load the token stylesheet before component styles. Use a semantic colour on its corresponding ground and let the stylesheet select its dark value. Dark values follow the system setting; a page that offers its own theme switch sets `data-theme="dark"` or `data-theme="light"` on the root element, and the tokens follow that instead. Pair finding types with a written name or shape. Use the five material-ramp colours for age and show a date when the exact age matters.
 
 ```css
 .finding {

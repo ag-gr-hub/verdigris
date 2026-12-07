@@ -14,6 +14,7 @@
 
 ### Added
 
+- The brand tokens add `--vg-azurite`, `--vg-brass` and `--vg-pewter` for finding types, and follow a `data-theme` attribute on the root element as well as the system setting.
 - `vg install` configures Codex CLI, Gemini CLI, GitHub Copilot in VS Code, Devin (formerly Windsurf), Cline CLI, Continue, Kiro, opencode and Roo Code as well as Claude Code. It adds prompt and session-start hooks where the agent documents command hooks that add context, and MCP only elsewhere, saying so in the preview. `vg install --list` shows each client, and `--rules` adds a short instructions snippet. All files are written or none are, and Codex's TOML is appended to, never rewritten. The table in docs/agents.md marks every entry as checked against the agent's docs but not yet tested with a live client.
 - The prompt and session-start hooks reply with the event name the host sent, such as `BeforeAgent`.
 - Search matches abbreviations the store spells out, common engineering synonyms and typos, and ranks by how much of the query a match covers. `vg search --exact` and the MCP `exact` flag turn this off. On the relevance fixture, MRR rises from 0.89 to 0.99.
