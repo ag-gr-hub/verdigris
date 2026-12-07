@@ -9,12 +9,12 @@
 //
 // Generated text sits between <!-- generated:NAME --> and <!-- /generated:NAME --> in the
 // hand-written pages, or fills whole files that say so in their first line. Every run
-// uses throwaway stores in a temporary folder and never reads ~/.verdigris. Record IDs,
-// dates and paths in the output are replaced with stable stand-ins.
+// uses throwaway stores in a temporary folder and never reads ~/.verdigris. Record IDs and
+// paths use stable stand-ins, and the examples run on a fixed UTC clock.
 
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +22,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const CHECK = process.argv.includes('--check');
 const DOC_DATE = '2026-03-04';
+const EPOCH = Date.parse(DOC_DATE + 'T09:30:00Z');
+const EXAMPLE_ARGS = ['--no-warnings', '--experimental-strip-types', '--require', join(ROOT, 'scripts/reference-clock.cjs')];
 const CLI = join(ROOT, 'src/cli/main.ts');
 
 const { COMMANDS, OPTIONS, OPTION_HELP } = await import(join(ROOT, 'src/cli/commands.ts'));
@@ -46,18 +48,13 @@ class Normaliser {
       if (!this.ids.has(m)) this.ids.set(m, p + createHash('sha256').update(p + this.ids.size).digest('hex').slice(0, 8));
       return this.ids.get(m);
     });
-    // Two steps can share a millisecond, so every timestamp gets the same stand-in, and
-    // scores, which depend on the time of day through age decay, are rounded.
-    s = s.replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z/g, `${DOC_DATE}T09:30:00.000Z`);
-    s = s.replace(/("score"\s*:\s*)(\d+\.\d+)/g, (m, k, v) => k + Number(v).toFixed(2));
-    return s.replace(/\b\d{4}-\d{2}-\d{2}\b/g, m => m === TODAY ? DOC_DATE : m);
+    return s;
   }
 }
-const TODAY = new Date().toISOString().slice(0, 10);
 
-const GIT_ENV = { GIT_AUTHOR_NAME: 'Docs', GIT_AUTHOR_EMAIL: 'docs@example.invalid', GIT_COMMITTER_NAME: 'Docs', GIT_COMMITTER_EMAIL: 'docs@example.invalid' };
+const GIT_ENV = { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'init.defaultBranch', GIT_CONFIG_VALUE_0: 'main', GIT_AUTHOR_DATE: DOC_DATE + 'T00:00:00Z', GIT_COMMITTER_DATE: DOC_DATE + 'T00:00:00Z', GIT_AUTHOR_NAME: 'Docs', GIT_AUTHOR_EMAIL: 'docs@example.invalid', GIT_COMMITTER_NAME: 'Docs', GIT_COMMITTER_EMAIL: 'docs@example.invalid' };
 const CLEAN_ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) =>
-  !/^(VERDIGRIS_|CLAUDE_CONFIG_DIR|CODEX_HOME|COPILOT_HOME|CLINE_|GIT_|XDG_|FORCE_COLOR|NO_COLOR)/.test(k)));
+  !/^(NODE_OPTIONS|VERDIGRIS_|CLAUDE_CONFIG_DIR|CODEX_HOME|COPILOT_HOME|CLINE_|GIT_|XDG_|FORCE_COLOR|NO_COLOR)/.test(k)));
 
 function sandbox(name) {
   const dir = join(work, name);
@@ -66,17 +63,17 @@ function sandbox(name) {
   const store = join(dir, 'store');
   mkdirSync(home, { recursive: true });
   mkdirSync(cwd, { recursive: true });
-  const env = { ...CLEAN_ENV, ...GIT_ENV, HOME: home, USERPROFILE: home, VERDIGRIS_HOME: store, NO_COLOR: '1', TZ: 'UTC' };
+  const env = { ...CLEAN_ENV, ...GIT_ENV, HOME: home, USERPROFILE: home, VERDIGRIS_HOME: store, NO_COLOR: '1', TZ: 'UTC', LC_ALL: 'C', LANG: 'C', REFERENCE_CLOCK_MS: String(EPOCH) };
   const n = new Normaliser();
   n.path(store, '~/.verdigris');
   n.path(cwd, '~/work/billing');
   n.path(home, '~');
   n.path(dir, '~');
-  return { dir, home, cwd, store, env, n };
+  return { dir, home, cwd, store, env, n, step: 0 };
 }
 
 function vg(box, args, input) {
-  const r = spawnSync(process.execPath, ['--no-warnings', '--experimental-strip-types', CLI, ...args], { cwd: box.cwd, env: box.env, input: input ?? '', encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [...EXAMPLE_ARGS, CLI, ...args], { cwd: box.cwd, env: { ...box.env, REFERENCE_CLOCK_MS: String(EPOCH + 1000 * box.step++) }, input: input ?? '', encoding: 'utf8' });
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
@@ -102,6 +99,8 @@ function runCliScenario() {
   };
   writeFileSync(join(box.cwd, 'notes.md'), '# Billing notes\n\n## Pitfalls\n\n- Card retries on the same day count against the issuer limit.\n\n- [ ] Write the reconciliation runbook\n');
 
+  utimesSync(join(box.cwd, 'notes.md'), EPOCH / 1000, EPOCH / 1000);
+
   json('init', ['init']);
   json('install', ['install', 'claude']);
   json('project add', ['project', 'add', 'billing', 'Invoice reconciliation']);
@@ -123,7 +122,7 @@ function runCliScenario() {
   json('review reject', ['review', 'reject', 'billing', ids.rejected, 'Refunds take two days']);
   ids.typo = json('add-finding:5', ['add-finding', 'billing', 'Settlment file names use the bank code', '--type', 'pattern']).id;
   json('retract', ['retract', 'billing', ids.typo, 'Spelling; recorded again below']);
-  json('search', ['search', 'settlement', '--project', 'billing', '--limit', '3']);
+  json('search', ['search', 'after', '--project', 'billing', '--type', 'decision', '--exact']);
   json('import-md', ['import-md', 'billing', 'notes.md']);
   json('tasks add', ['tasks', 'add', 'billing', 'Check settlement dates']);
   ids.task = json('tasks list', ['tasks', 'list', 'billing'])[0].id;
@@ -162,7 +161,7 @@ function runCliScenario() {
   json('sync', ['sync', '--dry-run']);
   json('reindex', ['reindex']);
   json('doctor', ['doctor']);
-  const hook = vg(box, ['hook', 'prompt'], JSON.stringify({ prompt: 'When do settlement files arrive?', cwd: box.cwd, hook_event_name: 'UserPromptSubmit' }));
+  const hook = vg(box, ['hook', 'prompt'], JSON.stringify({ prompt: 'Which files arrive on Sundays and bank holidays?', cwd: box.cwd, hook_event_name: 'UserPromptSubmit' }));
   out.set('hook', { args: ['hook', 'prompt'], text: box.n.apply(hook.stdout), note: 'With a prompt event on standard input:' });
   const err = vg(box, ['finding', 'show', 'billing', 'f00000000', '--json']);
   const error = { status: err.status, text: box.n.apply(err.stderr) };
@@ -210,7 +209,7 @@ function cliCommands({ out, error }) {
 
 class McpClient {
   constructor(box) {
-    this.child = spawn(process.execPath, ['--no-warnings', '--experimental-strip-types', CLI, 'mcp'], { cwd: box.cwd, env: box.env, stdio: ['pipe', 'pipe', 'pipe'] });
+    this.child = spawn(process.execPath, [...EXAMPLE_ARGS, CLI, 'mcp'], { cwd: box.cwd, env: box.env, stdio: ['pipe', 'pipe', 'pipe'] });
     this.buf = '';
     this.waiting = new Map();
     this.next = 1;
@@ -250,7 +249,7 @@ const MCP_EXAMPLES = [
   ['add_finding', { project: 'billing', text: 'Settlement files may arrive on Sundays', type: 'context', confidence: 0.3 }, r => ({ sunday: r.id })],
   ['review_queue', { project: 'billing' }],
   ['review_finding', { project: 'billing', id: '$sunday', decision: 'approve' }],
-  ['search_knowledge', { query: 'settlement', project: 'billing', limit: 3 }],
+  ['search_knowledge', { query: 'invoices', project: 'billing', type: 'decision', exact: true }],
   ['get_findings', { project: 'billing', status: 'active' }],
   ['edit_finding', { project: 'billing', id: '$sunday', text: 'Settlement files may arrive on Sundays and bank holidays' }],
   ['pin_finding', { project: 'billing', id: '$sunday' }],
@@ -263,6 +262,7 @@ const MCP_EXAMPLES = [
   ['retract_finding', { project: 'billing', id: '$weekly', reason: 'The nightly run replaced it' }],
   ['add_finding', { project: 'billing', text: 'Draft note to discard' }, r => ({ draft: r.id })],
   ['remove_finding', { project: 'billing', id: '$draft' }],
+  ['list_trash', {}],
   ['add_task', { project: 'billing', text: 'Check settlement dates' }, r => ({ task: r.id })],
   ['add_task', { project: 'billing', text: 'Write the reconciliation runbook' }],
   ['get_tasks', { project: 'billing' }],
@@ -271,7 +271,6 @@ const MCP_EXAMPLES = [
   ['complete_task', { project: 'billing', id: '$task' }],
   ['add_task', { project: 'billing', text: 'Temporary task' }, r => ({ temp: r.id })],
   ['remove_task', { project: 'billing', id: '$temp' }, r => ({ trashed: r.id })],
-  ['list_trash', {}],
   ['restore_trash', { id: '$trashed' }],
   ['session_start', { project: 'billing' }, r => ({ session: r.session.id })],
   ['session_end', { id: '$session', summary: 'Reconciliation schedule settled; runbook next.' }],
@@ -407,7 +406,7 @@ function apiReference() {
   const extra = Object.keys(API_HELP).filter(k => !keys.includes(k));
   if (missing.length || extra.length) throw new Error(`API_HELP out of step with the routes. Missing: ${missing.join(', ') || 'none'}. Extra: ${extra.join(', ') || 'none'}.`);
   const order = r => [r.path.replace(/:.*$/, ''), ['GET', 'POST', 'PATCH', 'DELETE'].indexOf(r.method)];
-  const sorted = [...API_ROUTES].sort((a, b) => a.path.split('/')[2].localeCompare(b.path.split('/')[2]) || a.path.length - b.path.length || order(a)[1] - order(b)[1]);
+  const sorted = [...API_ROUTES].sort((a, b) => a.path.split('/')[2].localeCompare(b.path.split('/')[2], 'en') || a.path.length - b.path.length || order(a)[1] - order(b)[1]);
   return ['| Method | Path | Effect |', '|---|---|---|', '| GET | `/api/events` | Server-sent events: `data: changed` whenever store files change. |',
     ...sorted.map(r => `| ${r.method} | \`${r.path}\` | ${API_HELP[`${r.method} ${r.path}`]} |`)].join('\n');
 }
@@ -422,7 +421,9 @@ function decayTable() {
     ...order.map(k => `| ${k === 'untagged' ? 'Untyped' : k} | ${label[k]} | ${HALF_LIFE[k] ? HALF_LIFE[k] + ' days' : 'No age penalty'} | ${weight(HALF_LIFE[k], 30)} | ${weight(HALF_LIFE[k], 365)} |`)].join('\n');
 }
 
-async function relevanceTable() {
+const relevanceSnapshot = join(ROOT, 'scripts/reference-relevance.md');
+async function recordRelevance() {
+  process.env.TZ = 'UTC';
   const { evaluate, fixture, fixtureStore } = await import(join(ROOT, 'test/relevance.ts'));
   const { store, keyOf, close } = fixtureStore();
   try {
@@ -434,7 +435,8 @@ async function relevanceTable() {
       const b = evaluate(store, keyOf, true, filter);
       return `| ${name} | ${a.queries} | ${f(a.mrr)} | ${f(b.mrr)} | ${f(a.ndcg)} | ${f(b.ndcg)} | ${f(a.top1)} | ${f(b.top1)} |`;
     });
-    return `${fixture.findings.length} findings and ${fixture.queries.length} queries in \`test/fixtures/relevance.json\`.\n\n| Queries | n | MRR@10 exact | MRR@10 expanded | nDCG@10 exact | nDCG@10 expanded | Top-1 exact | Top-1 expanded |\n|---|---:|---:|---:|---:|---:|---:|---:|\n${rows.join('\n')}`;
+    const table = `Measured with Node.js ${process.versions.node} and SQLite ${process.versions.sqlite}.\n\n${fixture.findings.length} findings and ${fixture.queries.length} queries in \`test/fixtures/relevance.json\`.\n\n| Queries | n | MRR@10 exact | MRR@10 expanded | nDCG@10 exact | nDCG@10 expanded | Top-1 exact | Top-1 expanded |\n|---|---:|---:|---:|---:|---:|---:|---:|\n${rows.join('\n')}\n`;
+    writeFileSync(relevanceSnapshot, table);
   } finally { close(); }
 }
 
@@ -504,17 +506,17 @@ function storeExample() {
   void c;
   const file = p => box.n.apply(readFileSync(join(box.store, p), 'utf8')).trimEnd();
   const sessions = readdirSync(join(box.store, '.sessions')).filter(f => f.endsWith('.json'));
-  const trash = readdirSync(join(box.store, '.trash'));
+  const trash = readdirSync(join(box.store, '.trash')).sort();
   const trashFiles = trash.flatMap(t => {
     const p = join(box.store, '.trash', t);
-    try { return readdirSync(p).map(f => join('.trash', t, f)); } catch { return [join('.trash', t)]; }
+    try { return readdirSync(p).sort().map(f => join('.trash', t, f)); } catch { return [join('.trash', t)]; }
   });
-  const tree = spawnSync('find', ['.', '-not', '-path', './.git*', '-not', '-name', '*.lock'], { cwd: box.store, encoding: 'utf8' }).stdout
-    .split('\n').filter(Boolean).filter(p => p !== '.' && !p.includes('.index.db')).sort();
+  const tree = readdirSync(box.store, { recursive: true }).map(p => p.replaceAll('\\', '/'))
+    .filter(p => !p.startsWith('.git') && !p.includes('.index.db') && !p.endsWith('.lock')).sort();
   const show = (p, lang) => `\`${box.n.apply(p)}\`\n\n\`\`\`${lang}\n${lang === 'json' ? pretty(file(p)) : file(p)}\n\`\`\``;
   return [
     'The store after recording two decisions (the first superseded by the second, which is pinned), a low-confidence finding waiting for review, two pitfalls in conflict, three tasks (one done, one removed), one ended session and one setting:', '',
-    '```text', '~/.verdigris/', ...tree.map(p => '  ' + box.n.apply(p.slice(2))), '```', '',
+    '```text', '~/.verdigris/', ...tree.map(p => '  ' + box.n.apply(p)), '```', '',
     show('billing/summary.md', 'markdown'), '', show('billing/FINDINGS.md', 'markdown'), '', show('billing/tasks.md', 'markdown'), '',
     show(join('.sessions', sessions[0]), 'json'), '', ...trashFiles.filter(f => f.endsWith('.json')).map(f => show(f, 'json') + '\n'), show('config.json', 'json'),
   ].join('\n');
@@ -525,6 +527,10 @@ function storeExample() {
 const regions = {};
 const files = {};
 
+if (process.argv.includes('--record-relevance')) {
+  await recordRelevance();
+  process.exit(0);
+}
 const cli = runCliScenario();
 Object.assign(regions, cliCommands(cli));
 const mcp = mcpReference(await runMcp());
@@ -534,7 +540,7 @@ files['docs/reference/mcp-tools.json'] = mcp.schema;
 Object.assign(regions, configReference());
 regions['api-routes'] = apiReference();
 regions['decay-table'] = decayTable();
-regions['relevance'] = await relevanceTable();
+regions['relevance'] = readFileSync(relevanceSnapshot, 'utf8').trimEnd();
 const agents = agentPages();
 Object.assign(files, agents.pages);
 regions['agents-table'] = agents.table;

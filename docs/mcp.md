@@ -302,7 +302,7 @@ Search indexed memory.
 Example arguments:
 
 ```json
-{"query":"settlement","project":"billing","limit":3}
+{"query":"invoices","project":"billing","type":"decision","exact":true}
 ```
 
 Result:
@@ -316,22 +316,6 @@ Result:
     "snippet": "Reconcile invoices after settlement",
     "score": 1,
     "type": "decision",
-    "created": "2026-03-04"
-  },
-  {
-    "id": "billing/summary.md",
-    "project": "billing",
-    "kind": "doc",
-    "snippet": "Invoice reconciliation and settlement files.",
-    "score": 0.95
-  },
-  {
-    "id": "f3f524cdc",
-    "project": "billing",
-    "kind": "finding",
-    "snippet": "Settlement files may arrive on Sundays",
-    "score": 0.90,
-    "type": "context",
     "created": "2026-03-04"
   }
 ]
@@ -1068,13 +1052,6 @@ Result:
 
 ```json
 [
-  {
-    "id": "x05bb5f04",
-    "kind": "task",
-    "project": "billing",
-    "label": "Temporary task",
-    "removed": "2026-03-04T09:30:00.000Z"
-  },
   {
     "id": "x29f2394e",
     "kind": "finding",

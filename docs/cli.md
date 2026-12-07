@@ -639,7 +639,7 @@ Output of `vg project delete billing-trial --yes --json`:
     "kind": "project",
     "project": "billing-trial",
     "label": "billing-trial (6 findings)",
-    "removed": "2026-03-04T09:30:00.000Z"
+    "removed": "2026-03-04T09:30:41.000Z"
   }
 }
 ```
@@ -909,7 +909,7 @@ Output of `vg finding remove billing f839104bf --json`:
     "kind": "finding",
     "project": "billing",
     "label": "Draft note to discard",
-    "removed": "2026-03-04T09:30:00.000Z"
+    "removed": "2026-03-04T09:30:47.000Z"
   }
 }
 ```
@@ -1060,7 +1060,7 @@ Search findings, summaries and tasks.
 | `--history` | Include superseded and retracted findings. |
 | `--exact` | Match only the words typed: no abbreviations, synonyms or typo matching. |
 
-Output of `vg search settlement --project billing --limit 3 --json`:
+Output of `vg search after --project billing --type decision --exact --json`:
 
 ```json
 [
@@ -1071,15 +1071,6 @@ Output of `vg search settlement --project billing --limit 3 --json`:
     "snippet": "Reconcile invoices after settlement",
     "score": 1,
     "type": "decision",
-    "created": "2026-03-04"
-  },
-  {
-    "id": "f3f524cdc",
-    "project": "billing",
-    "kind": "finding",
-    "snippet": "Settlement files may arrive on Sundays and bank holidays",
-    "score": 0.84,
-    "type": "context",
     "created": "2026-03-04"
   }
 ]
@@ -1224,7 +1215,7 @@ Output of `vg tasks remove billing tef46a230 --json`:
     "kind": "task",
     "project": "billing",
     "label": "Temporary task",
-    "removed": "2026-03-04T09:30:00.000Z"
+    "removed": "2026-03-04T09:30:43.000Z"
   }
 }
 ```
@@ -1243,7 +1234,7 @@ Output of `vg session start billing --json`:
 {
   "session": {
     "id": "s13d28fed",
-    "started": "2026-03-04T09:30:00.000Z",
+    "started": "2026-03-04T09:30:29.000Z",
     "project": "billing"
   }
 }
@@ -1284,9 +1275,9 @@ Output of `vg session list --project billing --json`:
 [
   {
     "id": "s13d28fed",
-    "started": "2026-03-04T09:30:00.000Z",
+    "started": "2026-03-04T09:30:29.000Z",
     "project": "billing",
-    "ended": "2026-03-04T09:30:00.000Z",
+    "ended": "2026-03-04T09:30:30.000Z",
     "summary": "Reconciliation schedule settled; runbook next."
   }
 ]
@@ -1309,14 +1300,14 @@ Output of `vg trash --json`:
     "kind": "task",
     "project": "billing",
     "label": "Temporary task",
-    "removed": "2026-03-04T09:30:00.000Z"
+    "removed": "2026-03-04T09:30:43.000Z"
   },
   {
     "id": "x240a4237",
     "kind": "project",
     "project": "billing-trial",
     "label": "billing-trial (6 findings)",
-    "removed": "2026-03-04T09:30:00.000Z"
+    "removed": "2026-03-04T09:30:41.000Z"
   }
 ]
 ```
@@ -1339,7 +1330,7 @@ Output of `vg trash restore x96a610ae --json`:
     "kind": "task",
     "project": "billing",
     "label": "Temporary task",
-    "removed": "2026-03-04T09:30:00.000Z"
+    "removed": "2026-03-04T09:30:43.000Z"
   }
 }
 ```

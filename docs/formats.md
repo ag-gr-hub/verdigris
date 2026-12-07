@@ -131,9 +131,9 @@ Invoice reconciliation. Settlement files arrive from the bank each night.
 ```json
 {
   "id": "sec18eac8",
-  "started": "2026-03-04T09:30:00.000Z",
+  "started": "2026-03-04T09:30:14.000Z",
   "project": "billing",
-  "ended": "2026-03-04T09:30:00.000Z",
+  "ended": "2026-03-04T09:30:15.000Z",
   "summary": "Schedule settled; runbook next."
 }
 ```
@@ -146,7 +146,7 @@ Invoice reconciliation. Settlement files arrive from the bank each night.
   "kind": "task",
   "project": "billing",
   "label": "Temporary task",
-  "removed": "2026-03-04T09:30:00.000Z",
+  "removed": "2026-03-04T09:30:13.000Z",
   "task": {
     "id": "tef46a230",
     "project": "billing",

@@ -63,9 +63,11 @@ The prompt hook uses the same index with a stricter recipe, because a wrong snip
 
 ### Relevance
 
-`test/bench.relevance.ts` scores ranking on a fixed set of findings and queries, each with known right answers, with and without expansion. The queries alternate between a dev split, used for tuning, and a held-out split that is only measured. The table is regenerated from the benchmark with the rest of the reference:
+`test/bench.relevance.ts` scores ranking on a fixed set of findings and queries, each with known right answers, with and without expansion. The queries alternate between a dev split, used for tuning, and a held-out split that is only measured. The table reports a recorded run. To refresh it after a ranking change, run `node --no-warnings scripts/gen-reference.mjs --record-relevance`, then regenerate the reference.
 
 <!-- generated:relevance -->
+Measured with Node.js 22.23.4 and SQLite 3.53.4.
+
 113 findings and 48 queries in `test/fixtures/relevance.json`.
 
 | Queries | n | MRR@10 exact | MRR@10 expanded | nDCG@10 exact | nDCG@10 expanded | Top-1 exact | Top-1 expanded |
