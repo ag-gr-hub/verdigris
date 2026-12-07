@@ -47,7 +47,7 @@ export function gitInit(root: string): boolean {
 // Stages everything (the store's .gitignore keeps the index and locks out)
 // and commits. Returns false when there was nothing to commit.
 export function gitCommitAll(root: string, message: string): boolean {
-  if (!isGitRepo(root)) throw new GitError(['commit'], '', `${root} is not a git repository`);
+  if (!isGitRepo(root)) throw new GitError(['commit'], '', 'the store is not a Git repository yet; vg init creates one');
   run(root, ['add', '--all']);
   if (!run(root, ['status', '--porcelain']).trim()) return false;
   run(root, ['commit', '--quiet', '--no-verify', '-m', message]);

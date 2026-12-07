@@ -193,7 +193,7 @@ test('export and import round-trip a project, merge skips known ids', () => {
   assert.equal(store.importProject(data, { as: 'copy', merge: true }).skipped, 3);
 
   assert.throws(() => store.importProject({ format: 'other' }), code('INVALID'));
-  assert.throws(() => store.importProject({ ...data, findings: [{ id: 'nope' }] }, { as: 'bad' }), /finding 1: bad id/);
+  assert.throws(() => store.importProject({ ...data, findings: [{ id: 'nope' }] }, { as: 'bad' }), /finding 1: id must be f followed by 8 hex digits/);
   assert.throws(() => store.importProject({ ...data }, { as: '../x' }), code('INVALID'));
   assert.equal(existsSync(join(store.root, 'bad')), false, 'validation happens before writing');
 });

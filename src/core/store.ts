@@ -70,7 +70,7 @@ export class VerdigrisStore implements Store {
   private inStore(path: string): string {
     const rel = relative(realOrNearest(this.root), realOrNearest(path));
     if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
-      throw new VerdigrisError('INVALID', `${relative(this.root, path) || basename(path)} resolves outside the store`);
+      throw new VerdigrisError('INVALID', `${basename(path)} resolves outside the store through a symbolic link`);
     }
     return path;
   }
@@ -978,10 +978,10 @@ export class VerdigrisStore implements Store {
     const findings = d.findings.map((raw, i): Finding => {
       const f = raw as Finding;
       if (!f || typeof f !== 'object') throw where('finding', i, 'not an object');
-      if (!ID_PATTERN.f.test(String(f.id))) throw where('finding', i, 'bad id');
-      if (typeof f.text !== 'string') throw where('finding', i, 'text missing');
-      if (f.type !== undefined && !FINDING_TYPES.includes(f.type)) throw where('finding', i, 'unknown type');
-      if (!FINDING_STATUSES.includes(f.status)) throw where('finding', i, 'unknown status');
+      if (!ID_PATTERN.f.test(String(f.id))) throw where('finding', i, 'id must be f followed by 8 hex digits');
+      if (typeof f.text !== 'string') throw where('finding', i, 'text is missing');
+      if (f.type !== undefined && !FINDING_TYPES.includes(f.type)) throw where('finding', i, `type must be one of ${FINDING_TYPES.join(', ')}`);
+      if (!FINDING_STATUSES.includes(f.status)) throw where('finding', i, `status must be one of ${FINDING_STATUSES.join(', ')}`);
       if (!DATE_PATTERN.test(String(f.created))) throw where('finding', i, 'created must be YYYY-MM-DD');
       const out: Finding = { id: f.id, project, text: cleanText(f.text), status: f.status, created: f.created };
       if (f.type) out.type = f.type;
@@ -996,8 +996,8 @@ export class VerdigrisStore implements Store {
     const tasks = d.tasks.map((raw, i): Task => {
       const t = raw as Task;
       if (!t || typeof t !== 'object') throw where('task', i, 'not an object');
-      if (!ID_PATTERN.t.test(String(t.id))) throw where('task', i, 'bad id');
-      if (typeof t.text !== 'string') throw where('task', i, 'text missing');
+      if (!ID_PATTERN.t.test(String(t.id))) throw where('task', i, 'id must be t followed by 8 hex digits');
+      if (typeof t.text !== 'string') throw where('task', i, 'text is missing');
       if (!DATE_PATTERN.test(String(t.created))) throw where('task', i, 'created must be YYYY-MM-DD');
       return { id: t.id, project, text: cleanText(t.text), done: t.done === true, created: t.created };
     });

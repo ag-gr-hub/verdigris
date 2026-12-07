@@ -48,30 +48,33 @@ function str(o: Record<string, unknown>, key: string, required: boolean): string
   return v;
 }
 
+// Quote a value the caller sent, short enough to keep the message readable.
+const quote = (v: unknown) => { const s = JSON.stringify(v) ?? String(v); return s.length > 60 ? s.slice(0, 59) + '…' : s; };
+
 function projectName(v: string | null | undefined, required = false): string | undefined {
   if (v === null || v === undefined || v === '') {
     if (required) bad('project is required');
     return undefined;
   }
-  if (!PROJECT_NAME.test(v)) bad('invalid project name');
+  if (!PROJECT_NAME.test(v)) bad(`project name ${quote(v)} is not valid: use up to 100 letters, digits, dots, dashes and underscores, starting with a letter or digit`);
   return v;
 }
 
 function findingType(v: unknown): FindingType | undefined {
   if (v === undefined || v === null || v === '') return undefined;
-  if (typeof v !== 'string' || !FINDING_TYPES.includes(v as FindingType)) bad('unknown finding type');
+  if (typeof v !== 'string' || !FINDING_TYPES.includes(v as FindingType)) bad(`type ${quote(v)} is not a finding type: use ${FINDING_TYPES.join(', ')}`);
   return v as FindingType;
 }
 
 function findingStatus(v: string | null): FindingStatus | undefined {
   if (!v) return undefined;
-  if (!FINDING_STATUSES.includes(v as FindingStatus)) bad('unknown status');
+  if (!FINDING_STATUSES.includes(v as FindingStatus)) bad(`status ${quote(v)} is not a finding status: use ${FINDING_STATUSES.join(', ')}`);
   return v as FindingStatus;
 }
 
 function limitParam(v: string | null, fallback: number, max: number): number {
   if (v === null || v === '') return fallback;
-  if (!/^\d+$/.test(v) || Number(v) < 1) bad('limit must be a positive integer');
+  if (!/^\d+$/.test(v) || Number(v) < 1) bad(`limit must be a whole number from 1, not ${quote(v)}`);
   return Math.min(Number(v), max);
 }
 
@@ -155,7 +158,7 @@ function segments(pathname: string): string[] {
   try {
     return parts.map((p) => decodeURIComponent(p));
   } catch {
-    bad('malformed path');
+    bad('the request path has a malformed percent-encoding');
   }
 }
 
@@ -261,7 +264,7 @@ const routes: Route[] = [
     method: 'PATCH', pattern: ['config'], handler: (s, _p, _q, body) => {
       const b = obj(body);
       const keys = Object.keys(b);
-      if (!keys.length) bad('nothing to change');
+      if (!keys.length) bad('nothing to change: send at least one config key');
       // Validate everything before writing anything.
       for (const k of keys) if (b[k] !== null && !(k in CONFIG_HELP)) bad(`unknown config key: ${k}`);
       let values = s.config();
