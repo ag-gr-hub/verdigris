@@ -16,6 +16,7 @@ export const COMMANDS: [string, string, string][] = [
   ['open', '[--port N]', 'Start the web viewer and open it in a browser'],
   ['web', '[--port N] [--no-open]', 'Start the web viewer'],
   ['tui', '', 'Browse and search findings in the terminal'],
+  ['import-md', 'PROJECT PATH... [--type T] [--apply]', 'Import findings and tasks from Markdown files or folders (previews unless --apply)'],
   ['projects', '[--archived]', 'List projects, one per line'],
   ['project add', 'NAME [SUMMARY]', 'Create a project'],
   ['project show', 'NAME', 'Summary and counts for one project'],
@@ -219,6 +220,13 @@ async function main() {
       const report = await initialize(store, !!values.apply, values.settings, values['mcp-config']);
       console.log(json ? JSON.stringify(report) : describeInit(report));
       return;
+    }
+
+    case 'import-md': {
+      if (args.length < 2) throw new SurfaceError('Usage: vg import-md PROJECT PATH... [--type T] [--apply]', EXIT.usage);
+      const { importMarkdown, describeMarkdownImport } = await import('./import-md.ts');
+      const type = findingType(values.type) ?? undefined;
+      return show(importMarkdown(store, first!, args.slice(1), { apply: !!values.apply, ...(type ? { type } : {}) }), describeMarkdownImport);
     }
 
     case 'tui': {

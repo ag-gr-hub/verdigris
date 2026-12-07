@@ -277,3 +277,34 @@ test('maintain previews retention, applies it with --apply, and sync --dry-run r
   assert.ok(json(['trash']).some((t: { label: string }) => t.label === 'First guess'));
   run(['config', 'unset', 'retention.expireAfterDays']);
 });
+
+test('import-md previews notes from files and folders, applies them once, and keeps paths out of output', () => {
+  const notes = join(work, 'notes');
+  mkdirSync(join(notes, 'deep'), { recursive: true });
+  writeFileSync(join(notes, 'billing.md'), '# Billing\n\n## Pitfalls\n\n- Webhooks retry for three days\n- [ ] Write the runbook\n');
+  writeFileSync(join(notes, 'deep', 'FINDINGS.md'), '## 2026-02-10\n\n- [decision] Use integer cents <!-- fid:1a2b3c4d -->\n- [bug] Old <!-- fid:2b3c4d5e status:retracted -->\n');
+  writeFileSync(join(notes, 'skip.txt'), '- not markdown');
+  const preview = run(['import-md', 'imported', notes]);
+  assert.match(preview, /notes\/billing\.md: 1 finding, 1 task/);
+  assert.match(preview, /notes\/deep\/FINDINGS\.md \(findings file\): 1 finding, 0 tasks; 1 withdrawn left out/);
+  assert.match(preview, /Would import 2 findings and 1 task into imported, a new project\. Run again with --apply/);
+  assert.ok(!preview.includes(work), 'no absolute paths');
+  assert.ok(!json(['projects']).includes('imported'), 'a preview writes nothing');
+  const applied = json(['import-md', 'imported', notes, '--apply', '--type', 'context']);
+  assert.equal(applied.applied, true);
+  const findings = json(['findings', 'imported']);
+  assert.deepEqual(findings.map((f: { text: string; type: string; created: string }) => [f.text, f.type]).sort(),
+    [['Use integer cents', 'decision'], ['Webhooks retry for three days', 'pitfall']]);
+  assert.ok(findings.every((f: { source: string }) => /^import:notes\//.test(f.source)));
+  assert.equal(json(['findings', 'imported']).find((f: { text: string }) => f.text === 'Use integer cents').created, '2026-02-10');
+  assert.equal(json(['tasks', 'list', 'imported']).length, 1);
+  const again = json(['import-md', 'imported', join(notes, 'billing.md'), '--apply']);
+  assert.equal(again.duplicates, 2);
+  assert.equal(json(['findings', 'imported']).length, 2, 'importing twice adds nothing');
+  const missing = exec(['import-md', 'imported', join(work, 'nope.md')]);
+  assert.equal(missing.status, 3);
+  assert.match(missing.stderr, /Path 1 cannot be read/);
+  assert.ok(!missing.stderr.includes(work));
+  assert.equal(exec(['import-md', 'imported']).status, 2);
+  assert.equal(exec(['import-md', 'bad name', notes]).status, 4);
+});
