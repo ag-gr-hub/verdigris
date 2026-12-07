@@ -1,0 +1,1 @@
+Brand assets ready: assets/brand/tokens.css, tokens.json, mark-{light,dark,mono}.svg, wordmark-{light,dark,mono}.svg, favicon.svg, favicon-{16,32,180,512}.png and social-card.png. Usage: docs/brand.md.
