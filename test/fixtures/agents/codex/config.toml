@@ -1,0 +1,9 @@
+# Codex settings kept by hand.
+model = "example-model"
+
+[mcp_servers.docs]
+command = "docs-server"
+args = ["--stdio"]
+
+[mcp_servers.docs.env]
+DOCS_TOKEN = "x"

@@ -10,7 +10,7 @@ import type { Finding, FindingStatus, FindingType, Task } from '../core/types.ts
 // name, arguments, summary. Help, completions and the docs all read this table.
 export const COMMANDS: [string, string, string][] = [
   ['init', '[--apply] [--mcp-config FILE] [--settings FILE]', 'Create the store and wire up the MCP server and hooks'],
-  ['install', 'CLIENT [--scope project|user] [--apply]', 'Add the MCP server and hooks to a client (claude); previews unless --apply'],
+  ['install', 'CLIENT [--scope project|user] [--rules] [--apply] | --list', 'Add the MCP server, and hooks where supported, to an agent; previews unless --apply'],
   ['status', '', 'Store overview: projects, findings, review queue, index and git'],
   ['stats', '', 'Counts by status, type and age'],
   ['open', '[--port N]', 'Start the web viewer and open it in a browser'],
@@ -76,6 +76,7 @@ const OPTIONS = {
   history: { type: 'boolean' }, exact: { type: 'boolean' }, pinned: { type: 'boolean' }, archived: { type: 'boolean' }, confidence: { type: 'string' },
   source: { type: 'string' }, text: { type: 'string' }, as: { type: 'string' }, merge: { type: 'boolean' }, out: { type: 'string' },
   version: { type: 'boolean', short: 'v' }, scope: { type: 'string' }, 'dry-run': { type: 'boolean' },
+  list: { type: 'boolean' }, rules: { type: 'boolean' },
 } as const;
 
 const STATUSES: FindingStatus[] = ['active', 'superseded', 'retracted', 'contradicted'];
@@ -236,13 +237,14 @@ async function main() {
     }
 
     case 'install': {
+      const { planInstall, listClients, describeClients } = await import('./clients.ts');
+      if (values.list) { count(0); return show(listClients(), describeClients); }
       count(1);
-      const { initialize, describeInit, clientPaths, CLIENTS } = await import('./init.ts');
-      const scope = values.scope ?? 'project';
-      const paths = clientPaths(first, scope);
-      const report = await initialize(store, !!values.apply, paths.settings, paths.mcp);
-      const result = { client: first, scope, ...report };
-      console.log(json ? JSON.stringify(result) : `${CLIENTS[first as keyof typeof CLIENTS].name} client, ${scope} scope\n` + describeInit(report));
+      const { runChanges, describeInit } = await import('./init.ts');
+      const plan = planInstall(first!, values.scope, !!values.rules);
+      const report = { ...(await runChanges(store, plan.changes, !!values.apply)), notes: plan.notes };
+      const result = { client: plan.client.id, scope: plan.scope, ...report };
+      console.log(json ? JSON.stringify(result) : `${plan.client.name}, ${plan.scope} scope\n` + describeInit(report));
       return;
     }
 

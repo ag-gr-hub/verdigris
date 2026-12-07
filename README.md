@@ -20,7 +20,7 @@ vg search settlement --project billing
 vg web
 ```
 
-Writes go to `~/.verdigris` by default. Set `VERDIGRIS_HOME` before the first command to use a different store. `vg init` adds Git history and previews the MCP and hook configuration for a workspace. [Get started](docs/getting-started.md) walks through the rest.
+Writes go to `~/.verdigris` by default. Set `VERDIGRIS_HOME` before the first command to use a different store. `vg init` adds Git history and previews the MCP and hook configuration for a workspace. `vg install CLIENT` configures ten coding agents directly; see [agents](docs/agents.md) for which are supported and how far. [Get started](docs/getting-started.md) walks through the rest.
 
 ## What it does
 
@@ -50,10 +50,10 @@ npm run typecheck
 npm test
 ```
 
-`npm test` runs 140 tests: core store, search relevance, retention, Markdown import, sync between two clones, CLI, terminal dashboard, MCP, hooks, web API, error messages, packaging and static checks of the viewer. One of them drives the viewer in Chromium through 11 more checks, and is skipped unless Playwright is installed or `PLAYWRIGHT_MODULE_DIR` points at a `node_modules` folder that has it. With Playwright, the run reports 151 passing. See [contributing](CONTRIBUTING.md).
+`npm test` runs 162 tests: core store, search relevance, retention, Markdown import, sync between two clones, CLI, agent install, terminal dashboard, MCP, hooks, web API, error messages, packaging and static checks of the viewer. One of them drives the viewer in Chromium through 11 more checks, and is skipped unless Playwright is installed or `PLAYWRIGHT_MODULE_DIR` points at a `node_modules` folder that has it. With Playwright, the run reports 173 passing. See [contributing](CONTRIBUTING.md).
 
 ## Documentation
 
-[Get started](docs/getting-started.md) · [Concepts](docs/concepts.md) · [CLI reference](docs/cli.md) · [MCP tools](docs/mcp.md) · [Hook integration](docs/hooks.md) · [Viewer guide](docs/web.md)
+[Get started](docs/getting-started.md) · [Concepts](docs/concepts.md) · [CLI reference](docs/cli.md) · [MCP tools](docs/mcp.md) · [Agents](docs/agents.md) · [Hook integration](docs/hooks.md) · [Viewer guide](docs/web.md)
 
 [Store and Git](docs/store.md) · [Configuration](docs/configuration.md) · [Security](docs/security.md) · [Troubleshooting](docs/troubleshooting.md) · [Architecture](docs/architecture.md) · [Brand](docs/brand.md) · [Contributing](CONTRIBUTING.md) · [Releasing](RELEASING.md) · [Security policy](SECURITY.md) · [Changes](CHANGELOG.md) · [License](LICENSE)

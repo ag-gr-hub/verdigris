@@ -248,7 +248,7 @@ test('install claude previews, then merges MCP and hooks into project or user fi
 
   const unknown = vg(['install', 'editor']);
   assert.equal(unknown.status, 2);
-  assert.match(unknown.stderr, /Unknown client "editor"\. Known clients: claude\./);
+  assert.match(unknown.stderr, /Unknown client "editor"\. Known clients: claude, codex, /);
   assert.equal(vg(['install', 'claude', '--scope', 'team']).status, 2);
   const inHome = vg(['install', 'claude'], home);
   assert.equal(inHome.status, 2);

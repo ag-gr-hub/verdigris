@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "local-server-name": { "command": "command-to-run-server", "args": ["arg1"], "disabled": false, "autoApprove": [] }
+  }
+}

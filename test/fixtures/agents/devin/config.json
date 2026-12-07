@@ -1,0 +1,4 @@
+{
+  "model": "default",
+  "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": "notify" }] }] }
+}

@@ -1,0 +1,6 @@
+{
+  "description": "Workspace hooks.",
+  "hooks": {
+    "SessionStart": [{ "matcher": "startup|resume", "hooks": [{ "type": "command", "command": "load-notes" }] }]
+  }
+}

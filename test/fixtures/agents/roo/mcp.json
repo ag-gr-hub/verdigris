@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "server1": { "command": "python", "args": ["/path/to/server.py"], "alwaysAllow": ["tool1"], "disabled": false }
+  }
+}

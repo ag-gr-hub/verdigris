@@ -1,0 +1,3 @@
+{
+  "mcpServers": { "server-name": { "command": "npx", "args": ["-y", "@company/mcp-server"] } }
+}

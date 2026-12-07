@@ -1,0 +1,3 @@
+{
+  "PreToolUse": [{ "matcher": "exec", "hooks": [{ "type": "command", "command": "./scripts/check-command.sh" }] }]
+}

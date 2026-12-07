@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "docs": { "command": "docs-server", "args": ["--stdio"] }
+  }
+}

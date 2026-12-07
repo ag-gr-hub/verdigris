@@ -25,7 +25,7 @@ vg add-finding billing "Reconcile invoices after settlement" --type decision
 vg search settlement --project billing
 ```
 
-Initialization makes a local Git repository in the store and its first commit using your configured identity. It previews the MCP configuration it would write to the workspace. Add `--apply` when you want to install it. For the `claude` client, `vg install claude --apply` writes both the MCP server and the prompt hooks into the project; see [hooks and MCP](hooks.md). Ordinary record commands work before you initialize Git.
+Initialization makes a local Git repository in the store and its first commit using your configured identity. It previews the MCP configuration it would write to the workspace. Add `--apply` when you want to install it. To configure an agent directly, run `vg install --list` and then, for example, `vg install claude --apply`. It writes the MCP server, and the prompt hooks where the agent supports them, into the project. See [agents](agents.md) for the clients supported and [hooks and MCP](hooks.md). Ordinary record commands work before you initialize Git.
 
 Every command prints text for people. Add `--json` for scripts.
 
@@ -78,4 +78,4 @@ vg sync
 
 For tab completion, add `source <(vg completion bash)` to `~/.bashrc`, or use `vg completion zsh` or `vg completion fish`.
 
-[Next: concepts](concepts.md) · [CLI reference](cli.md) · [Install hooks and MCP](hooks.md)
+[Next: concepts](concepts.md) · [CLI reference](cli.md) · [Agents](agents.md) · [Install hooks and MCP](hooks.md)

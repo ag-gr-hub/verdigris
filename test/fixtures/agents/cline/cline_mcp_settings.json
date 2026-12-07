@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "local-server": { "command": "node", "args": ["server.js"], "env": {}, "disabled": false, "autoApprove": [] }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "theme": "Default",
+  "mcpServers": { "docs": { "command": "docs-server", "args": ["--stdio"], "trust": false } },
+  "hooks": {
+    "BeforeTool": [{ "matcher": "write_file", "hooks": [{ "name": "check", "type": "command", "command": "check-write" }] }]
+  }
+}

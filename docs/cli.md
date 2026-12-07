@@ -7,7 +7,8 @@ Use `vg` or `verdigris` from a shell. Quote prose containing spaces. Uppercase w
 | Command | Effect |
 |---|---|
 | `vg init [--apply] [--mcp-config FILE] [--settings FILE]` | Create the store and wire up the MCP server and hooks. |
-| `vg install CLIENT [--scope project\|user] [--apply]` | Add the MCP server and hooks to a client's own files. `claude` is supported. Previews unless `--apply`. |
+| `vg install CLIENT [--scope project\|user] [--rules] [--apply]` | Add the MCP server, and hooks where the client supports them, to a client's own files. `--rules` also adds a short instructions snippet. Previews unless `--apply`. See [agents](agents.md). |
+| `vg install --list` | List the clients `vg install` knows, with scopes, hooks and the date their docs were checked. |
 | `vg status` | Store overview: projects, findings, review queue, index and git. |
 | `vg stats` | Counts by status, type and age. |
 | `vg open [--port N]` | Start the web viewer and open it in a browser. |

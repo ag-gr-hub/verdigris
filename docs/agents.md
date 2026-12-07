@@ -1,0 +1,108 @@
+# Agents and MCP clients
+
+Any agent that runs MCP servers over stdio can use Verdigris. For the agents below, `vg install` writes the configuration for you. Agents with command hooks also get automatic context: relevant findings are added to each prompt, and pinned truths at session start.
+
+```sh
+vg install --list                     # every client, its scopes and hooks
+vg install gemini                     # preview the changes for this project
+vg install gemini --apply             # write them
+vg install codex --scope user --apply # or for every project
+vg install kiro --rules --apply       # also add a short instructions file
+```
+
+## Compatibility
+
+Paths and formats come from each agent's documentation, checked on the date shown. The sources are listed in [docs-input/agent-support.md](../docs-input/agent-support.md). **No entry has been tested with a running copy of the agent yet**. The tests check the files written against fixtures in the documented formats.
+
+| Agent | MCP tools | Automatic context (hooks) | Install command | Docs checked |
+|---|---|---|---|---|
+| Claude Code | yes | prompt and session start | `vg install claude` | 2026-12-07, not tested with a live client |
+| Codex CLI | yes | prompt and session start, after you trust the hooks with `/hooks` | `vg install codex` | 2026-12-07, not tested with a live client |
+| Gemini CLI | yes | prompt (`BeforeAgent`) and session start | `vg install gemini` | 2026-12-07, not tested with a live client |
+| GitHub Copilot in VS Code | yes | no: hooks are in preview and the docs do not show a prompt hook adding context | `vg install copilot` | 2026-12-07, not tested with a live client |
+| Devin CLI and Devin Desktop (formerly Windsurf) | yes | prompt and session start (documented for Devin CLI) | `vg install devin` | 2026-12-07, not tested with a live client |
+| Cline CLI | yes | no: Cline hooks are SDK plugins | `vg install cline` (user scope) | 2026-12-07, not tested with a live client |
+| Continue | yes, in agent mode | no | `vg install continue` (project scope) | 2026-12-07, not tested with a live client |
+| Kiro | yes | no: the prompt hook trigger name is not documented | `vg install kiro` | 2026-12-07, not tested with a live client |
+| opencode | yes | no: opencode extends through plugins | `vg install opencode` | 2026-12-07, not tested with a live client |
+| Roo Code | yes | no | `vg install roo` (project scope) | 2026-12-07, not tested with a live client |
+| Cursor | probably, by hand | not verified | none: its docs could not be read | not verified |
+| Zed | yes, by hand (`context_servers`) | no hooks documented | none: settings path not verified | 2026-12-07 for the key only |
+| Any other MCP client | yes, by hand | no | none | — |
+
+### What each install writes
+
+| Client | Project scope | User scope | `--rules` |
+|---|---|---|---|
+| `claude` | `.mcp.json`, `.claude/settings.json` | `~/.claude.json`, `~/.claude/settings.json` | block in `CLAUDE.md` (project) |
+| `codex` | `.codex/config.toml`, `.codex/hooks.json` | `~/.codex/config.toml`, `~/.codex/hooks.json` (`$CODEX_HOME`) | block in `AGENTS.md` |
+| `gemini` | `.gemini/settings.json` | `~/.gemini/settings.json` | block in `GEMINI.md`, or `~/.gemini/GEMINI.md` |
+| `copilot` | `.mcp.json` | `~/.copilot/mcp-config.json` (`$COPILOT_HOME`) | block in `.github/copilot-instructions.md` (project) |
+| `devin` | `.devin/mcp_config.json`, `.devin/hooks.v1.json` | `~/.config/devin/mcp_config.json`, `~/.config/devin/config.json` | `.devin/rules/verdigris.md` (project) |
+| `cline` | — | `~/.cline/data/settings/cline_mcp_settings.json` (`$CLINE_MCP_SETTINGS_PATH`) | `~/Documents/Cline/Rules/verdigris.md` |
+| `continue` | `.continue/mcpServers/verdigris.yaml` | — | `.continue/rules/verdigris.md` |
+| `kiro` | `.kiro/settings/mcp.json` | `~/.kiro/settings/mcp.json` | `.kiro/steering/verdigris.md` |
+| `opencode` | `opencode.json` | `~/.config/opencode/opencode.json` | block in `AGENTS.md` |
+| `roo` | `.roo/mcp.json` | — | none documented |
+
+`claude` and `copilot` share the project's `.mcp.json`. Whichever is installed second finds the server already there and leaves it as it is.
+
+## How install behaves
+
+- **Preview first.** Without `--apply`, `vg install` prints what it would add and writes nothing. Add `--json` for the report as data.
+- **Merge, never overwrite.** JSON files keep every other key. The server is added only when missing, and hooks are added next to existing ones.
+  - Codex's TOML gets one new `[mcp_servers.verdigris]` table appended at the end. The rest of the file is not rewritten.
+  - Instruction files get a block between `<!-- verdigris:start -->` and `<!-- verdigris:end -->`, added once.
+  - A rules file that already exists is left as it is.
+- **All or nothing.** Every file is planned before any is written. A conflict stops the install with nothing changed. A write that fails part-way puts back every file already written.
+  - Conflicts include a different `verdigris` server, JSON with comments, or opencode's older layout.
+- **Backups.** Each file that already existed is copied beside itself as `FILE.bak.ID` before it is replaced.
+- **Safe in your home folder.** Project scope refuses to run there. Errors name the file and key, never a full path.
+- **Idempotent.** Running the same install again reports every file as already configured.
+
+The hooks run `verdigris hook prompt` and `verdigris hook session-start`; see [hooks](hooks.md). They answer in the event name the host sends, so Gemini's `BeforeAgent` gets a `BeforeAgent` reply.
+
+## Instructions snippet
+
+With `--rules`, `vg install` also adds this short text where the agent reads standing instructions. It helps agents without hooks reach for the tools:
+
+```markdown
+## Verdigris memory
+
+This project's findings, decisions and tasks are kept in Verdigris, available as the `verdigris` MCP server. The project name is this folder's name.
+
+- Before starting on a topic, call `search_knowledge` with a few words about it.
+- When you learn something non-obvious (a decision, pitfall, pattern or bug), record it with `add_finding`.
+- Check open work with `get_tasks` and mark it done with `complete_task`.
+```
+
+## Any other MCP client
+
+Add a stdio server that runs `verdigris` with the single argument `mcp`. Most clients take this shape:
+
+```json
+{
+  "mcpServers": {
+    "verdigris": { "command": "verdigris", "args": ["mcp"] }
+  }
+}
+```
+
+Zed uses the key `context_servers` with the same `command` and `args`. Put it in the settings file that `zed: open settings file` opens.
+
+For Cursor, add the same `mcpServers` entry where Cursor's own documentation says. Verdigris could not read Cursor's docs on the date above, so `vg install` does not write it.
+
+The client needs `verdigris` on its `PATH` and the same `VERDIGRIS_HOME` as your terminal, if you set one. The [MCP reference](mcp.md) lists the tools.
+
+If your client runs a command on each prompt and accepts JSON with `hookSpecificOutput.additionalContext`, point it at `verdigris hook prompt`. Do the same with `verdigris hook session-start` for session start. Both read the host's JSON on stdin and use its `cwd` and `prompt` fields.
+
+## Caveats
+
+- **Not tested live.** The paths and formats here follow vendor documentation that changes often. Several vendors moved their docs this year. If a client ignores the files, check its current docs and tell us.
+- **Trust prompts.** Codex runs a new hook only after you trust it with `/hooks`. Gemini CLI warns before a new project hook runs. Codex reads project configuration only in trusted projects.
+- **Copilot's workspace file.** VS Code offers the workspace `.mcp.json` when `chat.mcp.workspaceRootConfig.enabled` is on. The user file `~/.copilot/mcp-config.json` needs no setting.
+- **Cline's editor extension.** The extension keeps its own settings file, which the docs do not locate. Add the server from its MCP Servers panel; `vg install cline` writes the CLI's file.
+- **Files with comments.** JSON with comments (JSONC) is refused rather than rewritten. Add the entry by hand.
+- **The project name.** The hooks pick the project from the name of the working folder. A workspace whose folder name has no matching Verdigris project gets cross-project prompt context and no session-start context.
+
+[Hooks and MCP](hooks.md) · [MCP tools](mcp.md) · [CLI reference](cli.md)
