@@ -25,13 +25,12 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run typecheck
+      # Git commits in the sync tests need an identity. Set it in the global git config:
+      # environment variables would override the identities the tests configure themselves.
+      - run: |
+          git config --global user.name CI
+          git config --global user.email ci@example.invalid
       - run: npm test
-        env:
-          # Git commits in the sync tests need an identity.
-          GIT_AUTHOR_NAME: CI
-          GIT_AUTHOR_EMAIL: ci@example.invalid
-          GIT_COMMITTER_NAME: CI
-          GIT_COMMITTER_EMAIL: ci@example.invalid
 
   browser:
     name: Viewer in browsers
