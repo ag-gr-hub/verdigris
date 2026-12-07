@@ -15,6 +15,7 @@ export const COMMANDS: [string, string, string][] = [
   ['stats', '', 'Counts by status, type and age'],
   ['open', '[--port N]', 'Start the web viewer and open it in a browser'],
   ['web', '[--port N] [--no-open]', 'Start the web viewer'],
+  ['tui', '', 'Browse and search findings in the terminal'],
   ['projects', '[--archived]', 'List projects, one per line'],
   ['project add', 'NAME [SUMMARY]', 'Create a project'],
   ['project show', 'NAME', 'Summary and counts for one project'],
@@ -218,6 +219,12 @@ async function main() {
       const report = await initialize(store, !!values.apply, values.settings, values['mcp-config']);
       console.log(json ? JSON.stringify(report) : describeInit(report));
       return;
+    }
+
+    case 'tui': {
+      count(0);
+      if (!process.stdin.isTTY || !process.stdout.isTTY) throw new SurfaceError('vg tui needs an interactive terminal. Use vg findings or vg search in scripts.', EXIT.usage);
+      return (await import('./tui.ts')).run(store);
     }
 
     case 'install': {
