@@ -93,28 +93,42 @@ function mix(a, b, t) {
   return [0, 1, 2].map(i => Math.round(a[i] + (b[i] - a[i]) * t));
 }
 
+// Colours are read from the stylesheet whenever the theme changes. Many are written as
+// color-mix() over the brand tokens, so each is resolved by the browser on a hidden
+// element and painted onto a one-pixel canvas to read back plain sRGB.
 function readTheme(probe) {
   const css = getComputedStyle(document.documentElement);
   const v = name => css.getPropertyValue(name).trim();
-  const rgb = value => {
-    probe.fillStyle = 'gray';
-    probe.fillStyle = value || 'gray';
-    const s = String(probe.fillStyle);
-    if (s[0] === '#') return [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16));
-    return (s.match(/[\d.]+/g) || [128, 128, 128]).slice(0, 3).map(Number);
+  const swatch = document.createElement('span');
+  swatch.hidden = true;
+  document.body.append(swatch);
+  const channels = name => {
+    swatch.style.setProperty('color', `var(${name}, transparent)`);
+    probe.clearRect(0, 0, 1, 1);
+    probe.fillStyle = 'transparent';
+    probe.fillStyle = getComputedStyle(swatch).color;
+    probe.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = probe.getImageData(0, 0, 1, 1).data;
+    return [r, g, b, a / 255];
   };
-  const stops = [0, 1, 2, 3, 4].map(i => rgb(v('--age-' + i)));
+  const colour = name => {
+    const [r, g, b, a] = channels(name);
+    return a < 1 ? `rgba(${r},${g},${b},${a.toFixed(3)})` : `rgb(${r},${g},${b})`;
+  };
+  const stops = [0, 1, 2, 3, 4].map(i => channels('--age-' + i));
   const ages = Array.from({ length: AGE_STEPS }, (_, i) => {
     const t = (i / (AGE_STEPS - 1)) * 4;
     const lo = Math.min(3, Math.floor(t));
     const c = mix(stops[lo], stops[lo + 1], t - lo);
     return `rgb(${c[0]},${c[1]},${c[2]})`;
   });
-  return {
-    ages, text: v('--text'), text2: v('--text-2'), text3: v('--text-3'), bg: v('--graph-bg'), edge: v('--graph-edge'),
-    term: v('--graph-term'), termLine: v('--graph-term-line'), hub: v('--graph-hub'), danger: v('--danger'),
-    copper: v('--copper'), surface: v('--surface'), focus: v('--focus'), font: v('--font') || 'system-ui, sans-serif',
+  const theme = {
+    ages, text: colour('--text'), text2: colour('--text-2'), text3: colour('--text-3'), bg: colour('--graph-bg'), edge: colour('--graph-edge'),
+    term: colour('--graph-term'), termLine: colour('--graph-term-line'), hub: colour('--graph-hub'), danger: colour('--danger'),
+    copper: colour('--copper'), surface: colour('--surface'), focus: colour('--focus'), font: v('--font') || 'system-ui, sans-serif',
   };
+  swatch.remove();
+  return theme;
 }
 
 // Screen radius of a finding glyph: grows with zoom, a little slower than the layout.
@@ -285,7 +299,7 @@ function layout(nodes, edges, byId) {
 export function createGraph(canvas, { tip, onSelect, onOpen, onHover } = {}) {
   const ctx = canvas.getContext('2d');
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  const probe = document.createElement('canvas').getContext('2d');
+  const probe = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
   let theme = readTheme(probe);
   let nodes = [], edges = [], byId = new Map(), adj = new Map();
   let hubs = [], findings = [], terms = [];
@@ -1032,7 +1046,10 @@ export function createGraph(canvas, { tip, onSelect, onOpen, onHover } = {}) {
   });
 
   new ResizeObserver(resize).observe(canvas);
-  addEventListener('themechange', () => { theme = readTheme(probe); sprites = new Map(); invalidate(); });
+  const retheme = () => { theme = readTheme(probe); sprites = new Map(); invalidate(); };
+  addEventListener('themechange', retheme);
+  // High contrast changes some of the mixed shades as well.
+  matchMedia('(prefers-contrast: more)').addEventListener('change', retheme);
 
   return {
     update,

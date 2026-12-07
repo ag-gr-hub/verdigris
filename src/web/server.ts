@@ -2,12 +2,14 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { readFileSync, realpathSync, statSync, watch, type FSWatcher } from 'node:fs';
-import { extname, join, relative, isAbsolute, sep } from 'node:path';
+import { existsSync, readFileSync, realpathSync, statSync, watch, type FSWatcher } from 'node:fs';
+import { dirname, extname, join, relative, isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { openStore } from '../core/store.ts';
 import { handleApi } from './api.ts';
+
+const BRAND_TOKENS = fileURLToPath(new URL('../../assets/brand/tokens.css', import.meta.url));
 
 export interface WebOptions {
   port?: number;      // 0 picks a free port
@@ -136,6 +138,11 @@ export async function startWeb(opts: WebOptions = {}): Promise<WebHandle> {
     let base: string;
     try {
       base = realpathSync(uiDir);
+      // The build copies the brand tokens next to the UI; from the sources they are
+      // served straight from assets/brand.
+      if (rel === '/tokens.css' && !existsSync(join(base, 'tokens.css')) && existsSync(BRAND_TOKENS)) {
+        base = realpathSync(dirname(BRAND_TOKENS));
+      }
       file = realpathSync(join(base, rel));
     } catch { throw new HttpError(404, 'not found'); }
     const r = relative(base, file);

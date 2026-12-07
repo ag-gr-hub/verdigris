@@ -65,15 +65,22 @@ test('controls carry accessible names', () => {
 
 const TYPES = ['decision', 'pitfall', 'pattern', 'bug', 'workaround', 'context'];
 
-test('type and age colours are defined once per theme and the graph reads them', () => {
+test('type and age colours come from brand tokens and the graph reads them', () => {
   const css = read('style.css');
-  for (const name of [...TYPES.map(t => 't-' + t), 'age-0', 'age-1', 'age-2', 'age-3', 'age-4']) {
-    assert.equal(css.match(new RegExp(`--${name}:`, 'g'))?.length, 2, `${name}: one light and one dark value`);
+  for (const t of [...TYPES, 'none']) {
+    const defs = [...css.matchAll(new RegExp(`--t-${t}:\\s*([^;]+);`, 'g'))].map(m => m[1]);
+    assert.deepEqual(defs.length, 1, `--t-${t} is defined once; the tokens change underneath it`);
+    assert.match(defs[0]!, /^(var\(--vg-[a-z]+\)|color-mix\(in srgb, var\(--vg-[a-z]+\) \d+%, var\(--vg-[a-z]+\)\))$/, `--t-${t} is a brand token or a mix of two`);
   }
+  for (const i of [0, 1, 2, 3, 4]) assert.equal(css.match(new RegExp(`--age-${i}:`, 'g'))?.length, 2, `age ${i}: light and dark`);
+  assert.doesNotMatch(css.replace(/@media print \{[\s\S]*$/, ''), /#[0-9a-f]{3,8}\b/i, 'no hand-typed colours outside the print sheet');
   const graph = read('graph.js');
   assert.match(graph, /getPropertyValue/);
   assert.match(graph, /'--age-' \+ i/);
+  assert.match(graph, /addEventListener\('themechange'/, 'the graph rereads colours when the theme changes');
   assert.doesNotMatch(graph, /#[0-9a-f]{6}\b/i, 'graph takes its colours from the stylesheet');
+  const index = read('index.html');
+  assert.ok(index.indexOf('tokens.css') > 0 && index.indexOf('tokens.css') < index.indexOf('style.css'), 'tokens load before the stylesheet');
 });
 
 test('brand assets come from assets/brand and stay in step with it', () => {
@@ -91,14 +98,14 @@ test('brand assets come from assets/brand and stay in step with it', () => {
 
   const tokens = JSON.parse(readFileSync(join(brand, 'tokens.json'), 'utf8'));
   const { light, dark } = themes();
-  const same = (theme: Map<string, string>, v: string, hex: string) => assert.equal(theme.get(v)!.toLowerCase(), hex.toLowerCase(), v);
+  const same = (theme: Map<string, string>, v: string, hex: string) => assert.deepEqual(parse(`var(${v})`, theme), parse(hex, theme), v);
   for (const [theme, t] of [[light, tokens.light], [dark, tokens.dark]] as const) {
     same(theme, '--bg', t.paper); same(theme, '--surface', t.surface); same(theme, '--text', t.ink); same(theme, '--text-2', t.muted);
     same(theme, '--accent', t.accent); same(theme, '--copper', t.copper); same(theme, '--danger', t.danger); same(theme, '--warn', t.warning);
   }
   const ramp = Object.values(tokens.ramp) as string[];
   ramp.forEach((hex, i) => same(light, '--age-' + i, hex));
-  assert.equal(light.get('--serif'), tokens.font.display, 'wordmark face is the brand display face');
+  assert.equal(light.get('--serif'), 'var(--vg-font-display)', 'wordmark face is the brand display face');
 });
 
 test('theme loads before the stylesheet and printing is plain', () => {
@@ -134,19 +141,57 @@ function themes(): { light: Map<string, string>; dark: Map<string, string> } {
     throw new Error('unbalanced');
   };
   const vars = (text: string) => new Map([...text.matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map(m => [m[1]!, m[2]!.trim()]));
-  const light = vars(block(css.indexOf(':root {')));
-  const dark = new Map([...light, ...vars(block(css.indexOf(':root[data-theme="dark"] {')))]);
+  // The brand tokens load first; the viewer's variables are built on them.
+  const tokens = readFileSync(resolve(import.meta.dirname, '../assets/brand/tokens.css'), 'utf8');
+  const tokenBlock = (selector: string) => {
+    const at = tokens.indexOf(selector + ' {');
+    const open = tokens.indexOf('{', at);
+    return tokens.slice(open + 1, tokens.indexOf('}', open));
+  };
+  const light = new Map([...vars(tokenBlock(':root')), ...vars(block(css.indexOf(':root {')))]);
+  const dark = new Map([...light, ...vars(tokenBlock(':root[data-theme="dark"]')), ...vars(block(css.indexOf(':root[data-theme="dark"] {')))]);
   return { light, dark };
+}
+
+// Splits a function's arguments at the commas that are not inside brackets.
+function args(text: string): string[] {
+  const out: string[] = [];
+  let depth = 0, start = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '(') depth++;
+    else if (text[i] === ')') depth--;
+    else if (text[i] === ',' && depth === 0) { out.push(text.slice(start, i).trim()); start = i + 1; }
+  }
+  return [...out, text.slice(start).trim()];
 }
 
 function parse(value: string, theme: Map<string, string>): RGBA {
   const v = value.trim();
   const ref = /^var\((--[a-z0-9-]+)\)$/.exec(v);
-  if (ref) return parse(theme.get(ref[1]!)!, theme);
+  if (ref) {
+    if (!theme.has(ref[1]!)) throw new Error('undefined variable ' + ref[1]);
+    return parse(theme.get(ref[1]!)!, theme);
+  }
+  if (v === 'white') return [255, 255, 255, 1];
+  if (v === 'black') return [0, 0, 0, 1];
+  if (v === 'transparent') return [0, 0, 0, 0];
   const hex = /^#([0-9a-f]{6})$/i.exec(v);
   if (hex) return [0, 2, 4].map(i => parseInt(hex[1]!.slice(i, i + 2), 16)).concat(1) as RGBA;
   const rgb = /^rgb\((\d+) (\d+) (\d+)(?: \/ ([\d.]+))?\)$/.exec(v);
   if (rgb) return [+rgb[1]!, +rgb[2]!, +rgb[3]!, rgb[4] ? +rgb[4] : 1];
+  // color-mix(in srgb, A p%, B): premultiplied interpolation, as browsers do.
+  const cm = /^color-mix\((.*)\)$/.exec(v);
+  if (cm) {
+    const [space, first, second] = args(cm[1]!);
+    if (space !== 'in srgb') throw new Error('unsupported mix ' + v);
+    const part = (text: string) => { const m = /^(.*?)\s+([\d.]+)%$/.exec(text); return m ? [m[1]!, +m[2]! / 100] as const : [text, undefined] as const; };
+    const [a, pa] = part(first!), [b, pb] = part(second!);
+    const p = pa ?? (pb === undefined ? .5 : 1 - pb);
+    const x = parse(a, theme), y = parse(b, theme);
+    const alpha = x[3] * p + y[3] * (1 - p);
+    if (!alpha) return [0, 0, 0, 0];
+    return [0, 1, 2].map(i => (x[i]! * x[3] * p + y[i]! * y[3] * (1 - p)) / alpha).concat(alpha) as RGBA;
+  }
   throw new Error('cannot parse colour ' + v);
 }
 
@@ -203,8 +248,34 @@ for (const name of ['light', 'dark'] as const) {
       }
     }
     // Non-text marks need 3:1: glyphs, age dots and the focus ring against the page.
-    for (const v of [...TYPES.map(t => '--t-' + t), '--focus', '--accent', '--copper']) check(`mark ${v} on --surface`, c(v), c('--surface'), 3);
+    for (const v of [...TYPES.map(t => '--t-' + t), '--t-none', '--focus', '--accent', '--copper']) {
+      for (const bg of ['--bg', '--surface', '--surface-2']) {
+        check(`mark ${v} on ${bg}`, c(v), c(bg), 3);
+        check(`glyph ${v} on its badge over ${bg}`, c(v), over(fade(c(v), .12), c(bg)), 3);
+      }
+    }
     for (const v of ['--age-0', '--age-4']) check(`age ${v} on --surface`, c(v), c('--surface'), 3);
     assert.deepEqual(failures, []);
+  });
+
+  test(`finding types stay distinguishable in the ${name} theme`, () => {
+    const theme = themes()[name];
+    // Distance in OKLab, times 100. The palette before the brand cleanup reached 8.4 at its closest.
+    const oklab = ([r, g, b]: RGBA) => {
+      const lin = (c: number) => { const s = c / 255; return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4; };
+      const [R, G, B] = [lin(r), lin(g), lin(b)];
+      const l = Math.cbrt(.4122214708 * R + .5363325363 * G + .0514459929 * B);
+      const m = Math.cbrt(.2119034982 * R + .6806995451 * G + .1073969566 * B);
+      const s = Math.cbrt(.0883024619 * R + .2817188376 * G + .6299787005 * B);
+      return [.2104542553 * l + .7936177850 * m - .0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + .4505937099 * s, .0259040371 * l + .7827717662 * m - .8086757660 * s];
+    };
+    const names = [...TYPES, 'none'];
+    const points = names.map(t => oklab(parse(`var(--t-${t})`, theme)));
+    const close: string[] = [];
+    for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) {
+      const d = Math.hypot(...points[i]!.map((x, k) => x - points[j]![k]!)) * 100;
+      if (d < 8) close.push(`${names[i]}/${names[j]} ${d.toFixed(1)}`);
+    }
+    assert.deepEqual(close, []);
   });
 }

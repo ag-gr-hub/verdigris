@@ -34,6 +34,7 @@ before(() => {
   writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
   execFileSync(join(cwd,'node_modules/.bin/tsc'), ['--outDir',build], { cwd });
   cpSync(join(cwd, 'src/web/ui'), join(build,'web/ui'), { recursive:true });
+  cpSync(join(cwd, 'assets/brand/tokens.css'), join(build,'web/ui/tokens.css'));
 });
 after(() => rmSync(dir, { recursive:true, force:true }));
 
@@ -53,7 +54,7 @@ test('web command serves the viewer, accepts authenticated edits and closes on i
   const html = await (await fetch(url)).text();
   assert.match(html, /type="module" src=".\/app.js"/);
   assert.doesNotMatch(html, /\s(?:style|onclick)=/i);
-  for (const file of ['style.css','app.js','graph.js','client.js']) assert.equal((await fetch(new URL(file,url))).status,200);
+  for (const file of ['tokens.css','style.css','app.js','graph.js','client.js']) assert.equal((await fetch(new URL(file,url))).status,200);
   const f = await client.json('findings','POST',{ project:'demo',text:'Journal checkpoint',type:'decision' });
   await client.json('findings/demo/' + f.id,'PATCH',{ text:'Rotate checkpoint' });
   const [row] = await client.json('findings?project=demo&q=checkpoint');

@@ -41,6 +41,18 @@ Each finding type has a glyph of its own shape and a written name, so colour is 
 | context | pewter | #5B5D69 | 5.98 | #C6D1E9 | 10.44 |
 | none | line 85% with ink | #697F73 | 3.93 | #879E8F | 5.58 |
 
+### Viewer shades
+
+The viewer loads `tokens.css` and builds every other colour from tokens with `color-mix()` in sRGB, so a token change carries through. Its stylesheet holds no hand-typed colours apart from white and black in the print sheet and the switch knob.
+
+- **Surfaces:** in light, paper mixed 6% (surface-3), 21% (border) and 48% (strong border) towards the weathered ramp tone; the raised surface is half paper, half surface. In dark, surface mixed 3% and 8% towards ink, and 22% and 45% towards line.
+- **Hover and soft fills:** accent and copper mixed 16–20% towards black in light or white in dark for hover. Soft fills are 12–15% of accent, copper, danger or warning over surface in light, or over transparency in dark.
+- **Text on fills:** white on accent and copper in light. Dark paper on accent, and raw copper 30% with black on copper, in dark.
+- **Shadows and backdrop:** ink at 6–36% opacity in light, black in dark.
+- **Age ramp:** the five ramp tokens in light. In dark, the copper and accent tokens at the ends, with 25%, 50% and 75% mixes between them.
+- **Graph:** the raised surface (light) or paper 60% with surface (dark) as ground, line for edges, and weathered or line mixes for term chips.
+- **Patina textures:** the noise filter uses the verdigris (light) or dark accent channels. The blooms are patina, verdigris, burnished or the dark accent and copper at 3.5–16% opacity.
+
 ## Type, spacing and motion
 
 Use the system sans serif for controls and prose, Georgia with a serif fallback for titles, and system monospace for IDs, commands and paths. The spacing scale starts at 4 px at the default root size. Use the small radius on controls and the panel radius on cards. Honour reduced motion. The CSS sets transition durations to zero.

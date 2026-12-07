@@ -50,7 +50,7 @@ npm run typecheck
 npm test
 ```
 
-`npm test` runs 162 tests: core store, search relevance, retention, Markdown import, sync between two clones, CLI, agent install, terminal dashboard, MCP, hooks, web API, error messages, packaging and static checks of the viewer. One of them drives the viewer in Chromium through 11 more checks, and is skipped unless Playwright is installed or `PLAYWRIGHT_MODULE_DIR` points at a `node_modules` folder that has it. With Playwright, the run reports 173 passing. See [contributing](CONTRIBUTING.md).
+`npm test` runs 164 tests: core store, search relevance, retention, Markdown import, sync between two clones, CLI, agent install, terminal dashboard, MCP, hooks, web API, error messages, packaging and static checks of the viewer. One of them drives the viewer in Chromium through 11 more checks, and is skipped unless Playwright is installed or `PLAYWRIGHT_MODULE_DIR` points at a `node_modules` folder that has it. With Playwright, the run reports 175 passing. See [contributing](CONTRIBUTING.md).
 
 ## Documentation
 

@@ -1,163 +1,149 @@
-/* Verdigris viewer. Every colour, size and space comes from the variables below.
-   The values follow the brand tokens in assets/brand/tokens.css: raw copper for what is
-   new and for the main call to action, verdigris for what has settled, on paper or deep
-   teal. The dark theme applies through data-theme, which theme.js sets before paint. */
+/* Verdigris viewer. Colours come from the brand tokens in tokens.css (assets/brand),
+   loaded before this file: raw copper for what is new and for the main call to action,
+   verdigris for what has settled, on paper or deep teal. Where the viewer needs more
+   shades than the tokens give, it mixes them from tokens with color-mix(), so no
+   colour here is typed by hand. The dark theme applies through data-theme, which
+   theme.js sets before paint; tokens.css follows the same attribute. */
 
 :root {
   color-scheme: light;
   --font: system-ui, -apple-system, "Segoe UI", Ubuntu, Cantarell, "Noto Sans", Roboto, Arial, sans-serif;
-  --serif: Georgia, "Times New Roman", serif;
+  --serif: var(--vg-font-display);
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
   --r1: 4px; --r2: 6px; --r3: 8px; --r4: 12px;
   --fs-xs: 11px; --fs-sm: 12px; --fs-md: 13px; --fs-base: 14px; --fs-lg: 15px; --fs-xl: 18px;
 
-  /* aged paper */
-  --bg: #f7f5eb;
-  --surface: #fffdf5;
-  --surface-2: #fbf9f0;
-  --surface-3: #efecdf;
-  --border: #e2ddcc;
-  --border-strong: #c5beaa;
-  --text: #172f2b;
-  --text-2: #4a625a;
-  --text-3: #566b63;
+  /* aged paper; the in-between shades lean towards the weathered tone of the ramp */
+  --bg: var(--vg-paper);
+  --surface: var(--vg-surface);
+  --surface-2: color-mix(in srgb, var(--vg-surface) 50%, var(--vg-paper));
+  --surface-3: color-mix(in srgb, var(--vg-paper) 94%, var(--vg-ramp-weathered));
+  --border: color-mix(in srgb, var(--vg-paper) 79%, var(--vg-ramp-weathered));
+  --border-strong: color-mix(in srgb, var(--vg-paper) 52%, var(--vg-ramp-weathered));
+  --text: var(--vg-ink);
+  --text-2: var(--vg-muted);
+  --text-3: color-mix(in srgb, var(--vg-muted) 80%, var(--vg-line));
 
   /* verdigris: the settled state and the main accent */
-  --accent: #17604f;
-  --accent-hover: #124d40;
-  --accent-text: #17604f;
-  --accent-soft: #dcebe3;
-  --on-accent: #ffffff;
+  --accent: var(--vg-accent);
+  --accent-hover: color-mix(in srgb, var(--vg-accent) 80%, black);
+  --accent-text: var(--vg-accent);
+  --accent-soft: color-mix(in srgb, var(--vg-accent) 14%, var(--vg-surface));
+  --on-accent: white;
   /* raw copper: new things and the primary call to action */
-  --copper: #894327;
-  --copper-hover: #733820;
-  --copper-text: #894327;
-  --copper-soft: #f3e2d6;
-  --on-copper: #ffffff;
+  --copper: var(--vg-copper);
+  --copper-hover: color-mix(in srgb, var(--vg-copper) 84%, black);
+  --copper-text: var(--vg-copper);
+  --copper-soft: color-mix(in srgb, var(--vg-copper) 13%, var(--vg-surface));
+  --on-copper: white;
 
-  --danger: #9b3534;
-  --danger-soft: #f8e3df;
-  --warn: #805010;
-  --warn-soft: #f6ead2;
-  --focus: #17604f;
-  --shadow-1: 0 1px 2px rgb(60 40 20 / .07);
-  --shadow-2: 0 1px 2px rgb(60 40 20 / .06), 0 4px 14px rgb(60 40 20 / .08);
-  --shadow-3: 0 4px 10px rgb(40 30 20 / .1), 0 18px 44px rgb(40 30 20 / .18);
-  --backdrop: rgb(30 26 20 / .36);
-  --skeleton: #ebe7d9;
-  --skeleton-shine: #f6f3e8;
+  --danger: var(--vg-danger);
+  --danger-soft: color-mix(in srgb, var(--vg-danger) 12%, var(--vg-surface));
+  --warn: var(--vg-warning);
+  --warn-soft: color-mix(in srgb, var(--vg-warning) 12%, var(--vg-surface));
+  --focus: var(--vg-accent);
+  --shadow-1: 0 1px 2px color-mix(in srgb, var(--vg-ink) 7%, transparent);
+  --shadow-2: 0 1px 2px color-mix(in srgb, var(--vg-ink) 6%, transparent), 0 4px 14px color-mix(in srgb, var(--vg-ink) 8%, transparent);
+  --shadow-3: 0 4px 10px color-mix(in srgb, var(--vg-ink) 10%, transparent), 0 18px 44px color-mix(in srgb, var(--vg-ink) 18%, transparent);
+  --backdrop: color-mix(in srgb, var(--vg-ink) 36%, transparent);
+  --skeleton: color-mix(in srgb, var(--vg-paper) 90%, var(--vg-ramp-weathered));
+  --skeleton-shine: var(--surface-2);
 
-  /* Finding types. Badges show the name and a glyph, so colour is never the only cue. */
-  --t-decision: #4f4bc4;
-  --t-pitfall: #b45a0c;
-  --t-pattern: #1f68b8;
-  --t-bug: #be2f34;
-  --t-workaround: #856600;
-  --t-context: #8f3f86;
-  --t-none: #6e746f;
+  /* Finding types, the same in both themes because the tokens change underneath.
+     Badges show the name and a glyph of its own shape, so colour is never the only
+     cue. Settled decisions take verdigris, pitfalls the warning amber and bugs the
+     danger red; patterns, workarounds and context take azurite, brass and pewter, the
+     other colours copper weathers or alloys into. */
+  --t-decision: var(--vg-accent);
+  --t-pitfall: var(--vg-warning);
+  --t-pattern: var(--vg-azurite);
+  --t-bug: var(--vg-danger);
+  --t-workaround: var(--vg-brass);
+  --t-context: var(--vg-pewter);
+  --t-none: color-mix(in srgb, var(--vg-line) 85%, var(--vg-ink));
 
   /* Age ramp, fresh copper to settled verdigris. The graph and the row dots read these. */
-  --age-0: #894327;
-  --age-1: #bc7049;
-  --age-2: #997b57;
-  --age-3: #59937a;
-  --age-4: #17604f;
+  --age-0: var(--vg-ramp-raw-copper);
+  --age-1: var(--vg-ramp-burnished);
+  --age-2: var(--vg-ramp-weathered);
+  --age-3: var(--vg-ramp-patina);
+  --age-4: var(--vg-ramp-verdigris);
 
-  --graph-bg: #fbf9f1;
-  --graph-edge: #7d8a83;
-  --graph-term: #ece4d4;
-  --graph-term-line: #b9a88a;
-  --graph-hub: #17604f;
+  --graph-bg: var(--surface-2);
+  --graph-edge: var(--vg-line);
+  --graph-term: color-mix(in srgb, var(--vg-paper) 85%, var(--vg-ramp-weathered));
+  --graph-term-line: color-mix(in srgb, var(--vg-paper) 35%, var(--vg-ramp-weathered));
+  --graph-hub: var(--vg-accent);
 
-  /* Patina: a faint noise and two blooms of oxidation. Off for high contrast. */
-  --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .16 0 0 0 0 .42 0 0 0 0 .38 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.22'/%3E%3C/svg%3E");
+  /* Patina: a faint noise in verdigris and two blooms of oxidation. Off for high contrast. */
+  --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .09 0 0 0 0 .376 0 0 0 0 .31 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.22'/%3E%3C/svg%3E");
   --page-texture:
-    radial-gradient(1100px 520px at 100% 0%, rgb(63 154 134 / .07), transparent 70%),
-    radial-gradient(900px 600px at 0% 100%, rgb(207 106 44 / .045), transparent 70%),
+    radial-gradient(1100px 520px at 100% 0%, color-mix(in srgb, var(--vg-ramp-patina) 7%, transparent), transparent 70%),
+    radial-gradient(900px 600px at 0% 100%, color-mix(in srgb, var(--vg-ramp-burnished) 4.5%, transparent), transparent 70%),
     var(--noise);
   --rail-texture:
-    radial-gradient(420px 360px at 0% 100%, rgb(63 154 134 / .16), transparent 72%),
-    radial-gradient(260px 200px at 90% 82%, rgb(35 117 104 / .08), transparent 70%),
+    radial-gradient(420px 360px at 0% 100%, color-mix(in srgb, var(--vg-ramp-patina) 16%, transparent), transparent 72%),
+    radial-gradient(260px 200px at 90% 82%, color-mix(in srgb, var(--vg-ramp-verdigris) 8%, transparent), transparent 70%),
     var(--noise);
   --empty-texture:
-    radial-gradient(360px 180px at 50% 0%, rgb(63 154 134 / .08), transparent 75%),
+    radial-gradient(360px 180px at 50% 0%, color-mix(in srgb, var(--vg-ramp-patina) 8%, transparent), transparent 75%),
     var(--noise);
 
   --rail-w: 220px;
   --topbar-h: 52px;
 }
 
+/* Deep teal-black, never pure black. The tokens switch with data-theme; only the
+   recipes that mix towards white or into transparency differ here. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  /* deep teal-black, never pure black */
-  --bg: #112522;
-  --surface: #192f2a;
-  --surface-2: #1d3530;
-  --surface-3: #243d37;
-  --border: #2a4540;
-  --border-strong: #3d5d55;
-  --text: #edf1e6;
-  --text-2: #aec1b5;
-  --text-3: #9db2a6;
+  --surface-2: color-mix(in srgb, var(--vg-surface) 97%, var(--vg-ink));
+  --surface-3: color-mix(in srgb, var(--vg-surface) 92%, var(--vg-ink));
+  --border: color-mix(in srgb, var(--vg-surface) 78%, var(--vg-line));
+  --border-strong: color-mix(in srgb, var(--vg-surface) 55%, var(--vg-line));
+  --text-3: color-mix(in srgb, var(--vg-muted) 82%, var(--vg-line));
 
-  --accent: #88d0b1;
-  --accent-hover: #a1dcc2;
-  --accent-text: #88d0b1;
-  --accent-soft: rgb(136 208 177 / .14);
-  --on-accent: #0c2520;
-  --copper: #eba782;
-  --copper-hover: #f2bb9c;
-  --copper-text: #eba782;
-  --copper-soft: rgb(235 167 130 / .15);
-  --on-copper: #2a1307;
+  --accent-hover: color-mix(in srgb, var(--vg-accent) 80%, white);
+  --accent-soft: color-mix(in srgb, var(--vg-accent) 14%, transparent);
+  --on-accent: var(--vg-paper);
+  --copper-hover: color-mix(in srgb, var(--vg-copper) 80%, white);
+  --copper-soft: color-mix(in srgb, var(--vg-copper) 15%, transparent);
+  --on-copper: color-mix(in srgb, var(--vg-ramp-raw-copper) 30%, black);
 
-  --danger: #ffaaa0;
-  --danger-soft: rgb(255 170 160 / .13);
-  --warn: #e7c17f;
-  --warn-soft: rgb(231 193 127 / .13);
-  --focus: #88d0b1;
+  --danger-soft: color-mix(in srgb, var(--vg-danger) 13%, transparent);
+  --warn-soft: color-mix(in srgb, var(--vg-warning) 13%, transparent);
   --shadow-1: 0 1px 2px rgb(0 0 0 / .4);
   --shadow-2: 0 1px 2px rgb(0 0 0 / .35), 0 6px 16px rgb(0 0 0 / .3);
   --shadow-3: 0 6px 14px rgb(0 0 0 / .4), 0 20px 48px rgb(0 0 0 / .5);
-  --backdrop: rgb(0 8 7 / .6);
-  --skeleton: #203a34;
-  --skeleton-shine: #284540;
+  --backdrop: rgb(0 0 0 / .6);
+  --skeleton: var(--surface-3);
+  --skeleton-shine: var(--border);
 
-  --t-decision: #a3a1ff;
-  --t-pitfall: #f0a057;
-  --t-pattern: #6db3f2;
-  --t-bug: #ff8a85;
-  --t-workaround: #dcbd48;
-  --t-context: #e394d8;
-  --t-none: #93a39d;
+  /* The ramp's light ends are the dark copper and verdigris tokens; the steps between are mixed. */
+  --age-0: var(--vg-copper);
+  --age-1: color-mix(in srgb, var(--vg-copper) 75%, var(--vg-accent));
+  --age-2: color-mix(in srgb, var(--vg-copper) 50%, var(--vg-accent));
+  --age-3: color-mix(in srgb, var(--vg-copper) 25%, var(--vg-accent));
+  --age-4: var(--vg-accent);
 
-  --age-0: #eba782;
-  --age-1: #d9a66f;
-  --age-2: #bdb68a;
-  --age-3: #8fc6a2;
-  --age-4: #5fb898;
+  --graph-bg: color-mix(in srgb, var(--vg-paper) 60%, var(--vg-surface));
+  --graph-term: var(--surface-3);
+  --graph-term-line: color-mix(in srgb, var(--vg-surface) 55%, var(--vg-line));
 
-  --graph-bg: #142a26;
-  --graph-edge: #6f8c85;
-  --graph-term: #203a34;
-  --graph-term-line: #4b6b62;
-  --graph-hub: #88d0b1;
-
-  --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .8 0 0 0 0 .7 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.12'/%3E%3C/svg%3E");
+  --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .533 0 0 0 0 .816 0 0 0 0 .694 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.12'/%3E%3C/svg%3E");
   --page-texture:
-    radial-gradient(1100px 560px at 100% 0%, rgb(77 191 165 / .07), transparent 70%),
-    radial-gradient(900px 600px at 0% 100%, rgb(224 138 85 / .035), transparent 70%),
+    radial-gradient(1100px 560px at 100% 0%, color-mix(in srgb, var(--vg-accent) 7%, transparent), transparent 70%),
+    radial-gradient(900px 600px at 0% 100%, color-mix(in srgb, var(--vg-copper) 3.5%, transparent), transparent 70%),
     var(--noise);
   --rail-texture:
-    radial-gradient(420px 380px at 0% 100%, rgb(77 191 165 / .14), transparent 72%),
-    radial-gradient(260px 200px at 90% 82%, rgb(77 191 165 / .06), transparent 70%),
+    radial-gradient(420px 380px at 0% 100%, color-mix(in srgb, var(--vg-accent) 14%, transparent), transparent 72%),
+    radial-gradient(260px 200px at 90% 82%, color-mix(in srgb, var(--vg-accent) 6%, transparent), transparent 70%),
     var(--noise);
   --empty-texture:
-    radial-gradient(360px 180px at 50% 0%, rgb(77 191 165 / .09), transparent 75%),
+    radial-gradient(360px 180px at 50% 0%, color-mix(in srgb, var(--vg-accent) 9%, transparent), transparent 75%),
     var(--noise);
-}
 }
 
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
@@ -370,7 +356,7 @@ kbd {
 }
 .track::after {
   content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
-  background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .25); transition: transform .15s;
+  background: white; box-shadow: 0 1px 2px rgb(0 0 0 / .25); transition: transform .15s;
 }
 .switch input:checked + .track { background: var(--accent); }
 .switch input:checked + .track::after { transform: translateX(12px); }

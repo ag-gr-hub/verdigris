@@ -30,6 +30,7 @@ function build(): string {
   const out = join(dir, 'build');
   execFileSync(join(cwd, 'node_modules/.bin/tsc'), ['--outDir', out], { cwd });
   cpSync(join(cwd, 'src/web/ui'), join(out, 'web/ui'), { recursive: true });
+  cpSync(join(cwd, 'assets/brand/tokens.css'), join(out, 'web/ui/tokens.css'));
   return built = out;
 }
 
