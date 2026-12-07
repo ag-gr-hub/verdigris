@@ -1,38 +1,95 @@
 # CLI reference
 
-`vg` and `verdigris` invoke the same executable. Quote text containing spaces. In the synopsis below, uppercase names are arguments and square brackets indicate an optional argument. Use the returned record ID wherever an ID is required.
+Use `vg` or `verdigris` from a shell. Quote prose containing spaces. Uppercase words stand for your own names, IDs and text. Square brackets mark optional arguments. Copy record IDs from the returned object when scripting.
 
-| Command and arguments | Result |
+`vg --help` (or `-h`) prints the command list. `vg help project` lists a family, and `vg finding edit --help` describes one operation. `vg --version` (or `-v`) prints the package version. The original `vg add-project NAME [SUMMARY]` spelling remains available alongside `vg project add`. The list aliases `vg config list` and `vg trash list` are also accepted.
+
+| Command | Effect |
 |---|---|
-| `vg --help`, `vg -h` | Show usage. |
-| `vg init [--apply] [--mcp-config FILE] [--settings FILE]` | Initialize the store and Git. Preview workspace changes or write them with backups. |
-| `vg add-project PROJECT [SUMMARY]` | Create project files. An explicit summary is written to the project. |
-| `vg add-finding PROJECT TEXT [--type TYPE]` | Record a finding and return its ID and metadata. |
-| `vg findings PROJECT` | List the project’s findings with statuses. |
-| `vg search QUERY [--project PROJECT]` | Return ranked findings, summaries and open tasks. |
-| `vg supersede PROJECT ID BY_ID` | Record the replacement for the first finding. |
-| `vg retract PROJECT ID REASON` | Withdraw a finding while preserving the reason. |
-| `vg contradict PROJECT ID OTHER_ID REASON` | Record a conflict between two findings. |
-| `vg tasks add PROJECT TEXT` | Create a task. |
-| `vg tasks done PROJECT ID` | Mark a task complete. |
-| `vg tasks list PROJECT` | List open and completed tasks. |
-| `vg session start [PROJECT]` | Return the new session and any previous handoff. |
-| `vg session end ID SUMMARY` | Close the session with its handoff. |
-| `vg hook prompt`, `vg hook session-start`, `vg hook stop` | Run a host hook. Prompt and session-start consume JSON from stdin. |
-| `vg mcp` | Serve MCP requests on stdio until the client disconnects. |
-| `vg web [--port N] [--no-open]` | Print a local viewer URL and serve until interrupted. |
-| `vg doctor` | Check store existence, readability and index access. |
-| `vg reindex` | Rebuild the derived search index. |
-| `vg sync` | Commit local store changes; pull and push when configured. |
+| `vg init [--apply] [--mcp-config FILE] [--settings FILE]` | Create the store and wire up the MCP server and hooks. |
+| `vg status` | Store overview: projects, findings, review queue, index and git. |
+| `vg stats` | Counts by status, type and age. |
+| `vg open [--port N]` | Start the web viewer and open it in a browser. |
+| `vg web [--port N] [--no-open]` | Start the web viewer. |
+| `vg projects [--archived]` | List projects, one per line. |
+| `vg project add NAME [SUMMARY]` | Create a project. |
+| `vg project show NAME` | Summary and counts for one project. |
+| `vg project summary NAME [TEXT\|-]` | Print the summary, or replace it (- reads stdin). |
+| `vg project rename OLD NEW` | Rename a project. |
+| `vg project archive NAME` | Hide a project from search, hooks and the viewer. |
+| `vg project unarchive NAME` | Bring an archived project back. |
+| `vg project delete NAME [--yes]` | Move a project to the trash. |
+| `vg project export NAME [--out FILE]` | Write the project as JSON. |
+| `vg project import FILE\|- [--as NAME] [--merge]` | Load a project from an export. |
+| `vg add-finding PROJECT TEXT [--type TYPE] [--confidence N] [--source LABEL]` | Record a finding. |
+| `vg findings PROJECT [--status STATUS] [--type TYPE] [--pinned] [--history]` | List findings. |
+| `vg finding show PROJECT ID` | One finding with its supersede history. |
+| `vg finding edit PROJECT ID [--text TEXT] [--type TYPE\|none]` | Change text or type. |
+| `vg finding pin PROJECT ID` | Make a finding a truth that never decays. |
+| `vg finding unpin PROJECT ID` | Let a pinned finding decay again. |
+| `vg finding reinstate PROJECT ID` | Make a superseded, retracted or contradicted finding active. |
+| `vg finding remove PROJECT ID` | Move a finding to the trash. |
+| `vg supersede PROJECT ID BY_ID` | Mark a finding replaced by a newer one. |
+| `vg retract PROJECT ID REASON` | Withdraw a finding. |
+| `vg contradict PROJECT ID OTHER_ID REASON` | Mark two findings in conflict. |
+| `vg review [PROJECT]` | List findings waiting for review. |
+| `vg review approve PROJECT ID` | Keep the finding and supersede any unresolved opponents. |
+| `vg review reject PROJECT ID [REASON]` | Retract it. |
+| `vg search QUERY [--project P] [--type TYPE] [--status STATUS] [--limit N] [--history]` | Search findings, summaries and tasks. |
+| `vg tasks list PROJECT` | List tasks in order. |
+| `vg tasks add PROJECT TEXT` | Add a task. |
+| `vg tasks done PROJECT ID` | Complete a task. |
+| `vg tasks reopen PROJECT ID` | Open a completed task again. |
+| `vg tasks edit PROJECT ID TEXT` | Change task text. |
+| `vg tasks move PROJECT ID POSITION` | Move a task to a position, counting from 1. |
+| `vg tasks remove PROJECT ID` | Move a task to the trash. |
+| `vg session start [PROJECT]` | Start a session and print the prior summary. |
+| `vg session end ID SUMMARY` | Close a session with a summary. |
+| `vg session list [--project P]` | List sessions, newest first. |
+| `vg trash` | List removed items. |
+| `vg trash restore ID` | Put a removed item back. |
+| `vg trash empty [--yes]` | Delete everything in the trash for good. |
+| `vg prune` | Drop trash and ended sessions older than the retention window. |
+| `vg config` | Show every setting. |
+| `vg config get KEY` | Show one setting. |
+| `vg config set KEY VALUE` | Change a setting. |
+| `vg config unset KEY` | Return a setting to its default. |
+| `vg completion bash\|zsh\|fish` | Print a shell completion script. |
+| `vg sync` | Commit, pull and push the store. |
+| `vg reindex` | Rebuild the search index. |
+| `vg doctor` | Check the store and index. |
+| `vg mcp` | Run the MCP server on stdio. |
+| `vg hook prompt\|session-start\|stop` | Run a host hook (reads JSON on stdin). |
 
-`--json` produces machine-readable output on reads and commands that return records. A successful command that only changes state can have empty stdout. Streams such as MCP use their own protocol.
+## Scripting
+
+Use `--json` for records, collections and mutation acknowledgements. Commands that change something without returning a record print `{"ok":true}`. Tool and hook streams retain their own protocols. Help and shell completions emit text intended for people or a shell. `vg --version --json` prints `{"version":"…"}`.
+
+With `--json`, `vg init` reports the store path, whether it created the Git repository or its first commit, and each configuration file with its state: `preview` with the content it would write, `written` with any backup path after `--apply`, or `unchanged`.
+
+```sh
+vg init --settings settings.json --json
+```
+
+An error under `--json` is an object on standard error, and nothing is written to standard output. The `code` is one of `failure`, `usage`, `not_found`, `invalid` or `conflict`, matching the exit status below.
+
+```json
+{"ok":false,"error":{"code":"not_found","exit":3,"message":"Project not found: billing."}}
+```
+
+Set `NO_COLOR=1` to disable colour. Piped output normally omits colour. `FORCE_COLOR=1` enables it unless a nonempty `NO_COLOR` is set.
+
+Task positions count from 1. Finding types are decision, pattern, pitfall, bug, workaround and context. Use `none` on edit to clear the type. Status filters accept active, superseded, retracted and contradicted. Use `--history` to include withdrawn or replaced findings. Search limits must be positive integers.
+
+For project deletion, an interactive prompt asks for the project name. Emptying a nonempty trash asks for confirmation. Use `--yes` or `-y` for unattended operation when you intend the change. Project export with `--out` replaces the named output file. For import or summary input from a pipe, use a single dash as the filename or text.
 
 | Exit | Meaning |
 |---:|---|
 | 0 | Success |
 | 1 | Operational failure, including a failed doctor check |
-| 2 | Invalid command-line usage |
-| 3 | Requested record not found |
+| 2 | Usage error or missing confirmation |
+| 3 | Requested record or input file not found |
 | 4 | Invalid input |
+| 5 | Conflict or busy store |
 
-[Finding types](concepts.md) · [Hook input](hooks.md) · [Store and sync](store.md)
+[Finding lifecycle](concepts.md) · [Configuration keys](configuration.md) · [Store transfer](store.md)
