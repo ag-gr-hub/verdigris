@@ -12,6 +12,7 @@ Use `vg` or `verdigris` from a shell. Quote prose containing spaces. Uppercase w
 | `vg stats` | Counts by status, type and age. |
 | `vg open [--port N]` | Start the web viewer and open it in a browser. |
 | `vg web [--port N] [--no-open]` | Start the web viewer. |
+| `vg tui` | Browse projects and findings in the terminal: search, open a finding with its history. Needs an interactive terminal. |
 | `vg projects [--archived]` | List projects, one per line. |
 | `vg project add NAME [SUMMARY]` | Create a project. |
 | `vg project show NAME` | Summary and counts for one project. |
@@ -62,6 +63,22 @@ Use `vg` or `verdigris` from a shell. Quote prose containing spaces. Uppercase w
 | `vg doctor` | Check the store and index. |
 | `vg mcp` | Run the MCP server on stdio. |
 | `vg hook prompt\|session-start\|stop` | Run a host hook (reads JSON on stdin). |
+
+## Terminal dashboard
+
+`vg tui` shows projects on the left and their active findings on the right, newest first, with counts of findings, open tasks and items waiting for review. It uses no extra packages and redraws in the terminal's alternate screen, so your scrollback is left as it was.
+
+| Key | Effect |
+|---|---|
+| Up, Down, `j`, `k`, Page Up, Page Down, Home, End | Move in the focused pane |
+| Tab, Left, Right | Switch between projects and findings |
+| Enter | Open the selected finding with its details, history and conflicts |
+| `/` | Search; Enter runs it, Escape cancels or clears it |
+| Escape | Leave a finding or clear the search |
+| `r` | Reload from the store |
+| `q`, Ctrl+C | Quit |
+
+Colour follows the same rules as the rest of the CLI. In scripts, use `vg findings` or `vg search` instead.
 
 ## Scripting
 

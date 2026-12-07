@@ -31,7 +31,7 @@ Writes go to `~/.verdigris` by default. Set `VERDIGRIS_HOME` before the first co
 - **Projects** can be renamed, archived, exported as JSON and imported into another store. Removed findings, tasks and projects go to a trash you can restore from.
 - **Settings** for retention, the review threshold and the prompt hook live in `config.json` and can be changed with `vg config` or in the viewer.
 
-Every change to the store can be made from the CLI. MCP clients get the same set apart from a few store-wide actions, listed in the [MCP reference](docs/mcp.md#errors-and-limits). The viewer covers everything except starting and ending sessions, sync, reindex and doctor. The CLI prints JSON with `--json`, uses [documented exit codes](docs/cli.md#scripting) and completes in bash, zsh and fish.
+Every change to the store can be made from the CLI. MCP clients get the same set apart from a few store-wide actions, listed in the [MCP reference](docs/mcp.md#errors-and-limits). The viewer covers everything except starting and ending sessions, sync, reindex and doctor. `vg tui` browses and searches findings in the terminal. The CLI prints JSON with `--json`, uses [documented exit codes](docs/cli.md#scripting) and completes in bash, zsh and fish.
 
 ## The viewer
 
