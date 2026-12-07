@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { gitInit, gitCommitAll, gitPull, gitPush, isGitRepo, GitError } from '../src/core/git.ts';
+import { gitInit, gitCommitAll, gitIntegrate, gitPull, gitPush, isGitRepo, GitError } from '../src/core/git.ts';
 import { openStore } from '../src/core/store.ts';
 
 // Keep the developer's own git config out of the tests (hooks, signing, identity).
@@ -84,4 +84,39 @@ test('push to a bare remote, pull into a second clone', () => {
   assert.equal(gitPull(b), true);
   assert.match(readFileSync(join(b, 'app', 'FINDINGS.md'), 'utf8'), /added later/);
   sa.close();
+});
+
+test('integrate reports divergence, unions task files, and refuses a remote with unrelated history', () => {
+  const remote = join(base, 'tasks.git');
+  git(base, 'init', '--bare', '--quiet', remote);
+  const a = join(base, 'ta');
+  const sa = openStore(a);
+  sa.addTask('app', 'Shared task');
+  gitInit(a);
+  gitCommitAll(a, 'first');
+  git(a, 'remote', 'add', 'origin', remote);
+  gitPush(a);
+  const b = join(base, 'tb');
+  git(base, 'clone', '--quiet', remote, b);
+  const sb = openStore(b);
+  sa.addTask('app', 'Task from A');
+  sb.addTask('app', 'Task from B');
+  gitCommitAll(a, 'a');
+  gitPush(a);
+  gitCommitAll(b, 'b');
+  assert.deepEqual(gitIntegrate(b, { dryRun: true }), { upstream: 'origin/main', ahead: 1, behind: 1, diverged: true, merge: 'none', unioned: [], conflicts: [] });
+  const merged = gitIntegrate(b);
+  assert.equal(merged.merge, 'merged');
+  assert.deepEqual(merged.unioned, ['app/tasks.md']);
+  assert.deepEqual(sb.getTasks('app').map((t) => t.text).sort(), ['Shared task', 'Task from A', 'Task from B']);
+  assert.equal(gitIntegrate(b).merge, 'none', 'nothing more to bring in');
+
+  const stranger = join(base, 'stranger');
+  const ss = openStore(stranger);
+  ss.addFinding('other', 'A different store');
+  gitInit(stranger);
+  gitCommitAll(stranger, 'unrelated');
+  git(stranger, 'remote', 'add', 'origin', remote);
+  assert.throws(() => gitIntegrate(stranger), (e: unknown) => e instanceof GitError && /no shared history/.test(e.message));
+  for (const s of [sa, sb, ss]) s.close();
 });
