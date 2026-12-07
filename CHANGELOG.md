@@ -4,6 +4,8 @@
 
 ### Changed
 
+- `vg sync` fetches and merges instead of rebasing. It reports whether the store was ahead, behind or diverged. When `FINDINGS.md` or `tasks.md` changed on both sides it keeps both sides' lines and names any finding kept in two versions. Other conflicts undo the merge, skip the push and exit with code 5. `vg sync --dry-run` reports divergence without merging.
+- `vg doctor` also checks that no finding or task ID is written twice.
 - Node.js 22.13 or newer is now required, matching the SQLite support the store relies on.
 - The package ships only the build, readme, licence and changelog, and builds itself before packing.
 - Trash rows and long setting names wrap on screens 360px wide.

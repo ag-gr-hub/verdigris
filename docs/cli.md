@@ -59,9 +59,9 @@ Use `vg` or `verdigris` from a shell. Quote prose containing spaces. Uppercase w
 | `vg config set KEY VALUE` | Change a setting. |
 | `vg config unset KEY` | Return a setting to its default. |
 | `vg completion bash\|zsh\|fish` | Print a shell completion script. |
-| `vg sync [--dry-run]` | Run maintenance, then commit, pull and push the store. `--dry-run` only reports. |
+| `vg sync [--dry-run]` | Run maintenance, then commit, merge the upstream and push. Findings and task files changed on both sides keep both sides; other conflicts stop with exit 5. `--dry-run` only reports. See [Git sync](store.md). |
 | `vg reindex` | Rebuild the search index. |
-| `vg doctor` | Check the store and index. |
+| `vg doctor` | Check the store, the index and that no finding or task ID is written twice. |
 | `vg mcp` | Run the MCP server on stdio. |
 | `vg hook prompt\|session-start\|stop` | Run a host hook (reads JSON on stdin). |
 
