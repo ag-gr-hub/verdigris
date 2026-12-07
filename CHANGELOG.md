@@ -14,6 +14,7 @@
 
 ### Added
 
+- The prompt and session-start hooks reply with the event name the host sent, such as `BeforeAgent`.
 - Search matches abbreviations the store spells out, common engineering synonyms and typos, and ranks by how much of the query a match covers. `vg search --exact` and the MCP `exact` flag turn this off. On the relevance fixture, MRR rises from 0.89 to 0.99.
 - `vg import-md` imports findings and tasks from Markdown files and folders, including findings files kept by similar tools, previewing first and skipping what the project already has.
 - `vg tui`, a terminal dashboard with projects, findings, search and a finding view with its history, using no extra packages.

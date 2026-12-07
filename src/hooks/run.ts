@@ -12,7 +12,7 @@ export async function runHook(event: string) {
       input += chunk;
       if (input.length > 262144) return;
     }
-    const { cwd, prompt } = JSON.parse(input);
+    const { cwd, prompt, hook_event_name: hostEvent } = JSON.parse(input);
     const store = await loadStore();
     let config = { hook: { scoreFloor: 0.05, maxResults: 4 }, keywords: { stop: [] as string[], minLength: 3 } };
     try { config = store.config(); } catch { /* a broken config file keeps the defaults */ }
@@ -46,7 +46,8 @@ export async function runHook(event: string) {
         .map(hit => hit.project + ': ' + hit.snippet.slice(0, 350)).join('\n');
     }
     if (context.trim()) console.log(JSON.stringify({ hookSpecificOutput: {
-      hookEventName: event === 'prompt' ? 'UserPromptSubmit' : 'SessionStart',
+      // Hosts name these events differently (BeforeAgent, for one); answer in the host's own name.
+      hookEventName: typeof hostEvent === 'string' && /^[A-Za-z]{1,40}$/.test(hostEvent) ? hostEvent : event === 'prompt' ? 'UserPromptSubmit' : 'SessionStart',
       additionalContext: context.slice(0, 1500)
     }}));
   } catch {

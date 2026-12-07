@@ -54,3 +54,21 @@ test('prompt hook precision', async t => {
     assert.deepEqual(lines.sort(), notes.map(note => 'cache: ' + note).sort());
   });
 });
+
+test('hooks reply in the event name the host sent', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'verdigris-hook-name-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const root = join(dir, 'memory');
+  const store = openStore(root);
+  store.addFinding('billing', 'The settlement batch runs nightly at two.');
+  store.close();
+  const main = resolve(import.meta.dirname, '../src/cli/main.ts');
+  const ask = (event?: string) => JSON.parse(execFileSync(process.execPath, ['--no-warnings', '--experimental-strip-types', main, 'hook', 'prompt'], {
+    input: JSON.stringify({ cwd: join(dir, 'billing'), prompt: 'when does the settlement batch run', ...(event === undefined ? {} : { hook_event_name: event }) }),
+    encoding: 'utf8', env: { ...process.env, HOME: dir, VERDIGRIS_HOME: root },
+  })).hookSpecificOutput;
+  assert.equal(ask('BeforeAgent').hookEventName, 'BeforeAgent');
+  assert.match(ask('BeforeAgent').additionalContext, /settlement batch/);
+  assert.equal(ask().hookEventName, 'UserPromptSubmit');
+  assert.equal(ask('not a name!').hookEventName, 'UserPromptSubmit');
+});
