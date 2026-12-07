@@ -1114,6 +1114,12 @@ button.link:hover { text-decoration-color: currentColor; }
   .review-card { padding: var(--s3); }
 }
 @media (max-width: 400px) {
+  .config-key { overflow-wrap: anywhere; min-width: 0; }
+  .config-row { grid-template-columns: minmax(0, 1fr) 84px auto; }
+  .plain-list li { flex-wrap: wrap; row-gap: 2px; }
+  .plain-list-text { flex: 1 1 60%; }
+  .plain-list .meta-note { order: 3; flex-basis: 100%; }
+  .plain-list li > .btn { margin-left: auto; }
   .topbar h1 { font-size: var(--fs-base); }
   .stats { gap: var(--s3); }
   .store-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
