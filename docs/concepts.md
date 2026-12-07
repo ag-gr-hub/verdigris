@@ -18,10 +18,30 @@ The index matches words and prefixes, ranks candidates with SQLite FTS5, normali
 
 ## Finding lifecycle
 
-New findings are active. Supersede one when a newer finding replaces it. Retract one when the statement itself is wrong and you want to preserve the reason. Contradict two when both deserve to be kept under review. Normal search hides superseded and retracted findings; history and status filters let you inspect them. IDs survive edits to tracked findings.
+New findings are active. Supersede one when a newer finding replaces it. Retract one when the statement itself is wrong and you want to preserve the reason. Contradict two when both deserve to be kept under review. Normal search hides superseded and retracted findings. History and status filters let you inspect them. IDs survive edits to tracked findings.
 
 ## Tasks and handoffs
 
-A task is a checkbox with an ID. Open tasks can appear in search; completing a task preserves its record. A session records a start time, an optional project, and an end summary. Starting a session can return the previous completed handoff. The session-start hook reads the handoff without creating another session.
+A task is a checkbox with an ID. Open tasks can appear in search. Completing a task preserves its record. A session records a start time, an optional project, and an end summary. Starting a session can return the previous completed handoff. The session-start hook reads the handoff without creating another session.
 
-[Command reference](cli.md) · [On-disk records](store.md)
+## Truths and review
+
+Pin a finding as a **truth** when its importance should survive normal ageing. Pinning bypasses the age penalty. The finding still needs to match the search. Unpinning restores its type’s ordinary decay.
+
+Confidence is a number from 0 to 1 supplied when recording a finding. A finding recorded below the review threshold is flagged. The review queue includes flagged findings and active conflicts. Check the linked records before approving a side: approval clears the flag and supersedes unresolved opponents. Rejection retracts the finding and records a reason. Reinstating a finding restores active status and releases its contradiction links.
+
+History follows replacement links in both directions. Use it to answer “what changed?” before editing a statement in place. A correction to wording can keep the same ID. A changed decision is usually better represented as a new finding that supersedes the old one.
+
+## Projects over time
+
+A project can be renamed; its files, finding IDs and session records follow the new name. Archive a project you no longer work on: it leaves search, hooks and the viewer's lists, and its files stay under `.archive/` until you unarchive it. Export writes one project as JSON, which another store can import under a new name or merge into an existing project.
+
+## Trash, undo and retention
+
+Removing a finding or task, or deleting a project, moves it to the store's trash with its ID and metadata, so it can be restored exactly. Deleting a project asks you to repeat its name. The viewer offers Undo for a few seconds after most changes. Pruning permanently drops trash entries and ended sessions older than the retention window, 30 days by default. Emptying the trash drops everything in it at once.
+
+## Settings
+
+Store-wide settings live in `config.json` at the root of the store: the retention window, the confidence below which new findings go to review, and how the prompt hook chooses what to inject. Change them with `vg config`, in the viewer's Store view, or by editing the file.
+
+[Command reference](cli.md) · [On-disk records](store.md) · [Configuration](configuration.md)
