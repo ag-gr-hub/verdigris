@@ -105,7 +105,7 @@ test('round trip keeps hand-written and unknown lines intact', () => {
     '- [pitfall] hand written, no id', '- [weird] tag that is not a type', '  - nested detail line']) {
     assert.ok(lines.includes(keep), `lost line: ${keep}`);
   }
-  assert.ok(after.includes('- [bug] tracked <!-- id:fdeadbeef status:retracted reason:wrong%20after%20all custom:keep%20me -->'));
+  assert.ok(after.includes('- [bug] tracked <!-- id:fdeadbeef status:retracted reason:wrong%20after%20all changed:2026-12-05 custom:keep%20me -->'));
   const r = t.store.getFindings('app').find((f) => f.id === 'fdeadbeef')!;
   assert.equal(r.reason, 'wrong after all');
 

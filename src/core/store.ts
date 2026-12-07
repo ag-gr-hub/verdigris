@@ -215,7 +215,7 @@ export function formatMeta(m: Meta, order: string[]): string {
 
 const DATE_HEADING = /^##\s+(\d{4}-\d{2}-\d{2})\s*$/;
 const BULLET = /^- (?:\[([A-Za-z]+)\]\s+)?(.*?)(?:\s*<!--(.*?)-->)?\s*$/;
-const FINDING_META_ORDER = ['id', 'source', 'status', 'supersededBy', 'contradicts', 'reason', 'pinned', 'review', 'confidence', 'date'];
+const FINDING_META_ORDER = ['id', 'source', 'status', 'supersededBy', 'contradicts', 'reason', 'changed', 'pinned', 'review', 'confidence', 'date'];
 
 interface ParsedFinding { finding: Finding; line: number; meta: Meta; tag?: string }
 
@@ -455,6 +455,7 @@ export function graphTerms(text: string): Set<string> {
 
 export interface StoreConfig {
   retentionDays: number;
+  retention: { archiveAfterDays: number; expireAfterDays: number };
   reviewBelow: number;
   hook: { scoreFloor: number; maxResults: number };
   keywords: { stop: string[]; minLength: number };
@@ -462,6 +463,7 @@ export interface StoreConfig {
 
 export const DEFAULT_CONFIG: StoreConfig = {
   retentionDays: 30,
+  retention: { archiveAfterDays: 0, expireAfterDays: 0 },
   reviewBelow: 0.5,
   hook: { scoreFloor: 0.05, maxResults: 4 },
   keywords: { stop: [], minLength: 3 },
@@ -471,6 +473,8 @@ interface ConfigKey { kind: 'int' | 'number' | 'words'; min?: number; max?: numb
 
 export const CONFIG_KEYS: Readonly<Record<string, ConfigKey>> = {
   retentionDays: { kind: 'int', min: 1, max: 3650, help: 'Days removed items stay in the trash and ended sessions are kept.' },
+  'retention.archiveAfterDays': { kind: 'int', min: 0, max: 3650, help: 'Archive projects with no new findings, tasks or sessions for this many days during maintenance. 0 turns it off.' },
+  'retention.expireAfterDays': { kind: 'int', min: 0, max: 3650, help: 'Move findings superseded or retracted this many days ago to the trash during maintenance. 0 turns it off.' },
   reviewBelow: { kind: 'number', min: 0, max: 1, help: 'Findings recorded with a lower confidence wait in the review queue.' },
   'hook.scoreFloor': { kind: 'number', min: 0, max: 1, help: 'Lowest search score the prompt hook will inject.' },
   'hook.maxResults': { kind: 'int', min: 1, max: 10, help: 'Most findings the prompt hook injects at once.' },
@@ -525,6 +529,13 @@ function normaliseConfig(raw: unknown): StoreConfig {
 }
 
 // ---------- trash, export, stats ----------
+
+export interface MaintenancePlan {
+  applied: boolean;
+  archive: { project: string; lastActivity: string }[];
+  expire: { project: string; id: string; status: FindingStatus; since: string; text: string }[];
+  prune: { trash: string[]; sessions: string[] };
+}
 
 export interface TrashEntry { id: string; kind: 'finding' | 'task' | 'project'; project: string; label: string; removed: string }
 
@@ -781,14 +792,16 @@ export class VerdigrisStore implements Store {
       f.supersededBy = byId;
       delete f.contradicts;
       meta.delete('contradicts');
+      meta.set('changed', this.today());
     });
   }
 
   retract(project: string, id: string, reason: string): void {
     const r = cleanText(reason, 'reason');
-    this.updateFindings(project, [id], (f) => {
+    this.updateFindings(project, [id], (f, meta) => {
       f.status = 'retracted';
       f.reason = r;
+      meta.set('changed', this.today());
     });
   }
 
@@ -1135,6 +1148,7 @@ export class VerdigrisStore implements Store {
       delete f.reason;
       delete f.contradicts;
       meta.delete('contradicts');
+      meta.delete('changed');
       out = { ...f };
     });
     this.releaseContradictions(project, id);
@@ -1381,6 +1395,46 @@ export class VerdigrisStore implements Store {
   }
 
   // Removes trash entries and ended sessions older than the retention window.
+  // Retention in one pass: archive quiet projects, move long-withdrawn findings to the
+  // trash, then prune old trash and sessions. Without apply it only reports.
+  maintain(opts: { apply?: boolean } = {}): MaintenancePlan {
+    const config = this.config();
+    const now = this.now().getTime();
+    const daysAgo = (date: string) => Math.floor((now - Date.parse(date.length === 10 ? date + 'T00:00:00Z' : date)) / 86_400_000);
+    const plan: MaintenancePlan = { applied: !!opts.apply, archive: [], expire: [], prune: { trash: [], sessions: [] } };
+    const sessions = this.listSessions();
+    for (const project of this.listProjects()) {
+      const content = readText(this.findingsPath(project)) ?? '';
+      const parsed = parseFindings(project, content, this.today());
+      const expireAfter = config.retention.expireAfterDays;
+      if (expireAfter > 0) {
+        for (const { finding: f, meta } of parsed) {
+          if (f.status !== 'superseded' && f.status !== 'retracted') continue;
+          const since = meta.get('changed') ?? f.created;
+          if (!f.pinned && daysAgo(since) >= expireAfter) plan.expire.push({ project, id: f.id, status: f.status, since, text: f.text });
+        }
+      }
+      const archiveAfter = config.retention.archiveAfterDays;
+      if (archiveAfter > 0) {
+        const dates: string[] = [];
+        for (const { finding: f, meta } of parsed) dates.push(f.created, meta.get('changed') ?? f.created);
+        for (const { task, meta } of parseTasks(project, readText(this.tasksPath(project)) ?? '', this.today())) dates.push(task.created, meta.get('done') ?? task.created);
+        for (const s of sessions) if (s.project === project) dates.push(s.ended ?? s.started);
+        const last = dates.filter((d) => !Number.isNaN(Date.parse(d))).sort().pop();
+        // A project with no dated records at all is left alone: there is nothing to judge it by.
+        if (last && daysAgo(last) >= archiveAfter) plan.archive.push({ project, lastActivity: last.slice(0, 10) });
+      }
+    }
+    const cutoff = now - config.retentionDays * 86_400_000;
+    for (const e of this.listTrash()) if (Date.parse(e.removed) < cutoff) plan.prune.trash.push(e.id);
+    for (const s of sessions) if (s.ended && Date.parse(s.ended) < cutoff) plan.prune.sessions.push(s.id);
+    if (!opts.apply) return plan;
+    for (const e of plan.expire) this.removeFinding(e.project, e.id);
+    for (const a of plan.archive) this.archiveProject(a.project);
+    this.prune();
+    return plan;
+  }
+
   prune(): { trash: number; sessions: number } {
     const cutoff = this.now().getTime() - this.config().retentionDays * 86_400_000;
     let trash = 0;
