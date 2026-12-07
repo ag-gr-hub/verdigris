@@ -330,7 +330,7 @@ Result:
     "project": "billing",
     "kind": "finding",
     "snippet": "Settlement files may arrive on Sundays",
-    "score": 0.91,
+    "score": 0.90,
     "type": "context",
     "created": "2026-03-04"
   }

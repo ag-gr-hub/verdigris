@@ -29,8 +29,20 @@
 - CI on Node.js 22 and 24, with a job that runs the viewer test in Chromium and Firefox and fails the build when it fails.
 - A security policy, issue templates and a release checklist.
 
+- A documentation site, built from the Markdown in the repository by `scripts/build-site.mjs` with no dependencies and published to GitHub Pages: search that works offline, a table of contents that follows the page, light and dark themes, highlighted and copyable code, and pages that work on a 360px screen and in print.
+- Generated reference pages: every CLI command with its options, exit codes and a real `--json` result, every MCP tool with its input schema and a real result, the settings, the web API routes, a page per agent with the exact files it writes, and a worked example of the store's files. `scripts/gen-reference.mjs` writes them by running the CLI and the MCP server against a throwaway store, and a test fails when they are out of date.
+- Guides for working with an agent, sync and teams, importing notes, retention and review, backup and upgrading, and pages on the file formats, the web API and search internals.
+- Documentation checks in `npm test`: links and anchors, samples marked runnable run against a throwaway store, and repeated words.
+
 ### Fixed
 
+- Sync no longer commits an empty file when a findings or task file larger than 1 MiB changed on both sides. Git versions are read without a size limit, an unreadable version stops the sync, and a combined result that is empty or far smaller than both sides is reported as a conflict.
+- The installer no longer overwrites a settings file that another program changed while the install ran; it stops and leaves the change in place.
+- A project import validates every field before it creates anything and is all-or-nothing, so a rejected import leaves no empty project behind.
+- Markdown import no longer drops a task whose text matches a finding.
+- A sync preview no longer sets the branch's upstream, and an install preview no longer creates or commits a store.
+- The Codex install forwards `VERDIGRIS_HOME` to the server, and the Claude user configuration and instructions paths honour `CLAUDE_CONFIG_DIR`.
+- The documentation site renders bold text that wraps a link.
 - The viewer's live updates notice every change to a store file. The server watched the store recursively, and on Linux that watch lost track of a file once it had been replaced by an atomic save, so later edits went unseen until a reload. It now watches each folder of the store directly.
 - A live update no longer replaces the settings field you are typing in, and saving or resetting a setting keeps whatever you typed in the others meanwhile.
 - A live update that changes nothing leaves the project cards in place, so a click on one is not lost.

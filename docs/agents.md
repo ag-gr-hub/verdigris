@@ -12,12 +12,12 @@ vg install kiro --rules --apply       # also add a short instructions file
 
 ## Compatibility
 
-Paths and formats come from each agent's documentation, checked on the date shown. The sources are listed in [docs-input/agent-support.md](../docs-input/agent-support.md). **No entry has been tested with a running copy of the agent yet**. The tests check the files written against fixtures in the documented formats.
+Paths and formats come from each agent's documentation, checked on the date shown. The sources are listed in [docs-input/agent-support.md](../docs-input/agent-support.md). **Codex CLI and Claude Code were also checked against the real programs on 2026-12-07**, in throwaway home folders: Codex recognised both scopes, asked for trust before using the project configuration, listed both hooks as untrusted, passed `VERDIGRIS_HOME` to the server and listed all 36 tools at user scope without credentials; Claude Code recognised both scopes. No other entry has been tested with a running copy of the agent. The tests check the files written against fixtures in the documented formats.
 
 | Agent | MCP tools | Automatic context (hooks) | Install command | Docs checked |
 |---|---|---|---|---|
-| Claude Code | yes | prompt and session start | `vg install claude` | 2026-12-07, not tested with a live client |
-| Codex CLI | yes | prompt and session start, after you trust the hooks with `/hooks` | `vg install codex` | 2026-12-07, not tested with a live client |
+| Claude Code | yes | prompt and session start | `vg install claude` | 2026-12-07, checked against the real program, user and project scope |
+| Codex CLI | yes | prompt and session start, after you trust the hooks with `/hooks` | `vg install codex` | 2026-12-07, checked against the real program: both scopes, trust step, 36 tools |
 | Gemini CLI | yes | prompt (`BeforeAgent`) and session start | `vg install gemini` | 2026-12-07, not tested with a live client |
 | GitHub Copilot in VS Code | yes | no: hooks are in preview and the docs do not show a prompt hook adding context | `vg install copilot` | 2026-12-07, not tested with a live client |
 | Devin CLI and Devin Desktop (formerly Windsurf) | yes | prompt and session start (documented for Devin CLI) | `vg install devin` | 2026-12-07, not tested with a live client |
@@ -53,12 +53,12 @@ Paths are relative to the project folder for project scope. The table is generat
 
 ## How install behaves
 
-- **Preview first.** Without `--apply`, `vg install` prints what it would add and writes nothing. Add `--json` for the report as data.
+- **Preview first.** Without `--apply`, `vg install` prints what it would add and writes nothing, including no store: if there is none yet, the preview says it would be created. Add `--json` for the report as data.
 - **Merge, never overwrite.** JSON files keep every other key. The server is added only when missing, and hooks are added next to existing ones.
-  - Codex's TOML gets one new `[mcp_servers.verdigris]` table appended at the end. The rest of the file is not rewritten.
+  - Codex's TOML gets one new `[mcp_servers.verdigris]` table appended at the end, with `VERDIGRIS_HOME` forwarded to the server. The rest of the file is not rewritten. The one exception is a `verdigris` table written by an earlier version of the installer, which is upgraded in place once.
   - Instruction files get a block between `<!-- verdigris:start -->` and `<!-- verdigris:end -->`, added once.
   - A rules file that already exists is left as it is.
-- **All or nothing.** Every file is planned before any is written. A conflict stops the install with nothing changed. A write that fails part-way puts back every file already written.
+- **All or nothing.** Every file is planned before any is written. A conflict stops the install with nothing changed. A write that fails part-way puts back every file already written, except a file that another program changed while the install ran: the installer stops, reports it, and leaves that unseen change in place instead of overwriting it. A program that writes in the instant between the installer's last check and its rename can still be overwritten.
   - Conflicts include a different `verdigris` server, JSON with comments, or opencode's older layout.
 - **Backups.** Each file that already existed is copied beside itself as `FILE.bak.ID` before it is replaced.
 - **Safe in your home folder.** Project scope refuses to run there. Errors name the file and key, never a full path.
@@ -104,7 +104,7 @@ If your client runs a command on each prompt and accepts JSON with `hookSpecific
 
 ## Caveats
 
-- **Not tested live.** The paths and formats here follow vendor documentation that changes often. Several vendors moved their docs this year. If a client ignores the files, check its current docs and tell us.
+- **Only Codex CLI and Claude Code were tested live.** The paths and formats for the other clients follow vendor documentation that changes often. GitHub Copilot could not be checked because its launcher lacked VS Code Server on the test machine, and Gemini CLI and opencode were not installed there. Several vendors moved their docs this year. If a client ignores the files, check its current docs and tell us.
 - **Trust prompts.** Codex runs a new hook only after you trust it with `/hooks`. Gemini CLI warns before a new project hook runs. Codex reads project configuration only in trusted projects.
 - **Copilot's workspace file.** VS Code offers the workspace `.mcp.json` when `chat.mcp.workspaceRootConfig.enabled` is on. The user file `~/.copilot/mcp-config.json` needs no setting.
 - **Cline's editor extension.** The extension keeps its own settings file, which the docs do not locate. Add the server from its MCP Servers panel; `vg install cline` writes the CLI's file.

@@ -4,6 +4,8 @@
 
 Record why a project works the way it does. Verdigris keeps decisions, pitfalls, tasks and session notes on your machine as Markdown files in a Git repository. Search them from the terminal, connect an MCP client so coding agents can read and write them, or browse and edit them in a local web viewer.
 
+**[Documentation](https://ag-gr-hub.github.io/verdigris/)** · [Get started](docs/getting-started.md) · [CLI](docs/cli.md) · [MCP tools](docs/mcp.md) · [Agents](docs/agents.md)
+
 ![Projects view of the web viewer with five sample projects](docs/screenshots/projects.png)
 
 ## Why "Verdigris"
@@ -22,7 +24,7 @@ From the checkout, with Git and Node.js 22.13 or newer:
 npm install
 npm run build
 npm link
-vg add-project billing "Invoice reconciliation"
+vg project add billing "Invoice reconciliation"
 vg add-finding billing "Reconcile invoices after settlement" --type decision
 vg search settlement --project billing
 vg web
@@ -58,10 +60,16 @@ npm run typecheck
 npm test
 ```
 
-`npm test` runs 165 tests: core store, search relevance, retention, Markdown import, sync between two clones, CLI, agent install, terminal dashboard, MCP, hooks, web API, error messages, packaging and static checks of the viewer. One of them drives the viewer in Chromium through 11 more checks, and is skipped unless Playwright is installed or `PLAYWRIGHT_MODULE_DIR` points at a `node_modules` folder that has it. With Playwright, the run reports 176 passing. See [contributing](CONTRIBUTING.md).
+`npm test` runs 210 tests: core store, search relevance, retention, Markdown import, sync between two clones, CLI, agent install, terminal dashboard, MCP, hooks, web API, error messages, packaging, static checks of the viewer, and the documentation: its generated reference, runnable samples and links. One of them drives the viewer in Chromium through 11 more checks, and is skipped unless Playwright is installed or `PLAYWRIGHT_MODULE_DIR` points at a `node_modules` folder that has it. With Playwright, the run reports 221 passing. See [contributing](CONTRIBUTING.md).
 
 ## Documentation
 
+The documentation is published at **[ag-gr-hub.github.io/verdigris](https://ag-gr-hub.github.io/verdigris/)**, built from the Markdown in this repository with `node scripts/build-site.mjs`.
+
 [Get started](docs/getting-started.md) · [Concepts](docs/concepts.md) · [CLI reference](docs/cli.md) · [MCP tools](docs/mcp.md) · [Agents](docs/agents.md) · [Hook integration](docs/hooks.md) · [Viewer guide](docs/web.md)
+
+Guides: [Working with an agent](docs/guides/agents-daily.md) · [Sync and teams](docs/guides/sync.md) · [Importing notes](docs/guides/import.md) · [Retention and review](docs/guides/retention-review.md) · [Backup](docs/guides/backup.md) · [Upgrading](docs/guides/upgrading.md)
+
+Reference: [File formats](docs/formats.md) · [Web API](docs/web-api.md) · [Search internals](docs/search.md)
 
 [Store and Git](docs/store.md) · [Configuration](docs/configuration.md) · [Security](docs/security.md) · [Troubleshooting](docs/troubleshooting.md) · [Architecture](docs/architecture.md) · [Why Verdigris](docs/about.md) · [Brand](docs/brand.md) · [Contributing](CONTRIBUTING.md) · [Releasing](RELEASING.md) · [Security policy](SECURITY.md) · [Changes](CHANGELOG.md) · [License](LICENSE)

@@ -28,7 +28,7 @@ pair      = key ":" value                     ; value is percent-encoded, no spa
 - A finding is a top-level bullet (`- ` at the start of the line) under a date heading, or anywhere if its comment carries an `id`. The heading gives its date; a bullet outside any date heading takes its date from `date:` in the comment.
 - Any other heading ends the current date: bullets under `## Notes`, for example, are not findings unless they carry an ID.
 - A tag that is not one of the six types stays part of the text: `- [idea] Try it` is an untyped finding whose text is `[idea] Try it`.
-- Text that starts with `[` or `\` is written with a leading `\`, so a literal tag at the start of the text is never read back as a type.
+- Text that starts with `[` or `\` gets a leading `\`, so a literal tag at the start of the text is never read back as a type.
 - Lines that are not findings, such as paragraphs, nested bullets and other headings, are kept as they are whenever Verdigris rewrites the file.
 
 Metadata keys, in the order Verdigris writes them:
