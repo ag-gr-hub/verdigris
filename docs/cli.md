@@ -38,7 +38,7 @@ Use `vg` or `verdigris` from a shell. Quote prose containing spaces. Uppercase w
 | `vg review [PROJECT]` | List findings waiting for review. |
 | `vg review approve PROJECT ID` | Keep the finding and supersede any unresolved opponents. |
 | `vg review reject PROJECT ID [REASON]` | Retract it. |
-| `vg search QUERY [--project P] [--type TYPE] [--status STATUS] [--limit N] [--history]` | Search findings, summaries and tasks. |
+| `vg search QUERY [--project P] [--type TYPE] [--status STATUS] [--limit N] [--history] [--exact]` | Search findings, summaries and tasks. Abbreviations, synonyms and typos are matched unless `--exact`; see [search](concepts.md#types-and-age). |
 | `vg tasks list PROJECT` | List tasks in order. |
 | `vg tasks add PROJECT TEXT` | Add a task. |
 | `vg tasks done PROJECT ID` | Complete a task. |

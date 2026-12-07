@@ -10,6 +10,7 @@
 
 ### Added
 
+- Search matches abbreviations the store spells out, common engineering synonyms and typos, and ranks by how much of the query a match covers. `vg search --exact` and the MCP `exact` flag turn this off. On the relevance fixture, MRR rises from 0.89 to 0.99.
 - `vg import-md` imports findings and tasks from Markdown files and folders, including findings files kept by similar tools, previewing first and skipping what the project already has.
 - `vg tui`, a terminal dashboard with projects, findings, search and a finding view with its history, using no extra packages.
 - Automatic retention: `retention.archiveAfterDays` archives quiet projects and `retention.expireAfterDays` moves long-withdrawn findings to the trash. `vg maintain` previews or applies it, `vg sync` runs it before committing and has `--dry-run`, and the viewer's Store view has **Tidy up**. Superseding and retracting now record the date of the change.

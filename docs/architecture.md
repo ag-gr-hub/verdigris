@@ -6,6 +6,8 @@
 |---|---|
 | `src/core/types.ts` | Shared record types and store contract. |
 | `src/core/store.ts` | Project and path validation, Markdown parsing, lifecycle changes, lock-protected writes, session storage, indexing, search scoring and graph construction. |
+| `src/core/expand.ts` | Query expansion: abbreviations from the store, synonyms, typo matching against index terms. |
+| `src/core/markdown.ts` | Parsing Markdown notes for `vg import-md`. |
 | `src/core/git.ts` | Git subprocesses for initialization, committing, pulling and pushing. |
 | `src/cli/`, `src/mcp/`, `src/hooks/` | Translate arguments, tool requests and host events into store operations. |
 | `src/web/server.ts`, `api.ts` | Bind loopback, validate HTTP requests, stream change events and dispatch JSON routes. |

@@ -14,7 +14,15 @@ A **project** groups findings, a free-form summary and tasks under a short files
 | context | Background likely to change | 30 days |
 | Untyped | A general note | 120 days |
 
-The index matches words and prefixes, ranks candidates with SQLite FTS5, normalizes relevance within the result set, and applies the finding’s age weight. A half-life describes a ranking adjustment. The Markdown record remains in the store. A contradicted finding also receives a score penalty.
+The index matches word stems and prefixes, ranks candidates with SQLite FTS5, normalizes relevance within the result set, and applies the finding’s age weight. A half-life describes a ranking adjustment. The Markdown record remains in the store. A contradicted finding also receives a score penalty.
+
+Search also looks past the exact words you type, without a network or a model. Each query word is widened with:
+
+- abbreviations the store spells out somewhere, so `dlq` finds “Dead letter queue (DLQ)” and `k8s` finds “Kubernetes (k8s)”,
+- common engineering synonyms such as `db` and database, `auth` and login, `throttling` and rate limit, kept only when the store uses them,
+- for a word the store never uses, the closest words it does use, so `terrafrom` finds Terraform.
+
+These variants count for less than the word itself. Results are then ranked half by text relevance and half by how much of the query they cover, with rarer words counting for more. `vg search --exact`, and `exact` in the MCP tool, match only the words typed. The prompt hook always matches exactly.
 
 ## Finding lifecycle
 

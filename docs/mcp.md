@@ -176,6 +176,7 @@ Search indexed memory.
 | `status` | `active`, `superseded`, `retracted`, `contradicted` | no |
 | `limit` | integer > 0 | no |
 | `includeHistory` | boolean | no |
+| `exact` | boolean: match only the words given, without abbreviations, synonyms or typo matching | no |
 
 Example arguments:
 

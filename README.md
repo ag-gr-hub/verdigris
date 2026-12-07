@@ -26,7 +26,7 @@ Writes go to `~/.verdigris` by default. Set `VERDIGRIS_HOME` before the first co
 
 - **Findings** keep a decision, pattern, pitfall, bug, workaround or piece of context with its date and a stable ID. Edit, supersede, retract, contradict or reinstate them, and follow the history of a finding in both directions.
 - **Review** collects findings recorded with low confidence and findings in conflict until someone approves or rejects them. **Pinned** findings are truths that never lose weight with age.
-- **Search** ranks matches across findings, summaries and open tasks, weighting short-lived kinds of finding less as they age.
+- **Search** ranks matches across findings, summaries and open tasks, weighting short-lived kinds of finding less as they age. It also matches abbreviations the store spells out, common synonyms and typos, all locally.
 - **Tasks** can be added, edited, reordered, completed, reopened and removed. **Sessions** keep a handoff summary for the next time you or an agent pick up the project, and hooks bring relevant findings into prompts.
 - **Projects** can be renamed, archived, exported as JSON and imported into another store, and notes kept in Markdown files can be imported with `vg import-md`. Removed findings, tasks and projects go to a trash you can restore from.
 - **Settings** for retention, the review threshold and the prompt hook live in `config.json` and can be changed with `vg config` or in the viewer.
