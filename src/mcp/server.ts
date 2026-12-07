@@ -37,7 +37,7 @@ export async function serve() {
   }));
 
   // Findings
-  server.tool('search_knowledge', 'Search indexed memory', { query: string, project: project.optional(), type, status, limit: z.number().int().positive().optional(), includeHistory: z.boolean().optional() }, ({ query, ...opts }) => result(() => store.search(query, opts)));
+  server.tool('search_knowledge', 'Search indexed memory', { query: string, project: project.optional(), type, status, limit: z.number().int().positive().optional(), includeHistory: z.boolean().optional(), exact: z.boolean().optional() }, ({ query, exact, ...opts }) => result(() => store.search(query, { ...opts, expand: !exact })));
   server.tool('add_finding', 'Record a finding. A confidence below the configured threshold sends it to review', { project, text: string, type, source: string.optional(), confidence: z.number().min(0).max(1).optional() }, ({ project, text, ...opts }) => result(() => store.addFinding(project, text, opts)));
   server.tool('get_findings', 'List findings', { project, status }, ({ project, status }) => result(() => store.getFindings(project, { status })));
   server.tool('get_finding', 'One finding with its supersede history and conflicts', { project, id }, ({ project, id }) => result(() => store.findingHistory(project, id)));

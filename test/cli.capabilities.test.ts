@@ -307,4 +307,7 @@ test('import-md previews notes from files and folders, applies them once, and ke
   assert.ok(!missing.stderr.includes(work));
   assert.equal(exec(['import-md', 'imported']).status, 2);
   assert.equal(exec(['import-md', 'bad name', notes]).status, 4);
+  // Search tolerates the typo; --exact does not.
+  assert.equal(json(['search', 'webhoks', '--project', 'imported'])[0].snippet, 'Webhooks retry for three days');
+  assert.deepEqual(json(['search', 'webhoks', '--project', 'imported', '--exact']), []);
 });

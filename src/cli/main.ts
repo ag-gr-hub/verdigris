@@ -41,7 +41,7 @@ export const COMMANDS: [string, string, string][] = [
   ['review', '[PROJECT]', 'List findings waiting for review'],
   ['review approve', 'PROJECT ID', 'Keep it; a contradicted finding wins its conflict'],
   ['review reject', 'PROJECT ID [REASON]', 'Retract it'],
-  ['search', 'QUERY [--project P] [--type TYPE] [--status STATUS] [--limit N] [--history]', 'Search findings, summaries and tasks'],
+  ['search', 'QUERY [--project P] [--type TYPE] [--status STATUS] [--limit N] [--history] [--exact]', 'Search findings, summaries and tasks'],
   ['tasks list', 'PROJECT', 'List tasks in order'],
   ['tasks add', 'PROJECT TEXT', 'Add a task'],
   ['tasks done', 'PROJECT ID', 'Complete a task'],
@@ -73,7 +73,7 @@ const OPTIONS = {
   help: { type: 'boolean', short: 'h' }, json: { type: 'boolean' }, apply: { type: 'boolean' }, yes: { type: 'boolean', short: 'y' },
   port: { type: 'string' }, 'no-open': { type: 'boolean' }, type: { type: 'string' }, status: { type: 'string' },
   project: { type: 'string' }, settings: { type: 'string' }, 'mcp-config': { type: 'string' }, limit: { type: 'string' },
-  history: { type: 'boolean' }, pinned: { type: 'boolean' }, archived: { type: 'boolean' }, confidence: { type: 'string' },
+  history: { type: 'boolean' }, exact: { type: 'boolean' }, pinned: { type: 'boolean' }, archived: { type: 'boolean' }, confidence: { type: 'string' },
   source: { type: 'string' }, text: { type: 'string' }, as: { type: 'string' }, merge: { type: 'boolean' }, out: { type: 'string' },
   version: { type: 'boolean', short: 'v' }, scope: { type: 'string' }, 'dry-run': { type: 'boolean' },
 } as const;
@@ -403,7 +403,7 @@ async function main() {
       count(1);
       const hits = store.search(first, {
         project: values.project, type: findingType(values.type) ?? undefined, status: status(values.status),
-        limit: positiveInt(values.limit, 'Limit'), includeHistory: !!values.history,
+        limit: positiveInt(values.limit, 'Limit'), includeHistory: !!values.history, expand: !values.exact,
       });
       return show(hits, v => v.map(h => `${paint(h.id, 'muted')}  ${h.project}  ${paint(h.score.toFixed(2), 'verdigris')}  ${h.snippet}`).join('\n'));
     }
