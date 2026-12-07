@@ -1,6 +1,41 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 - 2026-12-06
 
-- Added the copper-facet mark, light and dark wordmarks, icons and shared interface tokens.
-- Added guides for project memory, local integrations, storage, security and development.
+First release.
+
+### Store
+
+- Projects, findings, tasks and sessions kept as Markdown and JSON in a Git repository, with a disposable SQLite full-text index.
+- Finding types with age-weighted search, and a lifecycle: supersede, retract, contradict and reinstate, with history in both directions.
+- Pinned findings that never lose weight with age, and a review queue for findings recorded with low confidence or in conflict, with approve and reject.
+- Editing finding text and type, and editing, reopening, reordering and removing tasks.
+- Renaming, archiving and deleting projects, and exporting or importing a project as JSON, merging into an existing project if you choose.
+- A trash for removed findings, tasks and projects, with restore, prune and empty.
+- `config.json` for the retention window, the review threshold and the prompt hook's score floor, result count and keyword rules.
+- Store stats, `vg init` to set up Git and preview the workspace configuration, and `vg sync` to commit, pull and push.
+
+### CLI
+
+- `vg` and `verdigris` commands for every store action, with help for each command and family, and `--version`.
+- `--json` on every command, including `init`. Errors under `--json` are a JSON object on standard error.
+- Exit codes: 0 ok, 1 failure, 2 usage, 3 not found, 4 invalid input, 5 conflict or busy store. Error messages never contain file paths.
+- `vg status`, `vg stats`, `vg open`, and completions for bash, zsh and fish.
+- Colour in the brand's tones, off for pipes, `NO_COLOR` and `TERM=dumb`.
+
+### MCP and hooks
+
+- An MCP server on stdio with 36 tools for projects, findings, review, tasks, sessions, stats, settings and trash.
+- Prompt and session-start hooks. Session start brings in pinned truths and the last handoff.
+
+### Viewer
+
+- A local web viewer behind a per-run token, with a strict content security policy and nothing loaded from the network.
+- Views for projects, findings, review, a task board, a graph of shared terms with time replay, and store settings.
+- A command palette, a finding drawer with history, bulk actions, undo, drag and drop and keyboard moves on the task board, and project settings with delete confirmation.
+- Light and dark themes, a print stylesheet, reduced motion, layouts down to 360px, and keyboard access throughout.
+
+### Documentation and brand
+
+- The copper-facet mark, light, dark and mono wordmarks, icons and shared design tokens.
+- Guides for getting started, concepts, the CLI, MCP tools, hooks, the viewer, the store and Git, configuration, security, troubleshooting, architecture and the brand, with screenshots of the viewer.
