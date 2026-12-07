@@ -76,6 +76,18 @@ for (const [i,line] of source.split('\n').entries()) {
     else if (/^\s*(?:radial|linear)-gradient\(/.test(part)) inspect(part,i+1);
   }
 }
+// The viewer's page and scripts take colours from the stylesheet only: no hex,
+// functional or named colour literals in markup attributes or string literals.
+for (const file of ['src/web/ui/index.html','src/web/ui/app.js','src/web/ui/graph.js','src/web/ui/theme.js','src/web/ui/client.js']) {
+  const text = read(file).replace(/<!--[\s\S]*?-->|\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g,' '));
+  for (const [i,line] of text.split('\n').entries()) {
+    const at = file.split('/').pop()+':'+(i+1);
+    const code = line.replace(/(^|[^:])\/\/.*$/, '$1');
+    for (const m of code.matchAll(/(['"`=:]\s*)(#[\da-f]{3,8})\b|\b(?:rgba?|hsla?|hwb|oklab|oklch|lab|lch)\(\s*[\d.]/gi)) issue((m[2]||m[0]).toLowerCase(), at);
+    for (const m of code.matchAll(/(['"])([a-z]+)\1/g)) if (named.has(m[2]) && !['white','black'].includes(m[2])) issue(m[2], at);
+    for (const m of code.matchAll(/\b(?:fill|stroke|color|background(?:-color)?)\s*[=:]\s*["']?([a-z]+)\b/gi)) if (named.has(m[1].toLowerCase()) && !['white','black'].includes(m[1].toLowerCase())) issue(m[1].toLowerCase(), at);
+  }
+}
 const guide='docs/brand.md';
 const md=read(guide);
 const links=[...md.matchAll(/\[[^\]]*\]\(([^)]+)\)/g)].map(m=>m[1]);

@@ -109,4 +109,4 @@ node docs/brand/render.mjs
 node docs/brand/check.mjs
 ```
 
-The renderer embeds the artwork and token stylesheet in the page and calculates WCAG contrast from linearized sRGB. The audit checks the viewer stylesheet, the CLI palette, asset links and the freshness of the specimens. It accepts token colours, black and white endpoints, opacity and sRGB mixtures of those colours, and the CLI danger midpoint (half steps rounded down). Unmapped literals are reported with source lines and give the audit a nonzero exit code.
+The renderer embeds the artwork and token stylesheet in the page and calculates WCAG contrast from linearized sRGB. The audit checks the viewer stylesheet, page and scripts, the CLI palette, asset links and the freshness of the specimens. In the viewer it accepts token variables, `color-mix()` of tokens, white, black and transparency. In the CLI it also accepts the danger midpoint (half steps rounded down). Unmapped literals are reported with source lines and give the audit a nonzero exit code. `npm test` runs the audit.
