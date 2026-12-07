@@ -2,7 +2,9 @@
 
 # Project memory in plain Markdown
 
-Record why a project works the way it does. Verdigris keeps decisions, pitfalls, tasks and session notes on your machine. Search from the terminal, connect an MCP client, or browse relationships in the local web viewer.
+Record why a project works the way it does. Verdigris keeps decisions, pitfalls, tasks and session notes on your machine as Markdown files in a Git repository. Search them from the terminal, connect an MCP client so coding agents can read and write them, or browse and edit them in a local web viewer.
+
+![Projects view of the web viewer with five sample projects](docs/screenshots/projects.png)
 
 ## Try it
 
@@ -15,17 +17,43 @@ npm link
 vg add-project billing "Invoice reconciliation"
 vg add-finding billing "Reconcile invoices after settlement" --type decision
 vg search settlement --project billing
+vg web
 ```
 
-The result includes the finding ID and its project. Writes go to `~/.verdigris` by default. Set `VERDIGRIS_HOME` before the first command to use a different store. Add Git history and preview workspace integration settings with `vg init`.
+Writes go to `~/.verdigris` by default. Set `VERDIGRIS_HOME` before the first command to use a different store. `vg init` adds Git history and previews the MCP and hook configuration for a workspace. [Get started](docs/getting-started.md) walks through the rest.
 
-## Inside the store
+## What it does
 
-- **Findings** preserve a decision or observation with its date and ID. A replacement can point back to the finding it supersedes.
-- **Search** ranks text matches across findings, summaries and open tasks. Older short-lived findings carry less weight.
-- **Sessions** keep a handoff for the next time you work on the project. Hooks can bring relevant snippets into a prompt.
-- **The viewer** lets you edit findings, complete tasks, and explore projects connected by shared terms. Open it with `vg web`.
+- **Findings** keep a decision, pattern, pitfall, bug, workaround or piece of context with its date and a stable ID. Edit, supersede, retract, contradict or reinstate them, and follow the history of a finding in both directions.
+- **Review** collects findings recorded with low confidence and findings in conflict until someone approves or rejects them. **Pinned** findings are truths that never lose weight with age.
+- **Search** ranks matches across findings, summaries and open tasks, weighting short-lived kinds of finding less as they age.
+- **Tasks** can be added, edited, reordered, completed, reopened and removed. **Sessions** keep a handoff summary for the next time you or an agent pick up the project, and hooks bring relevant findings into prompts.
+- **Projects** can be renamed, archived, exported as JSON and imported into another store. Removed findings, tasks and projects go to a trash you can restore from.
+- **Settings** for retention, the review threshold and the prompt hook live in `config.json` and can be changed with `vg config` or in the viewer.
+
+Every change to the store can be made from the CLI. MCP clients get the same set apart from a few store-wide actions, listed in the [MCP reference](docs/mcp.md#errors-and-limits). The viewer covers everything except starting and ending sessions, sync, reindex and doctor. The CLI prints JSON with `--json`, uses [documented exit codes](docs/cli.md#scripting) and completes in bash, zsh and fish.
+
+## The viewer
+
+`vg web` serves a viewer on a loopback port with a per-run token. It has views for projects, findings, review, a task board, a graph of shared terms and store settings, plus a command palette on Ctrl+K. It works with the keyboard, follows the system light or dark theme, and prints cleanly. See the [viewer guide](docs/web.md).
+
+![Findings with three rows selected and the bulk action bar](docs/screenshots/findings.png)
+
+![Graph of projects, findings and shared terms, coloured by age](docs/screenshots/graph.png)
+
+![Command palette searching findings for "settle"](docs/screenshots/palette.png)
+
+## Development
+
+```sh
+npm run typecheck
+npm test
+```
+
+`npm test` runs 110 tests: core store, CLI, MCP, hooks, web API and static checks of the viewer. One of them drives the viewer in Chromium through 10 more checks, and is skipped unless Playwright is installed or `PLAYWRIGHT_MODULE_DIR` points at a `node_modules` folder that has it. With Playwright, the run reports 120 passing. See [contributing](CONTRIBUTING.md).
+
+## Documentation
 
 [Get started](docs/getting-started.md) · [Concepts](docs/concepts.md) · [CLI reference](docs/cli.md) · [MCP tools](docs/mcp.md) · [Hook integration](docs/hooks.md) · [Viewer guide](docs/web.md)
 
-[Store and Git](docs/store.md) · [Configuration](docs/configuration.md) · [Security](docs/security.md) · [Troubleshooting](docs/troubleshooting.md) · [Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md) · [Changes](CHANGELOG.md) · [License](LICENSE)
+[Store and Git](docs/store.md) · [Configuration](docs/configuration.md) · [Security](docs/security.md) · [Troubleshooting](docs/troubleshooting.md) · [Architecture](docs/architecture.md) · [Brand](docs/brand.md) · [Contributing](CONTRIBUTING.md) · [Changes](CHANGELOG.md) · [License](LICENSE)
