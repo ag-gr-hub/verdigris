@@ -50,10 +50,10 @@ npm run typecheck
 npm test
 ```
 
-`npm test` runs 110 tests: core store, CLI, MCP, hooks, web API and static checks of the viewer. One of them drives the viewer in Chromium through 10 more checks, and is skipped unless Playwright is installed or `PLAYWRIGHT_MODULE_DIR` points at a `node_modules` folder that has it. With Playwright, the run reports 120 passing. See [contributing](CONTRIBUTING.md).
+`npm test` runs 112 tests: core store, CLI, MCP, hooks, web API, packaging and static checks of the viewer. One of them drives the viewer in Chromium through 10 more checks, and is skipped unless Playwright is installed or `PLAYWRIGHT_MODULE_DIR` points at a `node_modules` folder that has it. With Playwright, the run reports 122 passing. See [contributing](CONTRIBUTING.md).
 
 ## Documentation
 
 [Get started](docs/getting-started.md) · [Concepts](docs/concepts.md) · [CLI reference](docs/cli.md) · [MCP tools](docs/mcp.md) · [Hook integration](docs/hooks.md) · [Viewer guide](docs/web.md)
 
-[Store and Git](docs/store.md) · [Configuration](docs/configuration.md) · [Security](docs/security.md) · [Troubleshooting](docs/troubleshooting.md) · [Architecture](docs/architecture.md) · [Brand](docs/brand.md) · [Contributing](CONTRIBUTING.md) · [Changes](CHANGELOG.md) · [License](LICENSE)
+[Store and Git](docs/store.md) · [Configuration](docs/configuration.md) · [Security](docs/security.md) · [Troubleshooting](docs/troubleshooting.md) · [Architecture](docs/architecture.md) · [Brand](docs/brand.md) · [Contributing](CONTRIBUTING.md) · [Releasing](RELEASING.md) · [Security policy](SECURITY.md) · [Changes](CHANGELOG.md) · [License](LICENSE)

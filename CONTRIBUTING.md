@@ -9,7 +9,7 @@ npm run typecheck
 npm test
 ```
 
-`npm test` runs 110 tests. `test/ui.browser.test.ts` drives the viewer in Chromium and is skipped unless Playwright can be found, either installed in this checkout or in the `node_modules` folder named by `PLAYWRIGHT_MODULE_DIR`. With it, the suite reports 120 passing:
+`npm test` runs 112 tests. `test/ui.browser.test.ts` drives the viewer in Chromium and is skipped unless Playwright can be found, either installed in this checkout or in the `node_modules` folder named by `PLAYWRIGHT_MODULE_DIR`. With it, the suite reports 122 passing:
 
 ```sh
 PLAYWRIGHT_MODULE_DIR=/path/to/node_modules npm test

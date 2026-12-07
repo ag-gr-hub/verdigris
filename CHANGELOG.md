@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Node.js 22.13 or newer is now required, matching the SQLite support the store relies on.
+- The package ships only the build, readme, licence and changelog, and builds itself before packing.
+- Trash rows and long setting names wrap on screens 360px wide.
+
+### Added
+
+- CI on Node.js 22 and 24, with an optional job that runs the viewer test in Chromium and Firefox.
+- A security policy, issue templates and a release checklist.
+
 ## 0.1.0 - 2026-12-06
 
 First release.
