@@ -25,7 +25,7 @@ vg add-finding billing "Reconcile invoices after settlement" --type decision
 vg search settlement --project billing
 ```
 
-Initialization makes a local Git repository in the store and its first commit using your configured identity. It previews the MCP configuration it would write to the workspace. Add `--apply` when you want to install it, and see [hooks and MCP](hooks.md) for the prompt hooks. Ordinary record commands work before you initialize Git.
+Initialization makes a local Git repository in the store and its first commit using your configured identity. It previews the MCP configuration it would write to the workspace. Add `--apply` when you want to install it. For the `claude` client, `vg install claude --apply` writes both the MCP server and the prompt hooks into the project; see [hooks and MCP](hooks.md). Ordinary record commands work before you initialize Git.
 
 Every command prints text for people. Add `--json` for scripts.
 

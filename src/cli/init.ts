@@ -172,3 +172,26 @@ export function describeInit(report: InitReport): string {
   if (!report.applied && report.files.some((f) => f.state === 'preview')) lines.push('Run again with --apply to write these files.');
   return lines.join('\n');
 }
+
+// Where each supported client reads its MCP servers and hooks. Project scope writes
+// into the current folder; user scope into the home directory.
+export const CLIENTS = {
+  claude: {
+    name: 'claude',
+    project: { mcp: '.mcp.json', settings: join('.claude', 'settings.json') },
+    user: { mcp: '.claude.json', settings: join('.claude', 'settings.json') },
+  },
+} as const;
+export type ClientName = keyof typeof CLIENTS;
+export type Scope = 'project' | 'user';
+
+export function clientPaths(client: string, scope: string): { mcp: string; settings: string } {
+  if (!(client in CLIENTS)) throw new SurfaceError(`Unknown client "${client}". Known clients: ${Object.keys(CLIENTS).join(', ')}.`, 2);
+  if (scope !== 'project' && scope !== 'user') throw new SurfaceError('--scope must be project or user.', 2);
+  const spec = CLIENTS[client as ClientName][scope];
+  const base = scope === 'user' ? homedir() : process.cwd();
+  if (scope === 'project' && realpathSync(base) === realpathSync(homedir())) {
+    throw new SurfaceError('Run this from a project folder, or use --scope user to configure every project.', 2);
+  }
+  return { mcp: join(base, spec.mcp), settings: join(base, spec.settings) };
+}

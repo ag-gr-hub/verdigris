@@ -10,6 +10,7 @@ import type { Finding, FindingStatus, FindingType, Task } from '../core/types.ts
 // name, arguments, summary. Help, completions and the docs all read this table.
 export const COMMANDS: [string, string, string][] = [
   ['init', '[--apply] [--mcp-config FILE] [--settings FILE]', 'Create the store and wire up the MCP server and hooks'],
+  ['install', 'CLIENT [--scope project|user] [--apply]', 'Add the MCP server and hooks to a client (claude); previews unless --apply'],
   ['status', '', 'Store overview: projects, findings, review queue, index and git'],
   ['stats', '', 'Counts by status, type and age'],
   ['open', '[--port N]', 'Start the web viewer and open it in a browser'],
@@ -71,7 +72,7 @@ const OPTIONS = {
   project: { type: 'string' }, settings: { type: 'string' }, 'mcp-config': { type: 'string' }, limit: { type: 'string' },
   history: { type: 'boolean' }, pinned: { type: 'boolean' }, archived: { type: 'boolean' }, confidence: { type: 'string' },
   source: { type: 'string' }, text: { type: 'string' }, as: { type: 'string' }, merge: { type: 'boolean' }, out: { type: 'string' },
-  version: { type: 'boolean', short: 'v' },
+  version: { type: 'boolean', short: 'v' }, scope: { type: 'string' },
 } as const;
 
 const STATUSES: FindingStatus[] = ['active', 'superseded', 'retracted', 'contradicted'];
@@ -215,6 +216,17 @@ async function main() {
       const { initialize, describeInit } = await import('./init.ts');
       const report = await initialize(store, !!values.apply, values.settings, values['mcp-config']);
       console.log(json ? JSON.stringify(report) : describeInit(report));
+      return;
+    }
+
+    case 'install': {
+      count(1);
+      const { initialize, describeInit, clientPaths, CLIENTS } = await import('./init.ts');
+      const scope = values.scope ?? 'project';
+      const paths = clientPaths(first, scope);
+      const report = await initialize(store, !!values.apply, paths.settings, paths.mcp);
+      const result = { client: first, scope, ...report };
+      console.log(json ? JSON.stringify(result) : `${CLIENTS[first as keyof typeof CLIENTS].name} client, ${scope} scope\n` + describeInit(report));
       return;
     }
 

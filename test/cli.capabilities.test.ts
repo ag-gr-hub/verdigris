@@ -212,3 +212,45 @@ test('MCP exposes the full surface', async () => {
     assert.match(missing.value, /not found/);
   } finally { await client.close(); }
 });
+
+test('install claude previews, then merges MCP and hooks into project or user files', () => {
+  const project = join(work, 'install-project');
+  mkdirSync(project);
+  const gitConfig = join(work, 'gitconfig');
+  writeFileSync(gitConfig, '[user]\n\tname = Install Test\n\temail = install@example.invalid\n');
+  const vg = (args: string[], cwd = project) => spawnSync(process.execPath, [bin, ...args], { cwd, env: { ...env, GIT_CONFIG_GLOBAL: gitConfig }, encoding: 'utf8' });
+  const preview = JSON.parse(vg(['install', 'claude', '--json']).stdout);
+  assert.equal(preview.applied, false);
+  assert.deepEqual(preview.files.map((f: { path: string; state: string }) => [f.path.slice(project.length + 1), f.state]),
+    [['.mcp.json', 'preview'], [join('.claude', 'settings.json'), 'preview']]);
+  assert.equal(spawnSync('ls', ['-A', project], { encoding: 'utf8' }).stdout, '', 'preview writes nothing');
+
+  assert.equal(vg(['install', 'claude', '--apply']).status, 0);
+  const settings = JSON.parse(readFileSync(join(project, '.claude', 'settings.json'), 'utf8'));
+  assert.equal(settings.hooks.UserPromptSubmit[0].hooks[0].command, 'verdigris hook prompt');
+  assert.equal(settings.hooks.SessionStart[0].hooks[0].command, 'verdigris hook session-start');
+  assert.deepEqual(JSON.parse(readFileSync(join(project, '.mcp.json'), 'utf8')).mcpServers.verdigris, { command: 'verdigris', args: ['mcp'] });
+  assert.ok(JSON.parse(vg(['install', 'claude', '--json']).stdout).files.every((f: { state: string }) => f.state === 'unchanged'));
+
+  // User scope keeps everything already in the home files and backs them up.
+  mkdirSync(join(home, '.claude'), { recursive: true });
+  writeFileSync(join(home, '.claude.json'), '{"keep":1,"mcpServers":{"other":{"command":"x"}}}');
+  writeFileSync(join(home, '.claude', 'settings.json'), '{"theme":"dark","hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"other"}]}]}}');
+  const user = JSON.parse(vg(['install', 'claude', '--scope', 'user', '--apply', '--json']).stdout);
+  assert.equal(user.scope, 'user');
+  assert.ok(user.files.every((f: { backup?: string }) => f.backup));
+  const config = JSON.parse(readFileSync(join(home, '.claude.json'), 'utf8'));
+  assert.equal(config.keep, 1);
+  assert.deepEqual(Object.keys(config.mcpServers), ['other', 'verdigris']);
+  const hooks = JSON.parse(readFileSync(join(home, '.claude', 'settings.json'), 'utf8'));
+  assert.equal(hooks.theme, 'dark');
+  assert.deepEqual(hooks.hooks.UserPromptSubmit.map((g: { hooks: { command: string }[] }) => g.hooks[0]!.command), ['other', 'verdigris hook prompt']);
+
+  const unknown = vg(['install', 'editor']);
+  assert.equal(unknown.status, 2);
+  assert.match(unknown.stderr, /Unknown client "editor"\. Known clients: claude\./);
+  assert.equal(vg(['install', 'claude', '--scope', 'team']).status, 2);
+  const inHome = vg(['install', 'claude'], home);
+  assert.equal(inHome.status, 2);
+  assert.match(inHome.stderr, /--scope user/);
+});
