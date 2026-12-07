@@ -17,6 +17,7 @@
 ### Added
 
 - An animated replay of the graph in the readme and the name page, showing findings turn from copper to green, with `docs/brand/record-patina.mjs` to record it again.
+- The replay GIF plays more slowly over a flat background, opens with copper findings already on screen and shows the age legend, so the change from copper to green is easier to follow.
 - The brand tokens add `--vg-azurite`, `--vg-brass` and `--vg-pewter` for finding types, and follow a `data-theme` attribute on the root element as well as the system setting.
 - `vg install` configures Codex CLI, Gemini CLI, GitHub Copilot in VS Code, Devin (formerly Windsurf), Cline CLI, Continue, Kiro, opencode and Roo Code as well as Claude Code. It adds prompt and session-start hooks where the agent documents command hooks that add context, and MCP only elsewhere, saying so in the preview. `vg install --list` shows each client, and `--rules` adds a short instructions snippet. All files are written or none are, and Codex's TOML is appended to, never rewritten. The table in docs/agents.md marks every entry as checked against the agent's docs but not yet tested with a live client.
 - The prompt and session-start hooks reply with the event name the host sent, such as `BeforeAgent`.

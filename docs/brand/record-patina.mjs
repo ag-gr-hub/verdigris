@@ -13,9 +13,16 @@
 // PLAYWRIGHT_MODULE_DIR.
 //
 // The script builds a demo store of invented records in a temporary folder, starts the
-// viewer from the sources on a fixed port (VG_GIF_PORT, default 4791), presses the
-// scrubber's play button and steps the page clock so frames are evenly spaced, then
-// writes the GIF with one shared palette and no dithering. Nothing touches ~/.verdigris.
+// viewer from the sources on a fixed port (VG_GIF_PORT, default 4791) and opens the graph
+// at 900 by 640 in the light theme, tall enough to show the Age legend under the graph.
+// For the recording only, it sets the page, rail and graph textures to none through CSS
+// custom properties, so the background is flat paper; the product UI is unchanged.
+// It moves the scrubber 40 days in, so a few copper findings are already on screen,
+// presses play and steps the page clock until the scrubber reaches each frame's date.
+// Frames follow a fixed schedule: about 3.6 days per frame, easing to about 2.5 near
+// today so the last findings settle visibly. The final frame is held for 2 s. The GIF
+// uses one shared palette and no dithering, and loops forever. Nothing touches
+// ~/.verdigris.
 
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -30,11 +37,18 @@ const out = resolve(repo, 'docs/screenshots/patina.gif');
 const tools = process.env.VG_GIF_TOOLS || join(tmpdir(), 'verdigris-gif-tools');
 const port = Number(process.env.VG_GIF_PORT || 4791);
 const FPS = 12.5;            // GIF delays are in hundredths of a second: 8 cs per frame
-const REPLAY_MS = 10000;     // the viewer replays the store in about ten seconds
-const HOLD_MS = 1500;
-const VIEW = { width: 900, height: 560 };
-// The info panels start just below the scrubber at this size; the frame stops above them.
-const CLIP = { x: 0, y: 0, width: 900, height: 520 };
+const FRAMES = 106;          // about 8.5 s of replay
+const START_DAY = 40;        // days after the first finding where the loop begins
+const HOLD_MS = 2000;
+const VIEW = { width: 900, height: 640 };
+const TEXTURES = ['--noise', '--page-texture', '--rail-texture', '--empty-texture'];
+
+// Day (counted from the first finding) shown in frame i of n, from START_DAY to `span`.
+// Mostly even, decelerating gently towards today: speed runs from 1.3 to 0.7 of average.
+function dayFor(i, n, span) {
+  const u = i / (n - 1);
+  return START_DAY + (span - START_DAY) * (0.7 * u + 0.3 * (1 - (1 - u) ** 2));
+}
 
 function need(from, name, hint) {
   for (const dir of from.filter(Boolean)) {
@@ -127,26 +141,26 @@ async function record(url) {
     await page.goto(url);
     await page.locator('.nav-item[data-view="graph"]').click();
     await page.waitForTimeout(1500);
-    // The faint paper noise is random per pixel; GIFs compress far better without it.
-    await page.evaluate(() => document.documentElement.style.setProperty('--noise', 'none'));
+    // Flat paper for the recording: no noise, blooms or arcs behind the page, rail or graph.
+    await page.evaluate(names => { for (const n of names) document.documentElement.style.setProperty(n, 'none'); }, TEXTURES);
     await page.locator('#fit').click();
     await page.mouse.move(VIEW.width - 20, VIEW.height - 10);   // no hover marks in the frame
     await page.waitForTimeout(800);
     await page.clock.install();
-    await page.locator('#time-play').click();
+    const range = page.locator('#time-range');
+    const span = Number(await range.getAttribute('max'));
+    await range.evaluate((el, day) => { el.value = String(day); el.dispatchEvent(new Event('input')); }, START_DAY);
+    await page.locator('#time-play').click();          // plays on from START_DAY
     await page.mouse.move(VIEW.width - 20, VIEW.height - 10);
-    await page.clock.runFor(20);   // one frame, so the canvas shows the start of the replay
-    const step = 1000 / FPS;
     const frames = [];
-    const count = Math.ceil(REPLAY_MS / step) + 1;
-    // Stop once the scrubber reaches today; the settled frame below is held instead.
-    for (let i = 0; i < count; i++) {
-      frames.push(await page.screenshot({ type: 'png', clip: CLIP }));
-      if (await page.locator('#time-label').textContent() === 'Today') break;
-      await page.clock.runFor(step);
+    for (let i = 0; i < FRAMES; i++) {
+      const target = Math.min(span, Math.floor(dayFor(i, FRAMES, span)));
+      // The replay advances about a day per animation frame; run the clock until it gets there.
+      for (let guard = 0; guard < 2000 && Number(await range.inputValue()) < target; guard++) await page.clock.runFor(16);
+      frames.push(await page.screenshot({ type: 'png' }));
     }
     await page.clock.runFor(1000);
-    frames.push(await page.screenshot({ type: 'png', clip: CLIP }));   // the settled end, held below
+    frames.push(await page.screenshot({ type: 'png' }));   // the settled end, held below
     const label = await page.locator('#time-label').textContent();
     return { frames, errors, label };
   } finally { await browser.close(); }

@@ -10,7 +10,7 @@ Record why a project works the way it does. Verdigris keeps decisions, pitfalls,
 
 Verdigris is the green patina that forms as copper ages. Project memory ages the same way: a new finding is drawn in copper, an old one in green, and the colour tells you how long it has been there. Decisions and pinned truths do not fade in search, and nothing is overwritten when it goes out of date. [Read more](docs/about.md).
 
-![The graph replaying fourteen months of a sample store: findings appear in copper and turn green as they age](docs/screenshots/patina.gif)
+![The graph replaying thirteen months of a sample store: findings appear in copper and turn green as they age](docs/screenshots/patina.gif)
 
 *The graph's replay: each finding starts copper and weathers to green over a year.*
 
