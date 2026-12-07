@@ -357,6 +357,9 @@ function fromError(e: unknown): ApiResult {
   return { status: 500, body: { error: 'internal error' } };
 }
 
+// Method and path of every route, for the generated API reference.
+export const API_ROUTES: readonly { method: string; path: string }[] = routes.map((r) => ({ method: r.method, path: '/api/' + r.pattern.join('/') }));
+
 export function handleApi(store: FullStore, method: string, pathname: string, query: URLSearchParams, body: unknown): ApiResult {
   try {
     const parts = segments(pathname);

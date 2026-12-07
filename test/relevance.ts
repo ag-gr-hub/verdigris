@@ -1,7 +1,7 @@
 // Relevance evaluation over test/fixtures/relevance.json, shared by the benchmark
 // and the regression test. Every finding gets the same date so age plays no part.
 
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore, type VerdigrisStore } from '../src/core/store.ts';
@@ -17,10 +17,16 @@ export const fixture: Fixture = JSON.parse(readFileSync(join(import.meta.dirname
 export function fixtureStore(): { store: VerdigrisStore; keyOf: Map<string, string>; close: () => void } {
   const root = mkdtempSync(join(tmpdir(), 'vg-relevance-'));
   const store = openStore(root, { now: () => new Date('2026-06-01T12:00:00Z') });
+  // Findings are written as hand-edited lines, whose IDs are derived from their text, so
+  // results that tie on score sort the same way on every run.
   const keyOf = new Map<string, string>();
-  for (const f of fixture.findings) {
-    if (!store.listProjects().includes(f.project)) store.addProject(f.project);
-    keyOf.set(store.addFinding(f.project, f.text, { type: f.type }).id, f.key);
+  const projects = [...new Set(fixture.findings.map((f) => f.project))];
+  for (const project of projects) {
+    store.addProject(project);
+    const own = fixture.findings.filter((f) => f.project === project);
+    writeFileSync(join(root, project, 'FINDINGS.md'), `## 2026-06-01\n\n${own.map((f) => `- [${f.type}] ${f.text}`).join('\n')}\n`);
+    const ids = new Map(store.getFindings(project).map((f) => [f.text, f.id]));
+    for (const f of own) keyOf.set(ids.get(f.text)!, f.key);
   }
   return { store, keyOf, close: () => { store.close(); rmSync(root, { recursive: true, force: true }); } };
 }

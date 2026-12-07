@@ -32,18 +32,22 @@ Paths and formats come from each agent's documentation, checked on the date show
 
 ### What each install writes
 
+Paths are relative to the project folder for project scope. The table is generated from the install previews; each client's page shows the complete files.
+
+<!-- generated:agents-table -->
 | Client | Project scope | User scope | `--rules` |
 |---|---|---|---|
-| `claude` | `.mcp.json`, `.claude/settings.json` | `~/.claude.json`, `~/.claude/settings.json` | block in `CLAUDE.md` (project) |
-| `codex` | `.codex/config.toml`, `.codex/hooks.json` | `~/.codex/config.toml`, `~/.codex/hooks.json` (`$CODEX_HOME`) | block in `AGENTS.md` |
-| `gemini` | `.gemini/settings.json` | `~/.gemini/settings.json` | block in `GEMINI.md`, or `~/.gemini/GEMINI.md` |
-| `copilot` | `.mcp.json` | `~/.copilot/mcp-config.json` (`$COPILOT_HOME`) | block in `.github/copilot-instructions.md` (project) |
-| `devin` | `.devin/mcp_config.json`, `.devin/hooks.v1.json` | `~/.config/devin/mcp_config.json`, `~/.config/devin/config.json` | `.devin/rules/verdigris.md` (project) |
-| `cline` | — | `~/.cline/data/settings/cline_mcp_settings.json` (`$CLINE_MCP_SETTINGS_PATH`) | `~/Documents/Cline/Rules/verdigris.md` |
-| `continue` | `.continue/mcpServers/verdigris.yaml` | — | `.continue/rules/verdigris.md` |
-| `kiro` | `.kiro/settings/mcp.json` | `~/.kiro/settings/mcp.json` | `.kiro/steering/verdigris.md` |
-| `opencode` | `opencode.json` | `~/.config/opencode/opencode.json` | block in `AGENTS.md` |
-| `roo` | `.roo/mcp.json` | — | none documented |
+| [`claude`](agents/claude.md) | `.mcp.json`, `.claude/settings.json` | `~/.claude.json`, `~/.claude/settings.json` | `CLAUDE.md` (project), `~/.claude/CLAUDE.md` (user) |
+| [`codex`](agents/codex.md) | `.codex/config.toml`, `.codex/hooks.json` | `~/.codex/config.toml`, `~/.codex/hooks.json` | `AGENTS.md` (project), `~/.codex/AGENTS.md` (user) |
+| [`gemini`](agents/gemini.md) | `.gemini/settings.json` | `~/.gemini/settings.json` | `GEMINI.md` (project), `~/.gemini/GEMINI.md` (user) |
+| [`copilot`](agents/copilot.md) | `.mcp.json` | `~/.copilot/mcp-config.json` | `.github/copilot-instructions.md` (project) |
+| [`cline`](agents/cline.md) | — | `~/.cline/data/settings/cline_mcp_settings.json` | `~/Documents/Cline/Rules/verdigris.md` |
+| [`continue`](agents/continue.md) | `.continue/mcpServers/verdigris.yaml` | — | `.continue/rules/verdigris.md` |
+| [`devin`](agents/devin.md) | `.devin/mcp_config.json`, `.devin/hooks.v1.json` | `~/.config/devin/mcp_config.json`, `~/.config/devin/config.json` | `.devin/rules/verdigris.md` (project) |
+| [`kiro`](agents/kiro.md) | `.kiro/settings/mcp.json` | `~/.kiro/settings/mcp.json` | `.kiro/steering/verdigris.md` (project), `~/.kiro/steering/verdigris.md` (user) |
+| [`opencode`](agents/opencode.md) | `opencode.json` | `~/.config/opencode/opencode.json` | `AGENTS.md` (project), `~/.config/opencode/AGENTS.md` (user) |
+| [`roo`](agents/roo.md) | `.roo/mcp.json` | — | none |
+<!-- /generated:agents-table -->
 
 `claude` and `copilot` share the project's `.mcp.json`. Whichever is installed second finds the server already there and leaves it as it is.
 
@@ -66,6 +70,7 @@ The hooks run `verdigris hook prompt` and `verdigris hook session-start`; see [h
 
 With `--rules`, `vg install` also adds this short text where the agent reads standing instructions. It helps agents without hooks reach for the tools:
 
+<!-- generated:agents-rules -->
 ```markdown
 ## Verdigris memory
 
@@ -75,6 +80,7 @@ This project's findings, decisions and tasks are kept in Verdigris, available as
 - When you learn something non-obvious (a decision, pitfall, pattern or bug), record it with `add_finding`.
 - Check open work with `get_tasks` and mark it done with `complete_task`.
 ```
+<!-- /generated:agents-rules -->
 
 ## Any other MCP client
 

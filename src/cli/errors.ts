@@ -4,6 +4,9 @@ import { basename } from 'node:path';
 // 0 ok, 1 failure, 2 usage, 3 not found, 4 invalid input, 5 conflict or store busy.
 export const EXIT = { ok: 0, failure: 1, usage: 2, notFound: 3, invalid: 4, conflict: 5 } as const;
 
+// The code word --json errors carry for each exit status.
+export const ERROR_NAMES: Record<number, string> = { [EXIT.failure]: 'failure', [EXIT.usage]: 'usage', [EXIT.notFound]: 'not_found', [EXIT.invalid]: 'invalid', [EXIT.conflict]: 'conflict' };
+
 export class SurfaceError extends Error {
   readonly status: number;
   constructor(message: string, status = 1) {

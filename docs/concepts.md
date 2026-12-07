@@ -4,15 +4,19 @@ A **project** groups findings, a free-form summary and tasks under a short files
 
 ## Types and age
 
-| Type | Suitable for | Search half-life |
-|---|---|---:|
-| decision | A choice and the reason for it | No age penalty |
-| pattern | A repeatable technique | 365 days |
-| pitfall | A recurring trap | 365 days |
-| workaround | A temporary escape hatch | 60 days |
-| bug | A known defect | 30 days |
-| context | Background likely to change | 30 days |
-| Untyped | A general note | 120 days |
+<!-- generated:decay-table -->
+| Type | Suitable for | Half-life | Weight at 30 days | 1 year |
+|---|---|---:|---:|---:|
+| decision | A choice and the reason for it | No age penalty | 1.00 | 1.00 |
+| pattern | A repeatable technique | 365 days | 0.94 | 0.50 |
+| pitfall | A recurring trap | 365 days | 0.94 | 0.50 |
+| workaround | A temporary escape hatch | 60 days | 0.71 | 0.05 |
+| bug | A known defect | 30 days | 0.50 | 0.05 |
+| context | Background likely to change | 30 days | 0.50 | 0.05 |
+| Untyped | A general note | 120 days | 0.84 | 0.12 |
+<!-- /generated:decay-table -->
+
+A finding's weight halves with each half-life of age and never drops below 0.05. The table is generated from `src/core/scoring.ts`. [Search internals](search.md) explains how the weight combines with relevance.
 
 The index matches word stems and prefixes, ranks candidates with SQLite FTS5, normalizes relevance within the result set, and applies the finding’s age weight. A half-life describes a ranking adjustment. The Markdown record remains in the store. A contradicted finding also receives a score penalty.
 

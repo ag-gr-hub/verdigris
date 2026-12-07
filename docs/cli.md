@@ -4,67 +4,106 @@ Use `vg` or `verdigris` from a shell. Quote prose containing spaces. Uppercase w
 
 `vg --help` (or `-h`) prints the command list. `vg help project` lists a family, and `vg finding edit --help` describes one operation. `vg --version` (or `-v`) prints the package version. The original `vg add-project NAME [SUMMARY]` spelling remains available alongside `vg project add`. The list aliases `vg config list` and `vg trash list` are also accepted.
 
+<!-- generated:cli-table -->
 | Command | Effect |
 |---|---|
-| `vg init [--apply] [--mcp-config FILE] [--settings FILE]` | Create the store and wire up the MCP server and hooks. |
-| `vg install CLIENT [--scope project\|user] [--rules] [--apply]` | Add the MCP server, and hooks where the client supports them, to a client's own files. `--rules` also adds a short instructions snippet. Previews unless `--apply`. See [agents](agents.md). |
-| `vg install --list` | List the clients `vg install` knows, with scopes, hooks and the date their docs were checked. |
-| `vg status` | Store overview: projects, findings, review queue, index and git. |
-| `vg stats` | Counts by status, type and age. |
-| `vg open [--port N]` | Start the web viewer and open it in a browser. |
-| `vg web [--port N] [--no-open]` | Start the web viewer. |
-| `vg tui` | Browse projects and findings in the terminal: search, open a finding with its history. Needs an interactive terminal. |
-| `vg projects [--archived]` | List projects, one per line. |
-| `vg project add NAME [SUMMARY]` | Create a project. |
-| `vg project show NAME` | Summary and counts for one project. |
-| `vg project summary NAME [TEXT\|-]` | Print the summary, or replace it (- reads stdin). |
-| `vg project rename OLD NEW` | Rename a project. |
-| `vg project archive NAME` | Hide a project from search, hooks and the viewer. |
-| `vg project unarchive NAME` | Bring an archived project back. |
-| `vg project delete NAME [--yes]` | Move a project to the trash. |
-| `vg project export NAME [--out FILE]` | Write the project as JSON. |
-| `vg project import FILE\|- [--as NAME] [--merge]` | Load a project from an export. |
-| `vg import-md PROJECT PATH... [--type T] [--apply]` | Read findings and tasks from Markdown files or folders into a project. Previews unless `--apply`. See [importing notes](#importing-markdown-notes). |
-| `vg add-finding PROJECT TEXT [--type TYPE] [--confidence N] [--source LABEL]` | Record a finding. |
-| `vg findings PROJECT [--status STATUS] [--type TYPE] [--pinned] [--history]` | List findings. |
-| `vg finding show PROJECT ID` | One finding with its supersede history. |
-| `vg finding edit PROJECT ID [--text TEXT] [--type TYPE\|none]` | Change text or type. |
-| `vg finding pin PROJECT ID` | Make a finding a truth that never decays. |
-| `vg finding unpin PROJECT ID` | Let a pinned finding decay again. |
-| `vg finding reinstate PROJECT ID` | Make a superseded, retracted or contradicted finding active. |
-| `vg finding remove PROJECT ID` | Move a finding to the trash. |
-| `vg supersede PROJECT ID BY_ID` | Mark a finding replaced by a newer one. |
-| `vg retract PROJECT ID REASON` | Withdraw a finding. |
-| `vg contradict PROJECT ID OTHER_ID REASON` | Mark two findings in conflict. |
-| `vg review [PROJECT]` | List findings waiting for review. |
-| `vg review approve PROJECT ID` | Keep the finding and supersede any unresolved opponents. |
-| `vg review reject PROJECT ID [REASON]` | Retract it. |
-| `vg search QUERY [--project P] [--type TYPE] [--status STATUS] [--limit N] [--history] [--exact]` | Search findings, summaries and tasks. Abbreviations, synonyms and typos are matched unless `--exact`; see [search](concepts.md#types-and-age). |
-| `vg tasks list PROJECT` | List tasks in order. |
-| `vg tasks add PROJECT TEXT` | Add a task. |
-| `vg tasks done PROJECT ID` | Complete a task. |
-| `vg tasks reopen PROJECT ID` | Open a completed task again. |
-| `vg tasks edit PROJECT ID TEXT` | Change task text. |
-| `vg tasks move PROJECT ID POSITION` | Move a task to a position, counting from 1. |
-| `vg tasks remove PROJECT ID` | Move a task to the trash. |
-| `vg session start [PROJECT]` | Start a session and print the prior summary. |
-| `vg session end ID SUMMARY` | Close a session with a summary. |
-| `vg session list [--project P]` | List sessions, newest first. |
-| `vg trash` | List removed items. |
-| `vg trash restore ID` | Put a removed item back. |
-| `vg trash empty [--yes]` | Delete everything in the trash for good. |
-| `vg prune` | Drop trash and ended sessions older than the retention window. |
-| `vg maintain [--apply]` | Apply retention: archive quiet projects, move long-withdrawn findings to the trash, prune. Previews unless `--apply`. |
-| `vg config` | Show every setting. |
-| `vg config get KEY` | Show one setting. |
-| `vg config set KEY VALUE` | Change a setting. |
-| `vg config unset KEY` | Return a setting to its default. |
-| `vg completion bash\|zsh\|fish` | Print a shell completion script. |
-| `vg sync [--dry-run]` | Run maintenance, then commit, merge the upstream and push. Findings and task files changed on both sides keep both sides; other conflicts stop with exit 5. `--dry-run` only reports. See [Git sync](store.md). |
-| `vg reindex` | Rebuild the search index. |
-| `vg doctor` | Check the store, the index and that no finding or task ID is written twice. |
-| `vg mcp` | Run the MCP server on stdio. |
-| `vg hook prompt\|session-start\|stop` | Run a host hook (reads JSON on stdin). |
+| [`vg init`](#vg-init) | Create the store and wire up the MCP server and hooks. |
+| [`vg install`](#vg-install) | Add the MCP server, and hooks where supported, to an agent; previews unless --apply. |
+| [`vg status`](#vg-status) | Store overview: projects, findings, review queue, index and git. |
+| [`vg stats`](#vg-stats) | Counts by status, type and age. |
+| [`vg open`](#vg-open) | Start the web viewer and open it in a browser. |
+| [`vg web`](#vg-web) | Start the web viewer. |
+| [`vg tui`](#vg-tui) | Browse and search findings in the terminal. |
+| [`vg import-md`](#vg-import-md) | Import findings and tasks from Markdown files or folders (previews unless --apply). |
+| [`vg projects`](#vg-projects) | List projects, one per line. |
+| [`vg project add`](#vg-project-add) | Create a project. |
+| [`vg project show`](#vg-project-show) | Summary and counts for one project. |
+| [`vg project summary`](#vg-project-summary) | Print the summary, or replace it (- reads stdin). |
+| [`vg project rename`](#vg-project-rename) | Rename a project. |
+| [`vg project archive`](#vg-project-archive) | Hide a project from search, hooks and the viewer. |
+| [`vg project unarchive`](#vg-project-unarchive) | Bring an archived project back. |
+| [`vg project delete`](#vg-project-delete) | Move a project to the trash. |
+| [`vg project export`](#vg-project-export) | Write the project as JSON. |
+| [`vg project import`](#vg-project-import) | Load a project from an export. |
+| [`vg add-finding`](#vg-add-finding) | Record a finding. |
+| [`vg findings`](#vg-findings) | List findings. |
+| [`vg finding show`](#vg-finding-show) | One finding with its supersede history. |
+| [`vg finding edit`](#vg-finding-edit) | Change text or type. |
+| [`vg finding pin`](#vg-finding-pin) | Make a finding a truth that never decays. |
+| [`vg finding unpin`](#vg-finding-unpin) | Let a pinned finding decay again. |
+| [`vg finding reinstate`](#vg-finding-reinstate) | Make a superseded, retracted or contradicted finding active. |
+| [`vg finding remove`](#vg-finding-remove) | Move a finding to the trash. |
+| [`vg supersede`](#vg-supersede) | Mark a finding replaced by a newer one. |
+| [`vg retract`](#vg-retract) | Withdraw a finding. |
+| [`vg contradict`](#vg-contradict) | Mark two findings in conflict. |
+| [`vg review`](#vg-review) | List findings waiting for review. |
+| [`vg review approve`](#vg-review-approve) | Keep it; a contradicted finding wins its conflict. |
+| [`vg review reject`](#vg-review-reject) | Retract it. |
+| [`vg search`](#vg-search) | Search findings, summaries and tasks. |
+| [`vg tasks list`](#vg-tasks-list) | List tasks in order. |
+| [`vg tasks add`](#vg-tasks-add) | Add a task. |
+| [`vg tasks done`](#vg-tasks-done) | Complete a task. |
+| [`vg tasks reopen`](#vg-tasks-reopen) | Open a completed task again. |
+| [`vg tasks edit`](#vg-tasks-edit) | Change task text. |
+| [`vg tasks move`](#vg-tasks-move) | Move a task to a position, counting from 1. |
+| [`vg tasks remove`](#vg-tasks-remove) | Move a task to the trash. |
+| [`vg session start`](#vg-session-start) | Start a session and print the prior summary. |
+| [`vg session end`](#vg-session-end) | Close a session with a summary. |
+| [`vg session list`](#vg-session-list) | List sessions, newest first. |
+| [`vg trash`](#vg-trash) | List removed items. |
+| [`vg trash restore`](#vg-trash-restore) | Put a removed item back. |
+| [`vg trash empty`](#vg-trash-empty) | Delete everything in the trash for good. |
+| [`vg prune`](#vg-prune) | Drop trash and ended sessions older than the retention window. |
+| [`vg maintain`](#vg-maintain) | Apply retention: archive quiet projects, expire withdrawn findings, prune (previews unless --apply). |
+| [`vg config`](#vg-config) | Show every setting. |
+| [`vg config get`](#vg-config-get) | Show one setting. |
+| [`vg config set`](#vg-config-set) | Change a setting. |
+| [`vg config unset`](#vg-config-unset) | Return a setting to its default. |
+| [`vg completion`](#vg-completion) | Print a shell completion script. |
+| [`vg sync`](#vg-sync) | Run maintenance, then commit, pull and push the store. |
+| [`vg reindex`](#vg-reindex) | Rebuild the search index. |
+| [`vg doctor`](#vg-doctor) | Check the store and index. |
+| [`vg mcp`](#vg-mcp) | Run the MCP server on stdio. |
+| [`vg hook`](#vg-hook) | Run a host hook (reads JSON on stdin). |
+<!-- /generated:cli-table -->
+
+The [commands](#commands) section below has each command's options and a real `--json` result. It, the table above and the option and exit code tables are generated from the CLI's own tables and from runs against a throwaway store, so they match the code.
+
+## Options
+
+Every command accepts `--json` and `--help`. The options a command takes are listed with it.
+
+<!-- generated:cli-options -->
+| Option | Meaning |
+|---|---|
+| `--help`, `-h` | Print help for the command instead of running it. |
+| `--json` | Print machine-readable JSON on standard output, and errors as JSON on standard error. |
+| `--apply` | Write the previewed changes. Without it the command only reports what it would do. |
+| `--yes`, `-y` | Skip the confirmation prompt. |
+| `--port` | Loopback port to listen on. 0 picks a free port. |
+| `--no-open` | Do not open a browser. |
+| `--type` | Finding type: decision, pitfall, pattern, bug, workaround or context. |
+| `--status` | Finding status: active, superseded, retracted or contradicted. |
+| `--project` | Limit to one project. |
+| `--settings` | Host settings file to preview or merge the prompt and session-start hooks into. |
+| `--mcp-config` | MCP configuration file to write the server definition to. Defaults to the workspace .mcp.json. |
+| `--limit` | Most results to return. |
+| `--history` | Include superseded and retracted findings. |
+| `--exact` | Match only the words typed: no abbreviations, synonyms or typo matching. |
+| `--pinned` | Only pinned findings. |
+| `--archived` | List archived projects instead. |
+| `--confidence` | Confidence from 0 to 1. Below the reviewBelow setting the finding waits for review. |
+| `--source` | Where the finding came from, stored with it. Defaults to cli. |
+| `--text` | New text for the finding. |
+| `--as` | Import under this project name. |
+| `--merge` | Merge into an existing project, skipping record IDs it already has. |
+| `--out` | Write to this file instead of standard output. |
+| `--version`, `-v` | Print the package version. |
+| `--scope` | Where to install: project (the current folder) or user (your home folder). |
+| `--dry-run` | Report what would happen without committing, merging or pushing. |
+| `--list` | List the clients vg install knows. |
+| `--rules` | Also add a short instructions snippet to the client's rules file. |
+<!-- /generated:cli-options -->
 
 ## Importing Markdown notes
 
@@ -109,11 +148,7 @@ With `--json`, `vg init` reports the store path, whether it created the Git repo
 vg init --settings settings.json --json
 ```
 
-An error under `--json` is an object on standard error, and nothing is written to standard output. The `code` is one of `failure`, `usage`, `not_found`, `invalid` or `conflict`, matching the exit status below.
-
-```json
-{"ok":false,"error":{"code":"not_found","exit":3,"message":"Project not found: billing."}}
-```
+An error under `--json` is an object on standard error, and nothing is written to standard output. The `code` matches the exit status, as listed in [exit codes](#exit-codes).
 
 Messages name what was wrong, such as the project, the finding or task ID, the setting, or the file, and never print where anything lives on disk. A Git failure reports Git's own reason with any paths replaced by `[path]`. One exception to the rule above: `vg sync` that stops on a conflict prints its full report, including the files involved, to standard output and exits with 5.
 
@@ -123,13 +158,1438 @@ Task positions count from 1. Finding types are decision, pattern, pitfall, bug, 
 
 For project deletion, an interactive prompt asks for the project name. Emptying a nonempty trash asks for confirmation. Use `--yes` or `-y` for unattended operation when you intend the change. Project export with `--out` replaces the named output file. For import or summary input from a pipe, use a single dash as the filename or text.
 
-| Exit | Meaning |
-|---:|---|
-| 0 | Success |
-| 1 | Operational failure, including a failed doctor check |
-| 2 | Usage error or missing confirmation |
-| 3 | Requested record or input file not found |
-| 4 | Invalid input |
-| 5 | Conflict or busy store |
+## Exit codes
+
+<!-- generated:cli-exit-codes -->
+| Code | `error.code` with `--json` | Meaning |
+|---:|---|---|
+| 0 |  | Success. |
+| 1 | `failure` | The operation failed, for example a Git or file system error. |
+| 2 | `usage` | Wrong arguments, an unknown command or option, or a refused confirmation. |
+| 3 | `not_found` | The project, finding, task, session or trash entry does not exist. |
+| 4 | `invalid` | A value was rejected: a type, status, confidence, setting or import. |
+| 5 | `conflict` | A sync conflict, or the store is locked by another process. |
+
+With `--json`, a failure prints one object on standard error. For example, `vg finding show billing f00000000 --json` exits with 3 and prints:
+
+```json
+{
+  "ok": false,
+  "error": {
+    "code": "not_found",
+    "exit": 3,
+    "message": "Finding fa6285653 not found in billing."
+  }
+}
+```
+<!-- /generated:cli-exit-codes -->
+
+## Commands
+
+<!-- generated:cli-commands -->
+### vg init
+
+```text
+vg init [--apply] [--mcp-config FILE] [--settings FILE]
+```
+
+Create the store and wire up the MCP server and hooks.
+
+| Option | Meaning |
+|---|---|
+| `--apply` | Write the previewed changes. Without it the command only reports what it would do. |
+| `--mcp-config FILE` | MCP configuration file to write the server definition to. Defaults to the workspace .mcp.json. |
+| `--settings FILE` | Host settings file to preview or merge the prompt and session-start hooks into. |
+
+Output of `vg init --json`:
+
+```json
+{
+  "store": "~/.verdigris",
+  "git": {
+    "created": true,
+    "committed": true
+  },
+  "applied": false,
+  "files": [
+    {
+      "path": "~/work/billing/.mcp.json",
+      "state": "preview",
+      "content": {
+        "mcpServers": {
+          "verdigris": {
+            "command": "verdigris",
+            "args": [
+              "mcp"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
+```
+
+### vg install
+
+```text
+vg install CLIENT [--scope project|user] [--rules] [--apply] | --list
+```
+
+Add the MCP server, and hooks where supported, to an agent; previews unless --apply.
+
+| Option | Meaning |
+|---|---|
+| `--scope project\|user` | Where to install: project (the current folder) or user (your home folder). |
+| `--rules` | Also add a short instructions snippet to the client's rules file. |
+| `--apply` | Write the previewed changes. Without it the command only reports what it would do. |
+| `--list` | List the clients vg install knows. |
+
+Output of `vg install claude --json`:
+
+```json
+{
+  "client": "claude",
+  "scope": "project",
+  "applied": false,
+  "files": [
+    {
+      "path": "~/work/billing/.mcp.json",
+      "state": "preview",
+      "content": {
+        "mcpServers": {
+          "verdigris": {
+            "command": "verdigris",
+            "args": [
+              "mcp"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "path": "~/work/billing/.claude/settings.json",
+      "state": "preview",
+      "content": {
+        "hooks": {
+          "UserPromptSubmit": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "verdigris hook prompt"
+                }
+              ]
+            }
+          ],
+          "SessionStart": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "verdigris hook session-start"
+…
+```
+
+### vg status
+
+```text
+vg status
+```
+
+Store overview: projects, findings, review queue, index and git.
+
+Output of `vg status --json`:
+
+```json
+{
+  "store": "~/.verdigris",
+  "projects": 1,
+  "archived": 0,
+  "findings": {
+    "total": 6,
+    "byStatus": {
+      "active": 2,
+      "superseded": 0,
+      "retracted": 2,
+      "contradicted": 2
+    },
+    "byType": {
+      "decision": 3,
+      "pitfall": 0,
+      "pattern": 1,
+      "bug": 0,
+      "workaround": 0,
+      "context": 1,
+      "untyped": 1
+    },
+    "pinned": 0,
+    "review": 0,
+    "byAge": {
+      "fresh": 6,
+      "recent": 0,
+      "weathering": 0,
+      "settled": 0
+    },
+    "oldest": "2026-03-04",
+    "newest": "2026-03-04"
+  },
+  "tasks": {
+    "open": 2,
+    "done": 0
+  },
+  "sessions": {
+    "total": 1,
+    "open": 0
+  },
+…
+```
+
+### vg stats
+
+```text
+vg stats
+```
+
+Counts by status, type and age.
+
+Output of `vg stats --json`:
+
+```json
+{
+  "projects": 1,
+  "archived": 0,
+  "findings": {
+    "total": 6,
+    "byStatus": {
+      "active": 2,
+      "superseded": 0,
+      "retracted": 2,
+      "contradicted": 2
+    },
+    "byType": {
+      "decision": 3,
+      "pitfall": 0,
+      "pattern": 1,
+      "bug": 0,
+      "workaround": 0,
+      "context": 1,
+      "untyped": 1
+    },
+    "pinned": 0,
+    "review": 0,
+    "byAge": {
+      "fresh": 6,
+      "recent": 0,
+      "weathering": 0,
+      "settled": 0
+    },
+    "oldest": "2026-03-04",
+    "newest": "2026-03-04"
+  },
+  "tasks": {
+    "open": 2,
+    "done": 0
+  },
+  "sessions": {
+    "total": 1,
+    "open": 0
+  },
+  "trash": 0
+…
+```
+
+### vg open
+
+```text
+vg open [--port N]
+```
+
+Start the web viewer and open it in a browser.
+
+| Option | Meaning |
+|---|---|
+| `--port N` | Loopback port to listen on. 0 picks a free port. |
+
+Starts the viewer and opens a browser; it keeps running until Ctrl+C. With `--json` it prints `{"url":…,"port":…}` once the server listens.
+
+### vg web
+
+```text
+vg web [--port N] [--no-open]
+```
+
+Start the web viewer.
+
+| Option | Meaning |
+|---|---|
+| `--port N` | Loopback port to listen on. 0 picks a free port. |
+| `--no-open` | Do not open a browser. |
+
+Starts the viewer and keeps running until Ctrl+C. With `--json` it prints `{"url":…,"port":…}` once the server listens.
+
+### vg tui
+
+```text
+vg tui
+```
+
+Browse and search findings in the terminal.
+
+Interactive only: it needs a terminal and refuses to start when standard input or output is redirected.
+
+### vg import-md
+
+```text
+vg import-md PROJECT PATH... [--type T] [--apply]
+```
+
+Import findings and tasks from Markdown files or folders (previews unless --apply).
+
+| Option | Meaning |
+|---|---|
+| `--type T` | Finding type: decision, pitfall, pattern, bug, workaround or context. |
+| `--apply` | Write the previewed changes. Without it the command only reports what it would do. |
+
+Output of `vg import-md billing notes.md --json`:
+
+```json
+{
+  "project": "billing",
+  "applied": false,
+  "created": false,
+  "files": [
+    {
+      "file": "notes.md",
+      "format": "markdown",
+      "findings": 1,
+      "tasks": 1,
+      "duplicates": 0,
+      "withdrawn": 0
+    }
+  ],
+  "findings": [
+    {
+      "text": "Card retries on the same day count against the issuer limit.",
+      "type": "pitfall",
+      "created": "2026-03-04",
+      "file": "notes.md",
+      "line": 5
+    }
+  ],
+  "tasks": [
+    {
+      "text": "Write the reconciliation runbook",
+      "done": false,
+      "file": "notes.md",
+      "line": 7
+    }
+  ],
+  "duplicates": 0,
+  "withdrawn": 0
+}
+```
+
+### vg projects
+
+```text
+vg projects [--archived]
+```
+
+List projects, one per line.
+
+| Option | Meaning |
+|---|---|
+| `--archived` | List archived projects instead. |
+
+Output of `vg projects --archived --json`:
+
+```json
+[
+  "billing-trial"
+]
+```
+
+### vg project add
+
+```text
+vg project add NAME [SUMMARY]
+```
+
+Create a project.
+
+Output of `vg project add billing "Invoice reconciliation" --json`:
+
+```json
+{
+  "ok": true,
+  "project": "billing"
+}
+```
+
+### vg project show
+
+```text
+vg project show NAME
+```
+
+Summary and counts for one project.
+
+Output of `vg project show billing --json`:
+
+```json
+{
+  "name": "billing",
+  "summary": "Invoice reconciliation\n",
+  "findings": 4,
+  "pinned": 0,
+  "review": 2,
+  "openTasks": 1,
+  "doneTasks": 0
+}
+```
+
+### vg project summary
+
+```text
+vg project summary NAME [TEXT|-]
+```
+
+Print the summary, or replace it (- reads stdin).
+
+Output of `vg project summary billing "Invoice reconciliation and settlement files." --json`:
+
+```json
+{
+  "ok": true,
+  "project": "billing"
+}
+```
+
+### vg project rename
+
+```text
+vg project rename OLD NEW
+```
+
+Rename a project.
+
+Output of `vg project rename billing-copy billing-trial --json`:
+
+```json
+{
+  "ok": true,
+  "project": "billing-trial"
+}
+```
+
+### vg project archive
+
+```text
+vg project archive NAME
+```
+
+Hide a project from search, hooks and the viewer.
+
+Output of `vg project archive billing-trial --json`:
+
+```json
+{
+  "ok": true,
+  "project": "billing-trial"
+}
+```
+
+### vg project unarchive
+
+```text
+vg project unarchive NAME
+```
+
+Bring an archived project back.
+
+Output of `vg project unarchive billing-trial --json`:
+
+```json
+{
+  "ok": true,
+  "project": "billing-trial"
+}
+```
+
+### vg project delete
+
+```text
+vg project delete NAME [--yes]
+```
+
+Move a project to the trash.
+
+| Option | Meaning |
+|---|---|
+| `--yes` | Skip the confirmation prompt. |
+
+Output of `vg project delete billing-trial --yes --json`:
+
+```json
+{
+  "ok": true,
+  "trash": {
+    "id": "x240a4237",
+    "kind": "project",
+    "project": "billing-trial",
+    "label": "billing-trial (6 findings)",
+    "removed": "2026-03-04T09:30:00.000Z"
+  }
+}
+```
+
+### vg project export
+
+```text
+vg project export NAME [--out FILE]
+```
+
+Write the project as JSON.
+
+| Option | Meaning |
+|---|---|
+| `--out FILE` | Write to this file instead of standard output. |
+
+Output of `vg project export billing --out billing.json --json`:
+
+```json
+{
+  "ok": true,
+  "project": "billing"
+}
+```
+
+### vg project import
+
+```text
+vg project import FILE|- [--as NAME] [--merge]
+```
+
+Load a project from an export.
+
+| Option | Meaning |
+|---|---|
+| `--as NAME` | Import under this project name. |
+| `--merge` | Merge into an existing project, skipping record IDs it already has. |
+
+Output of `vg project import billing.json --as billing-copy --json`:
+
+```json
+{
+  "project": "billing-copy",
+  "findings": 6,
+  "tasks": 1,
+  "skipped": 0
+}
+```
+
+### vg add-finding
+
+```text
+vg add-finding PROJECT TEXT [--type TYPE] [--confidence N] [--source LABEL]
+```
+
+Record a finding.
+
+| Option | Meaning |
+|---|---|
+| `--type TYPE` | Finding type: decision, pitfall, pattern, bug, workaround or context. |
+| `--confidence N` | Confidence from 0 to 1. Below the reviewBelow setting the finding waits for review. |
+| `--source LABEL` | Where the finding came from, stored with it. Defaults to cli. |
+
+Output of `vg add-finding billing "Reconcile invoices after settlement" --type decision --json`:
+
+```json
+{
+  "id": "f865ab0d3",
+  "project": "billing",
+  "text": "Reconcile invoices after settlement",
+  "status": "active",
+  "created": "2026-03-04",
+  "type": "decision",
+  "source": "cli"
+}
+```
+
+### vg findings
+
+```text
+vg findings PROJECT [--status STATUS] [--type TYPE] [--pinned] [--history]
+```
+
+List findings.
+
+| Option | Meaning |
+|---|---|
+| `--status STATUS` | Finding status: active, superseded, retracted or contradicted. |
+| `--type TYPE` | Finding type: decision, pitfall, pattern, bug, workaround or context. |
+| `--pinned` | Only pinned findings. |
+| `--history` | Include superseded and retracted findings. |
+
+Output of `vg findings billing --json`:
+
+```json
+[
+  {
+    "id": "f865ab0d3",
+    "project": "billing",
+    "text": "Reconcile invoices after settlement",
+    "status": "active",
+    "created": "2026-03-04",
+    "type": "decision",
+    "source": "cli"
+  }
+]
+```
+
+### vg finding show
+
+```text
+vg finding show PROJECT ID
+```
+
+One finding with its supersede history.
+
+Output of `vg finding show billing fe4ab4e3b --json`:
+
+```json
+{
+  "finding": {
+    "id": "fe4ab4e3b",
+    "project": "billing",
+    "text": "Reconcile invoices nightly at 02:00 UTC",
+    "status": "active",
+    "created": "2026-03-04",
+    "type": "decision",
+    "source": "cli"
+  },
+  "history": [
+    {
+      "id": "f865ab0d3",
+      "project": "billing",
+      "text": "Reconcile invoices after settlement",
+      "status": "superseded",
+      "created": "2026-03-04",
+      "type": "decision",
+      "source": "cli",
+      "supersededBy": "fe4ab4e3b"
+    },
+    {
+      "id": "fe4ab4e3b",
+      "project": "billing",
+      "text": "Reconcile invoices nightly at 02:00 UTC",
+      "status": "active",
+      "created": "2026-03-04",
+      "type": "decision",
+      "source": "cli"
+    }
+  ],
+  "contradicts": []
+}
+```
+
+### vg finding edit
+
+```text
+vg finding edit PROJECT ID [--text TEXT] [--type TYPE|none]
+```
+
+Change text or type.
+
+| Option | Meaning |
+|---|---|
+| `--text TEXT` | New text for the finding. |
+| `--type TYPE\|none` | Finding type: decision, pitfall, pattern, bug, workaround or context. |
+
+Output of `vg finding edit billing f3f524cdc --text "Settlement files may arrive on Sundays and bank holidays" --json`:
+
+```json
+{
+  "id": "f3f524cdc",
+  "project": "billing",
+  "text": "Settlement files may arrive on Sundays and bank holidays",
+  "status": "active",
+  "created": "2026-03-04",
+  "type": "context",
+  "source": "cli",
+  "confidence": 0.3
+}
+```
+
+### vg finding pin
+
+```text
+vg finding pin PROJECT ID
+```
+
+Make a finding a truth that never decays.
+
+Output of `vg finding pin billing f3f524cdc --json`:
+
+```json
+{
+  "id": "f3f524cdc",
+  "project": "billing",
+  "text": "Settlement files may arrive on Sundays",
+  "status": "active",
+  "created": "2026-03-04",
+  "type": "context",
+  "source": "cli",
+  "confidence": 0.3,
+  "pinned": true
+}
+```
+
+### vg finding unpin
+
+```text
+vg finding unpin PROJECT ID
+```
+
+Let a pinned finding decay again.
+
+Output of `vg finding unpin billing f3f524cdc --json`:
+
+```json
+{
+  "id": "f3f524cdc",
+  "project": "billing",
+  "text": "Settlement files may arrive on Sundays",
+  "status": "active",
+  "created": "2026-03-04",
+  "type": "context",
+  "source": "cli",
+  "confidence": 0.3
+}
+```
+
+### vg finding reinstate
+
+```text
+vg finding reinstate PROJECT ID
+```
+
+Make a superseded, retracted or contradicted finding active.
+
+Output of `vg finding reinstate billing f865ab0d3 --json`:
+
+```json
+{
+  "id": "f865ab0d3",
+  "project": "billing",
+  "text": "Reconcile invoices after settlement",
+  "status": "active",
+  "created": "2026-03-04",
+  "type": "decision",
+  "source": "cli"
+}
+```
+
+### vg finding remove
+
+```text
+vg finding remove PROJECT ID
+```
+
+Move a finding to the trash.
+
+Output of `vg finding remove billing f839104bf --json`:
+
+```json
+{
+  "ok": true,
+  "trash": {
+    "id": "x5e4a4501",
+    "kind": "finding",
+    "project": "billing",
+    "label": "Draft note to discard",
+    "removed": "2026-03-04T09:30:00.000Z"
+  }
+}
+```
+
+### vg supersede
+
+```text
+vg supersede PROJECT ID BY_ID
+```
+
+Mark a finding replaced by a newer one.
+
+Output of `vg supersede billing f865ab0d3 fe4ab4e3b --json`:
+
+```json
+{
+  "ok": true,
+  "id": "f865ab0d3"
+}
+```
+
+### vg retract
+
+```text
+vg retract PROJECT ID REASON
+```
+
+Withdraw a finding.
+
+Output of `vg retract billing fb6e12885 "Spelling; recorded again below" --json`:
+
+```json
+{
+  "ok": true,
+  "id": "fb6e12885"
+}
+```
+
+### vg contradict
+
+```text
+vg contradict PROJECT ID OTHER_ID REASON
+```
+
+Mark two findings in conflict.
+
+Output of `vg contradict billing f625e0f64 fe4ab4e3b "Two schedules cannot both hold" --json`:
+
+```json
+{
+  "ok": true,
+  "id": "f625e0f64"
+}
+```
+
+### vg review
+
+```text
+vg review [PROJECT]
+```
+
+List findings waiting for review.
+
+Output of `vg review billing --json`:
+
+```json
+[
+  {
+    "finding": {
+      "id": "f3f524cdc",
+      "project": "billing",
+      "text": "Settlement files may arrive on Sundays",
+      "status": "active",
+      "created": "2026-03-04",
+      "type": "context",
+      "source": "cli",
+      "review": true,
+      "confidence": 0.3
+    },
+    "reasons": [
+      "low-confidence"
+    ],
+    "conflicts": []
+  }
+]
+```
+
+### vg review approve
+
+```text
+vg review approve PROJECT ID
+```
+
+Keep it; a contradicted finding wins its conflict.
+
+Output of `vg review approve billing f3f524cdc --json`:
+
+```json
+{
+  "id": "f3f524cdc",
+  "project": "billing",
+  "text": "Settlement files may arrive on Sundays",
+  "status": "active",
+  "created": "2026-03-04",
+  "type": "context",
+  "source": "cli",
+  "confidence": 0.3
+}
+```
+
+### vg review reject
+
+```text
+vg review reject PROJECT ID [REASON]
+```
+
+Retract it.
+
+Output of `vg review reject billing f608cdb52 "Refunds take two days" --json`:
+
+```json
+{
+  "id": "f608cdb52",
+  "project": "billing",
+  "text": "Refunds settle instantly",
+  "status": "retracted",
+  "created": "2026-03-04",
+  "source": "cli",
+  "reason": "Refunds take two days",
+  "confidence": 0.2
+}
+```
+
+### vg search
+
+```text
+vg search QUERY [--project P] [--type TYPE] [--status STATUS] [--limit N] [--history] [--exact]
+```
+
+Search findings, summaries and tasks.
+
+| Option | Meaning |
+|---|---|
+| `--project P` | Limit to one project. |
+| `--type TYPE` | Finding type: decision, pitfall, pattern, bug, workaround or context. |
+| `--status STATUS` | Finding status: active, superseded, retracted or contradicted. |
+| `--limit N` | Most results to return. |
+| `--history` | Include superseded and retracted findings. |
+| `--exact` | Match only the words typed: no abbreviations, synonyms or typo matching. |
+
+Output of `vg search settlement --project billing --limit 3 --json`:
+
+```json
+[
+  {
+    "id": "f865ab0d3",
+    "project": "billing",
+    "kind": "finding",
+    "snippet": "Reconcile invoices after settlement",
+    "score": 1,
+    "type": "decision",
+    "created": "2026-03-04"
+  },
+  {
+    "id": "f3f524cdc",
+    "project": "billing",
+    "kind": "finding",
+    "snippet": "Settlement files may arrive on Sundays and bank holidays",
+    "score": 0.84,
+    "type": "context",
+    "created": "2026-03-04"
+  }
+]
+```
+
+### vg tasks list
+
+```text
+vg tasks list PROJECT
+```
+
+List tasks in order.
+
+Output of `vg tasks list billing --json`:
+
+```json
+[
+  {
+    "id": "t8a37b83c",
+    "project": "billing",
+    "text": "Check settlement dates",
+    "done": false,
+    "created": "2026-03-04"
+  }
+]
+```
+
+### vg tasks add
+
+```text
+vg tasks add PROJECT TEXT
+```
+
+Add a task.
+
+Output of `vg tasks add billing "Check settlement dates" --json`:
+
+```json
+{
+  "id": "t8a37b83c",
+  "project": "billing",
+  "text": "Check settlement dates",
+  "done": false,
+  "created": "2026-03-04"
+}
+```
+
+### vg tasks done
+
+```text
+vg tasks done PROJECT ID
+```
+
+Complete a task.
+
+Output of `vg tasks done billing t8a37b83c --json`:
+
+```json
+{
+  "ok": true,
+  "id": "t8a37b83c"
+}
+```
+
+### vg tasks reopen
+
+```text
+vg tasks reopen PROJECT ID
+```
+
+Open a completed task again.
+
+Output of `vg tasks reopen billing t8a37b83c --json`:
+
+```json
+{
+  "id": "t8a37b83c",
+  "project": "billing",
+  "text": "Check settlement dates for bank holidays",
+  "done": false,
+  "created": "2026-03-04"
+}
+```
+
+### vg tasks edit
+
+```text
+vg tasks edit PROJECT ID TEXT
+```
+
+Change task text.
+
+Output of `vg tasks edit billing t8a37b83c "Check settlement dates for bank holidays" --json`:
+
+```json
+{
+  "id": "t8a37b83c",
+  "project": "billing",
+  "text": "Check settlement dates for bank holidays",
+  "done": false,
+  "created": "2026-03-04"
+}
+```
+
+### vg tasks move
+
+```text
+vg tasks move PROJECT ID POSITION
+```
+
+Move a task to a position, counting from 1.
+
+Output of `vg tasks move billing t8a37b83c 1 --json`:
+
+```json
+[
+  {
+    "id": "t8a37b83c",
+    "project": "billing",
+    "text": "Check settlement dates for bank holidays",
+    "done": false,
+    "created": "2026-03-04"
+  }
+]
+```
+
+### vg tasks remove
+
+```text
+vg tasks remove PROJECT ID
+```
+
+Move a task to the trash.
+
+Output of `vg tasks remove billing tef46a230 --json`:
+
+```json
+{
+  "ok": true,
+  "trash": {
+    "id": "x96a610ae",
+    "kind": "task",
+    "project": "billing",
+    "label": "Temporary task",
+    "removed": "2026-03-04T09:30:00.000Z"
+  }
+}
+```
+
+### vg session start
+
+```text
+vg session start [PROJECT]
+```
+
+Start a session and print the prior summary.
+
+Output of `vg session start billing --json`:
+
+```json
+{
+  "session": {
+    "id": "s13d28fed",
+    "started": "2026-03-04T09:30:00.000Z",
+    "project": "billing"
+  }
+}
+```
+
+### vg session end
+
+```text
+vg session end ID SUMMARY
+```
+
+Close a session with a summary.
+
+Output of `vg session end s13d28fed "Reconciliation schedule settled; runbook next." --json`:
+
+```json
+{
+  "ok": true,
+  "id": "s13d28fed"
+}
+```
+
+### vg session list
+
+```text
+vg session list [--project P]
+```
+
+List sessions, newest first.
+
+| Option | Meaning |
+|---|---|
+| `--project P` | Limit to one project. |
+
+Output of `vg session list --project billing --json`:
+
+```json
+[
+  {
+    "id": "s13d28fed",
+    "started": "2026-03-04T09:30:00.000Z",
+    "project": "billing",
+    "ended": "2026-03-04T09:30:00.000Z",
+    "summary": "Reconciliation schedule settled; runbook next."
+  }
+]
+```
+
+### vg trash
+
+```text
+vg trash
+```
+
+List removed items.
+
+Output of `vg trash --json`:
+
+```json
+[
+  {
+    "id": "x96a610ae",
+    "kind": "task",
+    "project": "billing",
+    "label": "Temporary task",
+    "removed": "2026-03-04T09:30:00.000Z"
+  },
+  {
+    "id": "x240a4237",
+    "kind": "project",
+    "project": "billing-trial",
+    "label": "billing-trial (6 findings)",
+    "removed": "2026-03-04T09:30:00.000Z"
+  }
+]
+```
+
+### vg trash restore
+
+```text
+vg trash restore ID
+```
+
+Put a removed item back.
+
+Output of `vg trash restore x96a610ae --json`:
+
+```json
+{
+  "ok": true,
+  "restored": {
+    "id": "x96a610ae",
+    "kind": "task",
+    "project": "billing",
+    "label": "Temporary task",
+    "removed": "2026-03-04T09:30:00.000Z"
+  }
+}
+```
+
+### vg trash empty
+
+```text
+vg trash empty [--yes]
+```
+
+Delete everything in the trash for good.
+
+| Option | Meaning |
+|---|---|
+| `--yes` | Skip the confirmation prompt. |
+
+Output of `vg trash empty --yes --json`:
+
+```json
+{
+  "ok": true,
+  "deleted": 2
+}
+```
+
+### vg prune
+
+```text
+vg prune
+```
+
+Drop trash and ended sessions older than the retention window.
+
+Output of `vg prune --json`:
+
+```json
+{
+  "trash": 0,
+  "sessions": 0
+}
+```
+
+### vg maintain
+
+```text
+vg maintain [--apply]
+```
+
+Apply retention: archive quiet projects, expire withdrawn findings, prune (previews unless --apply).
+
+| Option | Meaning |
+|---|---|
+| `--apply` | Write the previewed changes. Without it the command only reports what it would do. |
+
+Output of `vg maintain --json`:
+
+```json
+{
+  "applied": false,
+  "archive": [],
+  "expire": [],
+  "prune": {
+    "trash": [],
+    "sessions": []
+  }
+}
+```
+
+### vg config
+
+```text
+vg config
+```
+
+Show every setting.
+
+Output of `vg config --json`:
+
+```json
+{
+  "retentionDays": 30,
+  "retention": {
+    "archiveAfterDays": 0,
+    "expireAfterDays": 0
+  },
+  "reviewBelow": 0.5,
+  "hook": {
+    "scoreFloor": 0.05,
+    "maxResults": 4
+  },
+  "keywords": {
+    "stop": [],
+    "minLength": 3
+  }
+}
+```
+
+### vg config get
+
+```text
+vg config get KEY
+```
+
+Show one setting.
+
+Output of `vg config get retentionDays --json`:
+
+```text
+60
+```
+
+### vg config set
+
+```text
+vg config set KEY VALUE
+```
+
+Change a setting.
+
+Output of `vg config set retentionDays 60 --json`:
+
+```json
+{
+  "key": "retentionDays",
+  "value": 60
+}
+```
+
+### vg config unset
+
+```text
+vg config unset KEY
+```
+
+Return a setting to its default.
+
+Output of `vg config unset retentionDays --json`:
+
+```json
+{
+  "key": "retentionDays",
+  "value": 30
+}
+```
+
+### vg completion
+
+```text
+vg completion bash|zsh|fish
+```
+
+Print a shell completion script.
+
+Prints a completion script for the shell, as text.
+
+### vg sync
+
+```text
+vg sync [--dry-run]
+```
+
+Run maintenance, then commit, pull and push the store.
+
+| Option | Meaning |
+|---|---|
+| `--dry-run` | Report what would happen without committing, merging or pushing. |
+
+Output of `vg sync --dry-run --json`:
+
+```json
+{
+  "dryRun": true,
+  "maintenance": {
+    "applied": false,
+    "archive": [],
+    "expire": [],
+    "prune": {
+      "trash": [],
+      "sessions": []
+    }
+  },
+  "uncommitted": true,
+  "remote": false
+}
+```
+
+### vg reindex
+
+```text
+vg reindex
+```
+
+Rebuild the search index.
+
+Output of `vg reindex --json`:
+
+```json
+{
+  "ok": true
+}
+```
+
+### vg doctor
+
+```text
+vg doctor
+```
+
+Check the store and index.
+
+Output of `vg doctor --json`:
+
+```json
+{
+  "exists": true,
+  "readable": true,
+  "index": true,
+  "ids": true
+}
+```
+
+### vg mcp
+
+```text
+vg mcp
+```
+
+Run the MCP server on stdio.
+
+Speaks the Model Context Protocol on standard input and output until the client closes it. See the [MCP reference](mcp.md).
+
+### vg hook
+
+```text
+vg hook prompt|session-start|stop
+```
+
+Run a host hook (reads JSON on stdin).
+
+With a prompt event on standard input:
+
+```json
+{
+  "hookSpecificOutput": {
+    "hookEventName": "UserPromptSubmit",
+    "additionalContext": "billing: Settlement files may arrive on Sundays and bank holidays"
+  }
+}
+```
+
+<!-- /generated:cli-commands -->
 
 [Finding lifecycle](concepts.md) · [Configuration keys](configuration.md) · [Store transfer](store.md)

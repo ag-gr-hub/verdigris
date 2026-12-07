@@ -14,26 +14,49 @@ Verdigris needs Node.js 22.13 or newer, the first 22.x release with SQLite avail
 
 The store reads `config.json` from its root and fills omitted keys from defaults. The file uses nested JSON objects for the hook and keyword settings.
 
+<!-- generated:config-defaults -->
 ```json
 {
   "retentionDays": 30,
-  "retention": { "archiveAfterDays": 0, "expireAfterDays": 0 },
+  "retention": {
+    "archiveAfterDays": 0,
+    "expireAfterDays": 0
+  },
   "reviewBelow": 0.5,
-  "hook": { "scoreFloor": 0.05, "maxResults": 4 },
-  "keywords": { "stop": [], "minLength": 3 }
+  "hook": {
+    "scoreFloor": 0.05,
+    "maxResults": 4
+  },
+  "keywords": {
+    "stop": [],
+    "minLength": 3
+  }
 }
 ```
+<!-- /generated:config-defaults -->
 
-| Key | Accepted values | Meaning |
-|---|---|---|
-| `retentionDays` | Integer 1–3650 | Age beyond which pruning removes trash and ended session records. |
-| `retention.archiveAfterDays` | Integer 0–3650 | Archive a project when its newest finding, task or session is this many days old. 0, the default, turns it off. |
-| `retention.expireAfterDays` | Integer 0–3650 | Move a finding to the trash this many days after it was superseded or retracted. Pinned findings are kept. 0, the default, turns it off. |
-| `reviewBelow` | 0–1 | Flag new findings recorded with confidence below this value. |
-| `hook.scoreFloor` | 0–1 | Minimum normalized score for a prompt snippet. |
-| `hook.maxResults` | Integer 1–10 | Maximum number of snippets to inject. The context character budget also applies. |
-| `keywords.stop` | Up to 500 words, 64 characters each | Additional stop words, normalized to lowercase. |
-| `keywords.minLength` | Integer 2–12 | Minimum length of prompt keywords. |
+The keys, defaults and ranges below are generated from the store's own validation rules. `vg config`, the viewer's Store view and `PATCH /api/config` all check values against them, and a value outside the range is refused with exit code 4.
+
+<!-- generated:config-keys -->
+| Key | Default | Accepted values | Meaning |
+|---|---|---|---|
+| `retentionDays` | `30` | Whole number from 1 to 3650 | Days removed items stay in the trash and ended sessions are kept. |
+| `retention.archiveAfterDays` | `0` | Whole number from 0 to 3650 | Archive projects with no new findings, tasks or sessions for this many days during maintenance. 0 turns it off. |
+| `retention.expireAfterDays` | `0` | Whole number from 0 to 3650 | Move findings superseded or retracted this many days ago to the trash during maintenance. 0 turns it off. |
+| `reviewBelow` | `0.5` | Number from 0 to 1 | Findings recorded with a lower confidence wait in the review queue. |
+| `hook.scoreFloor` | `0.05` | Number from 0 to 1 | Lowest search score the prompt hook will inject. |
+| `hook.maxResults` | `4` | Whole number from 1 to 10 | Most findings the prompt hook injects at once. |
+| `keywords.stop` | `[]` | List of words, up to 500, 64 characters each | Extra words the prompt hook never searches for. |
+| `keywords.minLength` | `3` | Whole number from 2 to 12 | Shortest prompt word the hook searches for. |
+<!-- /generated:config-keys -->
+
+Notes on the less obvious keys:
+
+- `retentionDays` also decides how long removed items can be restored: pruning drops trash entries and ended session records older than this.
+- `retention.archiveAfterDays` looks at a project's newest finding, task or session. `retention.expireAfterDays` counts from the day a finding was superseded or retracted, and pinned findings are kept.
+- `reviewBelow` applies when a finding is recorded with a confidence. Findings recorded without one never wait for review.
+- `hook.scoreFloor` is a normalised score from 0 to 1; the context character budget also limits what `hook.maxResults` allows.
+- Words in `keywords.stop` are stored in lower case.
 
 A malformed configuration reports an error. Restore valid JSON or remove a setting to resume its default.
 
