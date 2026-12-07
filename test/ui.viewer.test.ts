@@ -5,7 +5,7 @@ import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
-import test from 'node:test';
+import test, { after, before } from 'node:test';
 import { storeClient, reconnectMessage } from '../src/web/ui/client.js';
 import { graphSubset } from '../src/web/ui/graph.js';
 
@@ -25,14 +25,19 @@ test('viewer handles split change events and authentication failures', async () 
   assert.deepEqual(requests, ['/api/events','changed','changed','/api/projects','unauthorized']);
 });
 
-test('web command serves the viewer, accepts authenticated edits and closes on interrupt', { timeout: 30000 }, async t => {
+// The compile runs outside the test's time limit: with other test files compiling
+// at the same time it can take far longer than the behaviour under test.
+const dir = mkdtempSync(join(tmpdir(), 'verdigris-ui-'));
+const build = join(dir, 'build');
+before(() => {
   const cwd = resolve(import.meta.dirname, '..');
-  const dir = mkdtempSync(join(tmpdir(), 'verdigris-ui-'));
-  t.after(() => rmSync(dir, { recursive:true, force:true }));
   writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
-  const build = join(dir, 'build');
   execFileSync(join(cwd,'node_modules/.bin/tsc'), ['--outDir',build], { cwd });
   cpSync(join(cwd, 'src/web/ui'), join(build,'web/ui'), { recursive:true });
+});
+after(() => rmSync(dir, { recursive:true, force:true }));
+
+test('web command serves the viewer, accepts authenticated edits and closes on interrupt', { timeout: 30000 }, async t => {
   const bin = join(build, 'cli/main.js');
   const env = { ...process.env, VERDIGRIS_HOME:join(dir,'store'), HOME:dir, NODE_NO_WARNINGS:'1' };
   execFileSync(process.execPath, [bin,'add-project','demo'], { env });
