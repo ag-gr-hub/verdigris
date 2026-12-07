@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Error messages are more specific without showing paths. Git failures give Git's reason, file system errors name the file and the operation, and the viewer's API names the field and the value it refused. Import errors say which field of which finding or task is wrong.
+- The store's code is split into modules by topic, with the search index in its own class. Nothing changes for callers.
 - `vg sync` fetches and merges instead of rebasing. It reports whether the store was ahead, behind or diverged. When `FINDINGS.md` or `tasks.md` changed on both sides it keeps both sides' lines and names any finding kept in two versions. Other conflicts undo the merge, skip the push and exit with code 5. `vg sync --dry-run` reports divergence without merging.
 - `vg doctor` also checks that no finding or task ID is written twice.
 - Node.js 22.13 or newer is now required, matching the SQLite support the store relies on.

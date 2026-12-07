@@ -114,6 +114,8 @@ An error under `--json` is an object on standard error, and nothing is written t
 {"ok":false,"error":{"code":"not_found","exit":3,"message":"Project not found: billing."}}
 ```
 
+Messages name what was wrong, such as the project, the finding or task ID, the setting, or the file, and never print where anything lives on disk. A Git failure reports Git's own reason with any paths replaced by `[path]`. One exception to the rule above: `vg sync` that stops on a conflict prints its full report, including the files involved, to standard output and exits with 5.
+
 Set `NO_COLOR=1` to disable colour. Piped output normally omits colour. `FORCE_COLOR=1` enables it unless a nonempty `NO_COLOR` is set.
 
 Task positions count from 1. Finding types are decision, pattern, pitfall, bug, workaround and context. Use `none` on edit to clear the type. Status filters accept active, superseded, retracted and contradicted. Use `--history` to include withdrawn or replaced findings. Search limits must be positive integers.
