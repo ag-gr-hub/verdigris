@@ -1,15 +1,45 @@
 {
   "name": "verdigris",
   "version": "0.1.0",
-  "description": "Persistent, git-backed markdown memory for coding agents.",
-  "type": "module",
+  "description": "Project memory in plain Markdown: findings, tasks and session notes in a local Git-backed store, with a CLI, an MCP server, prompt hooks and a local web viewer.",
+  "keywords": [
+    "memory",
+    "markdown",
+    "mcp",
+    "model-context-protocol",
+    "coding-agents",
+    "knowledge-base",
+    "notes",
+    "cli",
+    "git",
+    "sqlite"
+  ],
+  "homepage": "https://github.com/ag-gr-hub/verdigris#readme",
+  "bugs": {
+    "url": "https://github.com/ag-gr-hub/verdigris/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ag-gr-hub/verdigris.git"
+  },
   "license": "MIT",
-  "bin": { "verdigris": "dist/cli/main.js", "vg": "dist/cli/main.js" },
-  "engines": { "node": ">=22.5" },
+  "type": "module",
+  "bin": {
+    "verdigris": "dist/cli/main.js",
+    "vg": "dist/cli/main.js"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json && node -e \"require('node:fs').cpSync('src/web/ui','dist/web/ui',{recursive:true})\"",
     "test": "node --no-warnings --test --experimental-strip-types test/*.test.ts",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepack": "npm run build"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",

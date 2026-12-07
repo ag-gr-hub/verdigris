@@ -8,7 +8,7 @@
 | `--apply` | Initialization | Writes the previewed workspace changes and backs up replaced files. |
 | `--port N`, `--no-open` | Viewer startup | Choose a loopback port or suppress automatic browser launch. Port zero requests a free port. |
 
-Build and test with Node.js 22.13 or newer. The package declares Node.js 22.5 as the minimum. Earlier 22.x versions that gate SQLite need the experimental SQLite runtime option.
+Verdigris needs Node.js 22.13 or newer, the first 22.x release with SQLite available without a flag. CI runs on Node.js 22 and 24.
 
 ## Store preferences
 
