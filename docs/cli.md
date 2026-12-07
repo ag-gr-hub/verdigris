@@ -23,6 +23,7 @@ Use `vg` or `verdigris` from a shell. Quote prose containing spaces. Uppercase w
 | `vg project delete NAME [--yes]` | Move a project to the trash. |
 | `vg project export NAME [--out FILE]` | Write the project as JSON. |
 | `vg project import FILE\|- [--as NAME] [--merge]` | Load a project from an export. |
+| `vg import-md PROJECT PATH... [--type T] [--apply]` | Read findings and tasks from Markdown files or folders into a project. Previews unless `--apply`. See [importing notes](#importing-markdown-notes). |
 | `vg add-finding PROJECT TEXT [--type TYPE] [--confidence N] [--source LABEL]` | Record a finding. |
 | `vg findings PROJECT [--status STATUS] [--type TYPE] [--pinned] [--history]` | List findings. |
 | `vg finding show PROJECT ID` | One finding with its supersede history. |
@@ -63,6 +64,23 @@ Use `vg` or `verdigris` from a shell. Quote prose containing spaces. Uppercase w
 | `vg doctor` | Check the store and index. |
 | `vg mcp` | Run the MCP server on stdio. |
 | `vg hook prompt\|session-start\|stop` | Run a host hook (reads JSON on stdin). |
+
+## Importing Markdown notes
+
+`vg import-md` turns notes you already keep into findings and tasks. Give it one or more `.md` files or folders; folders are read recursively, skipping hidden folders and `node_modules`. It previews what it would add, and writes nothing until you pass `--apply`. The project is created if it does not exist.
+
+- Each list item or paragraph becomes a finding. Indented lines and nested items join the item above them.
+- Checkbox items, `- [ ]` and `- [x]`, become open and completed tasks.
+- A heading such as `## 2026-03-04` dates the items under it. A heading such as `## Pitfalls`, `## Decisions`, `## Bugs`, `## Patterns`, `## Workarounds` or `## Context` types them until the next heading at the same level. Otherwise an item is dated from the file's modification time.
+- An item that starts with `[pitfall]`, `Pitfall:` or `2026-03-04:` sets its own type or date. `--type` sets the type of anything left untyped.
+- Code blocks, tables, front matter and HTML comments are skipped.
+- Findings files that put typed bullets with an ID comment under date headings, as some other memory tools do, are recognised. Their entries marked superseded or retracted, struck through, or folded into `<details>` are left out and counted.
+- Items whose text is already in the project, as a finding or a task, are skipped, so running the import again adds nothing. Each imported finding records `import:` and the file it came from as its source.
+
+```sh
+vg import-md billing ~/notes/billing.md
+vg import-md ingest ./docs/decisions ./FINDINGS.md --apply
+```
 
 ## Terminal dashboard
 

@@ -28,7 +28,7 @@ Writes go to `~/.verdigris` by default. Set `VERDIGRIS_HOME` before the first co
 - **Review** collects findings recorded with low confidence and findings in conflict until someone approves or rejects them. **Pinned** findings are truths that never lose weight with age.
 - **Search** ranks matches across findings, summaries and open tasks, weighting short-lived kinds of finding less as they age.
 - **Tasks** can be added, edited, reordered, completed, reopened and removed. **Sessions** keep a handoff summary for the next time you or an agent pick up the project, and hooks bring relevant findings into prompts.
-- **Projects** can be renamed, archived, exported as JSON and imported into another store. Removed findings, tasks and projects go to a trash you can restore from.
+- **Projects** can be renamed, archived, exported as JSON and imported into another store, and notes kept in Markdown files can be imported with `vg import-md`. Removed findings, tasks and projects go to a trash you can restore from.
 - **Settings** for retention, the review threshold and the prompt hook live in `config.json` and can be changed with `vg config` or in the viewer.
 
 Every change to the store can be made from the CLI. MCP clients get the same set apart from a few store-wide actions, listed in the [MCP reference](docs/mcp.md#errors-and-limits). The viewer covers everything except starting and ending sessions, sync, reindex and doctor. `vg tui` browses and searches findings in the terminal. The CLI prints JSON with `--json`, uses [documented exit codes](docs/cli.md#scripting) and completes in bash, zsh and fish.

@@ -74,7 +74,7 @@ vg project export billing --out billing.json
 vg sync
 ```
 
-`vg status` gives an overview of the index, Git state, review queue and open work. Settings are kept in `config.json` in the store; see [configuration](configuration.md). An export can be imported into another store with `vg project import billing.json`. `vg sync` commits the store and, once you add a remote, pulls and pushes it.
+`vg status` gives an overview of the index, Git state, review queue and open work. Settings are kept in `config.json` in the store; see [configuration](configuration.md). An export can be imported into another store with `vg project import billing.json`. Notes you already keep in Markdown can be brought in with `vg import-md billing notes/`, which previews first. `vg sync` commits the store and, once you add a remote, pulls and pushes it.
 
 For tab completion, add `source <(vg completion bash)` to `~/.bashrc`, or use `vg completion zsh` or `vg completion fish`.
 
