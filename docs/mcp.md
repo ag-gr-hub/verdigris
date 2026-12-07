@@ -16,7 +16,7 @@ A failed call returns `isError: true` with one sentence of text, such as `Projec
 
 `delete_project` moves the project to the trash rather than deleting it, and only when `confirm` repeats the name. `remove_finding`, `remove_task` and `delete_project` return the trash entry, whose `id` is what `restore_trash` takes.
 
-Some store-wide actions are left to the person running the store and have no tool: changing settings, emptying the trash, pruning, sync, reindex and doctor. Use the [CLI](cli.md) or the [viewer](web.md) for those. Agents can read settings with `get_config`.
+Some store-wide actions are left to the person running the store and have no tool: changing settings, emptying the trash, pruning, maintenance, sync, reindex and doctor. Use the [CLI](cli.md) or the [viewer](web.md) for those. Agents can read settings with `get_config`.
 
 ## list_projects
 

@@ -28,7 +28,7 @@ The SQLite database is a disposable search index. Searches refresh it after chan
 
 ## Synchronization
 
-`vg init` initializes Git inside the store. Configure the remote there using your normal Git workflow. `vg sync` stages store changes and commits when there is anything to record. With a remote and tracking branch, it pulls with rebase and then pushes. On the first push without an upstream it uses the first remote and sets upstream tracking. With no remote it stops after the local commit.
+`vg init` initializes Git inside the store. Configure the remote there using your normal Git workflow. `vg sync` first runs maintenance (see [automatic retention](configuration.md#automatic-retention)), then stages store changes and commits when there is anything to record. With a remote and tracking branch, it pulls with rebase and then pushes. On the first push without an upstream it uses the first remote and sets upstream tracking. With no remote it stops after the local commit.
 
 A successful local commit can precede a failed pull or push. Resolve divergence or authentication in the store repository and retry. The sync process disables interactive Git credential prompts. The store’s ignore file excludes disposable SQLite and lock files.
 

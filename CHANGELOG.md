@@ -10,6 +10,7 @@
 
 ### Added
 
+- Automatic retention: `retention.archiveAfterDays` archives quiet projects and `retention.expireAfterDays` moves long-withdrawn findings to the trash. `vg maintain` previews or applies it, `vg sync` runs it before committing and has `--dry-run`, and the viewer's Store view has **Tidy up**. Superseding and retracting now record the date of the change.
 - `vg install claude` adds the MCP server and prompt hooks to the `claude` client's project or user settings, previewing first and backing up what it changes.
 - CI on Node.js 22 and 24, with an optional job that runs the viewer test in Chromium and Firefox.
 - A security policy, issue templates and a release checklist.

@@ -41,7 +41,7 @@ Tick the box at the start of rows to select several, or the box above the list t
 - the settings from `config.json`, each with its meaning and a reset button,
 - importing a project export, as a new name or merged into an existing project,
 - archived projects with an Unarchive button,
-- the trash, with Restore per item, **Clear old items** (prune) and **Empty trash**,
+- the trash, with Restore per item, **Tidy up**, which previews the retention settings and applies them on a second press, and **Empty trash**,
 - recent sessions with their handoff summaries.
 
 ## Command palette

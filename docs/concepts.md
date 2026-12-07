@@ -38,7 +38,7 @@ A project can be renamed; its files, finding IDs and session records follow the 
 
 ## Trash, undo and retention
 
-Removing a finding or task, or deleting a project, moves it to the store's trash with its ID and metadata, so it can be restored exactly. Deleting a project asks you to repeat its name. The viewer offers Undo for a few seconds after most changes. Pruning permanently drops trash entries and ended sessions older than the retention window, 30 days by default. Emptying the trash drops everything in it at once.
+Removing a finding or task, or deleting a project, moves it to the store's trash with its ID and metadata, so it can be restored exactly. Deleting a project asks you to repeat its name. The viewer offers Undo for a few seconds after most changes. Pruning permanently drops trash entries and ended sessions older than the retention window, 30 days by default. Emptying the trash drops everything in it at once. Optional retention settings also archive projects that have gone quiet and move findings that were superseded or retracted long ago to the trash; `vg maintain` and `vg sync` apply them. Superseding and retracting record the date of the change, which is what expiry counts from.
 
 ## Settings
 

@@ -51,12 +51,13 @@ Use `vg` or `verdigris` from a shell. Quote prose containing spaces. Uppercase w
 | `vg trash restore ID` | Put a removed item back. |
 | `vg trash empty [--yes]` | Delete everything in the trash for good. |
 | `vg prune` | Drop trash and ended sessions older than the retention window. |
+| `vg maintain [--apply]` | Apply retention: archive quiet projects, move long-withdrawn findings to the trash, prune. Previews unless `--apply`. |
 | `vg config` | Show every setting. |
 | `vg config get KEY` | Show one setting. |
 | `vg config set KEY VALUE` | Change a setting. |
 | `vg config unset KEY` | Return a setting to its default. |
 | `vg completion bash\|zsh\|fish` | Print a shell completion script. |
-| `vg sync` | Commit, pull and push the store. |
+| `vg sync [--dry-run]` | Run maintenance, then commit, pull and push the store. `--dry-run` only reports. |
 | `vg reindex` | Rebuild the search index. |
 | `vg doctor` | Check the store and index. |
 | `vg mcp` | Run the MCP server on stdio. |
