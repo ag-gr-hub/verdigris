@@ -4,6 +4,10 @@ Verdigris is the blue-green layer that forms on copper as it ages. Fresh copper 
 
 Project knowledge behaves the same way. A note written today is sharp and probably relevant. A year later it may still be true, may be half true, or may describe something that no longer exists. What you want from a memory tool is not to freeze everything, and not to delete everything old. You want it to show age honestly and to let some things stay bright.
 
+![The graph replaying fourteen months of a sample store: findings appear in copper and turn green as they age](screenshots/patina.gif)
+
+*The graph's replay: each finding starts copper and weathers to green over a year.*
+
 ## How the idea shows up in the project
 
 | In copper | In Verdigris |

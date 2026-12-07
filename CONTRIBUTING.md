@@ -19,6 +19,8 @@ The browser test runs in Chromium unless `VG_BROWSERS` names others, for example
 
 The search benchmarks are separate. `node --no-warnings --experimental-strip-types test/bench.core.ts` times indexing and search on a synthetic store; compare it before and after changes to parsing, indexing or search. `node --no-warnings --experimental-strip-types test/bench.relevance.ts` scores ranking on the fixed queries in `test/fixtures/relevance.json`, with and without expansion; add `--misses` to list the queries whose answer is not first. Queries alternate between a dev split and a held-out split; tune against dev only.
 
+`docs/screenshots/patina.gif` is recorded by `node docs/brand/record-patina.mjs` from a demo store of invented records. It needs Playwright, found the same way, and the gifenc encoder installed outside the checkout with `npm install --prefix "${TMPDIR:-/tmp}/verdigris-gif-tools" gifenc@1.0.3 pngjs@7.0.0`; the script's header has the details. Rerecord it when the graph or the age ramp changes.
+
 Use a throwaway store for manual trials. Keep Git operations inside that store for sync tests. Preserve existing Markdown, metadata and stable record IDs when changing parsers or lifecycle operations. Test through the user-facing command, tool or viewer action as well as the core method. Update the relevant reference when an argument, default or response changes.
 
 [Development guide](docs/contributing.md) · [Architecture](docs/architecture.md) · [Brand assets](docs/brand.md)
