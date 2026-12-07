@@ -90,6 +90,8 @@ function commandHelp(name: string): string | undefined {
   return rows.map(([n, a, s]) => `vg ${n} ${a}`.trim() + '\n  ' + s).join('\n');
 }
 
+const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+
 function version(): string {
   try { return JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version; } catch { return 'unknown'; }
 }
@@ -226,9 +228,9 @@ async function main() {
       const value = { store: tilde(store.root), ...stats, review: stats.findings.review + stats.findings.byStatus.contradicted, checks, git };
       return show(value, v => [
         banner() + '  ' + paint(v.store, 'muted'),
-        `${v.projects} projects${v.archived ? `, ${v.archived} archived` : ''}`,
-        `${v.findings.total} findings: ${v.findings.byStatus.active} active, ${v.findings.pinned} pinned, ${v.findings.byAge.fresh} fresh this month`,
-        `${v.tasks.open} open tasks, ${v.tasks.done} done`,
+        `${plural(v.projects, 'project')}${v.archived ? `, ${v.archived} archived` : ''}`,
+        `${plural(v.findings.total, 'finding')}: ${v.findings.byStatus.active} active, ${v.findings.pinned} pinned, ${v.findings.byAge.fresh} fresh this month`,
+        `${plural(v.tasks.open, 'open task')}, ${v.tasks.done} done`,
         v.review ? paint(`${v.review} waiting for review (vg review)`, 'copper') : 'Review queue is empty',
         `Index ${v.checks.index ? 'ready' : 'not built yet (vg reindex)'}`,
         `Git ${!v.git.repo ? 'not set up (vg init)' : v.git.clean ? 'clean' : 'has uncommitted changes (vg sync)'}${v.git.repo ? (v.git.remote ? ', remote set' : ', no remote') : ''}`,
@@ -258,7 +260,7 @@ async function main() {
           review: store.reviewQueue(name).length,
           openTasks: tasks.filter(t => !t.done).length, doneTasks: tasks.filter(t => t.done).length,
         };
-        return show(value, v => `${paint(v.name, 'bold')}\n${v.summary.trim()}\n\n${v.findings} findings, ${v.pinned} pinned, ${v.review} to review, ${v.openTasks} open tasks`);
+        return show(value, v => `${paint(v.name, 'bold')}\n${v.summary.trim()}\n\n${plural(v.findings, 'finding')}, ${v.pinned} pinned, ${v.review} to review, ${plural(v.openTasks, 'open task')}`);
       }
       if (sub('summary')) {
         count(2, 3);
