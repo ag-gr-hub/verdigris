@@ -6,6 +6,10 @@ Record why a project works the way it does. Verdigris keeps decisions, pitfalls,
 
 ![Projects view of the web viewer with five sample projects](docs/screenshots/projects.png)
 
+## Why "Verdigris"
+
+Verdigris is the green patina that forms as copper ages. Project memory ages the same way: a new finding is drawn in copper, an old one in green, and the colour tells you how long it has been there. Decisions and pinned truths do not fade in search, and nothing is overwritten when it goes out of date. [Read more](docs/about.md).
+
 ## Try it
 
 From the checkout, with Git and Node.js 22.13 or newer:
