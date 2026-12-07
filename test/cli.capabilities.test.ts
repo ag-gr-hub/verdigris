@@ -254,3 +254,26 @@ test('install claude previews, then merges MCP and hooks into project or user fi
   assert.equal(inHome.status, 2);
   assert.match(inHome.stderr, /--scope user/);
 });
+
+test('maintain previews retention, applies it with --apply, and sync --dry-run reports without changing', () => {
+  run(['project', 'add', 'retire']);
+  const a = json(['add-finding', 'retire', 'First guess']);
+  const b = json(['add-finding', 'retire', 'Better guess']);
+  run(['supersede', 'retire', a.id, b.id]);
+  assert.equal(run(['maintain']), 'Nothing to tidy.');
+  const file = join(root, 'retire', 'FINDINGS.md');
+  writeFileSync(file, readFileSync(file, 'utf8').replace(/changed:\d{4}-\d{2}-\d{2}/, 'changed:2020-01-01'));
+  run(['config', 'set', 'retention.expireAfterDays', '30']);
+  const preview = run(['maintain']);
+  assert.match(preview, new RegExp(`Would move ${a.id} in retire to the trash: superseded since 2020-01-01\\.`));
+  assert.match(preview, /Run again with --apply/);
+  const dry = json(['sync', '--dry-run']);
+  assert.equal(dry.dryRun, true);
+  assert.deepEqual(dry.maintenance.expire.map((e: { id: string }) => e.id), [a.id]);
+  assert.ok(json(['findings', 'retire', '--history']).some((f: { id: string }) => f.id === a.id), 'dry runs change nothing');
+  const applied = json(['maintain', '--apply']);
+  assert.equal(applied.applied, true);
+  assert.ok(!json(['findings', 'retire', '--history']).some((f: { id: string }) => f.id === a.id));
+  assert.ok(json(['trash']).some((t: { label: string }) => t.label === 'First guess'));
+  run(['config', 'unset', 'retention.expireAfterDays']);
+});

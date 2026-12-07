@@ -54,12 +54,13 @@ export const COMMANDS: [string, string, string][] = [
   ['trash restore', 'ID', 'Put a removed item back'],
   ['trash empty', '[--yes]', 'Delete everything in the trash for good'],
   ['prune', '', 'Drop trash and ended sessions older than the retention window'],
+  ['maintain', '[--apply]', 'Apply retention: archive quiet projects, expire withdrawn findings, prune (previews unless --apply)'],
   ['config', '', 'Show every setting'],
   ['config get', 'KEY', 'Show one setting'],
   ['config set', 'KEY VALUE', 'Change a setting'],
   ['config unset', 'KEY', 'Return a setting to its default'],
   ['completion', 'bash|zsh|fish', 'Print a shell completion script'],
-  ['sync', '', 'Commit, pull and push the store'],
+  ['sync', '[--dry-run]', 'Run maintenance, then commit, pull and push the store'],
   ['reindex', '', 'Rebuild the search index'],
   ['doctor', '', 'Check the store and index'],
   ['mcp', '', 'Run the MCP server on stdio'],
@@ -72,7 +73,7 @@ const OPTIONS = {
   project: { type: 'string' }, settings: { type: 'string' }, 'mcp-config': { type: 'string' }, limit: { type: 'string' },
   history: { type: 'boolean' }, pinned: { type: 'boolean' }, archived: { type: 'boolean' }, confidence: { type: 'string' },
   source: { type: 'string' }, text: { type: 'string' }, as: { type: 'string' }, merge: { type: 'boolean' }, out: { type: 'string' },
-  version: { type: 'boolean', short: 'v' }, scope: { type: 'string' },
+  version: { type: 'boolean', short: 'v' }, scope: { type: 'string' }, 'dry-run': { type: 'boolean' },
 } as const;
 
 const STATUSES: FindingStatus[] = ['active', 'superseded', 'retracted', 'contradicted'];
@@ -451,7 +452,12 @@ async function main() {
       if (sub('unset')) { count(2); const c = store.setConfig(second, undefined); return show({ key: second, value: read(c, second) }, v => `${v.key} = ${JSON.stringify(v.value)} (default)`); }
       break;
     }
-    case 'sync': count(0); return (await import('./sync.ts')).sync(store.root, json);
+    case 'sync': count(0); return (await import('./sync.ts')).sync(store, { json, dryRun: !!values['dry-run'] });
+    case 'maintain': {
+      count(0);
+      const { describeMaintenance } = await import('./maintain.ts');
+      return show(store.maintain({ apply: !!values.apply }), describeMaintenance);
+    }
     case 'reindex': count(0); store.reindex(); return done('Rebuilt the search index.');
     case 'doctor': {
       count(0);
