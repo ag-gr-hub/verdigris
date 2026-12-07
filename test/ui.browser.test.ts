@@ -6,7 +6,7 @@ import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 
 function loadPlaywright(): any {
   const places = [import.meta.dirname, process.env.PLAYWRIGHT_MODULE_DIR].filter(Boolean) as string[];
@@ -17,19 +17,34 @@ function loadPlaywright(): any {
 }
 
 const playwright = loadPlaywright();
-const skip = playwright ? false : 'Playwright is not installed';
+// VG_BROWSERS picks engines, for example chromium,firefox,webkit. Chromium by default.
+const engines = (process.env.VG_BROWSERS ?? 'chromium').split(',').map(e => e.trim()).filter(Boolean);
 
-test('viewer in a browser', { skip, timeout: 120000 }, async t => {
+let built: string | undefined;
+function build(): string {
+  if (built) return built;
   const cwd = resolve(import.meta.dirname, '..');
   const dir = mkdtempSync(join(tmpdir(), 'verdigris-browser-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
-  const build = join(dir, 'build');
-  execFileSync(join(cwd, 'node_modules/.bin/tsc'), ['--outDir', build], { cwd });
-  cpSync(join(cwd, 'src/web/ui'), join(build, 'web/ui'), { recursive: true });
+  const out = join(dir, 'build');
+  execFileSync(join(cwd, 'node_modules/.bin/tsc'), ['--outDir', out], { cwd });
+  cpSync(join(cwd, 'src/web/ui'), join(out, 'web/ui'), { recursive: true });
+  return built = out;
+}
+
+for (const engine of engines) {
+  const skip = !playwright ? 'Playwright is not installed' : !playwright[engine] ? `unknown browser ${engine}` : false;
+  test(`viewer in ${engine}`, { skip, timeout: 180000 }, t => viewerSuite(t, engine));
+}
+
+async function viewerSuite(t: TestContext, engine: string) {
+  const build_ = build();
+  const dir = mkdtempSync(join(tmpdir(), 'verdigris-browser-store-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
 
   const root = join(dir, 'store');
-  const { openStore } = await import(join(build, 'core/store.js'));
+  const { openStore } = await import(join(build_, 'core/store.js'));
   const seed = openStore(root);
   seed.addProject('billing', '# billing\n\nInvoices and payments.');
   seed.addProject('ingest');
@@ -42,10 +57,12 @@ test('viewer in a browser', { skip, timeout: 120000 }, async t => {
   for (const text of ['First task', 'Second task', 'Third task']) seed.addTask('billing', text);
   seed.close();
 
-  const { startWeb } = await import(join(build, 'web/server.js'));
+  const { startWeb } = await import(join(build_, 'web/server.js'));
   const web = await startWeb({ root, open: false });
   const store = openStore(root);
-  const browser = await playwright.chromium.launch();
+  let browser: any;
+  try { browser = await playwright[engine].launch(); }
+  catch (error) { t.skip(`${engine} could not start: ${String((error as Error).message).split('\n')[0]}`); await web.close(); store.close(); return; }
   t.after(async () => { await browser.close(); await web.close(); store.close(); });
 
   const problems: string[] = [];
@@ -197,4 +214,4 @@ test('viewer in a browser', { skip, timeout: 120000 }, async t => {
   });
 
   assert.deepEqual(problems, []);
-});
+}

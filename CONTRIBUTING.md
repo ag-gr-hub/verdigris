@@ -15,6 +15,8 @@ npm test
 PLAYWRIGHT_MODULE_DIR=/path/to/node_modules npm test
 ```
 
+The browser test runs in Chromium unless `VG_BROWSERS` names others, for example `VG_BROWSERS=chromium,firefox,webkit`. An engine that is not installed or cannot start is reported as skipped with the reason.
+
 The search benchmark is separate: `node --no-warnings --experimental-strip-types test/bench.core.ts`. Compare it before and after changes to parsing, indexing or search.
 
 Use a throwaway store for manual trials. Keep Git operations inside that store for sync tests. Preserve existing Markdown, metadata and stable record IDs when changing parsers or lifecycle operations. Test through the user-facing command, tool or viewer action as well as the core method. Update the relevant reference when an argument, default or response changes.
