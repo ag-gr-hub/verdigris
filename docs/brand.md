@@ -1,5 +1,7 @@
 # Brand guide
 
+[Open the visual guide](brand/index.html) to see the artwork at actual sizes, compare both themes and inspect the working specimens. The page opens directly from disk. [Light preview](brand/light.jpg) · [Dark preview](brand/dark.jpg)
+
 Copper changes colour with exposure. The green surface that develops is called verdigris. Project memory ages too: a workaround can outlive its cause, while an old decision can still explain the shape of a system.
 
 The mark is a folded V with a separate copper facet above its opening. The gap keeps the two surfaces legible in one ink. Keep at least one facet-height of clear space around the mark and wordmark. Minimum display sizes are 16 px square for the mark and 150 px wide for the wordmark. Use the square mark alone in a tab or toolbar.
@@ -10,7 +12,7 @@ Use the light artwork on pale paper, the dark artwork on dark surfaces, and the 
 
 The material ramp runs from raw copper through burnished copper, weathered brown and patina to deep green. Use the ramp for illustration. For text and controls, pick the semantic token for the current theme. Pair warning, danger and success colours with a label or symbol.
 
-The terminal cannot know whether its background is light or dark, so the CLI uses mid tones: burnished (#BC7049) for copper, patina (#59937A) for green, line (#788D80) for muted text and #CD6F6A, halfway between the two danger tokens, for errors. Colour is off when output is not a terminal, when `NO_COLOR` is set or when `TERM` is `dumb`.
+The terminal cannot know whether its background is light or dark, so the CLI uses mid tones: burnished (#BC7049) for copper, patina (#59937A) for green, line (#788D80) for muted text and #CD6F6A, halfway between the two danger tokens, for errors. Colour normally follows TTY detection. A nonempty `NO_COLOR` disables styling. Otherwise a nonzero `FORCE_COLOR` enables it even on a pipe or a dumb terminal.
 
 WCAG contrast ratios below use the light paper (#F7F5EB) and dark paper (#112522) backgrounds. Normal text targets 4.5:1. The line token is for control boundaries with a 3:1 target.
 
@@ -34,3 +36,51 @@ Use the system sans serif for controls and prose, Georgia with a serif fallback 
 Write in the language of the work. “Marked task done” confirms an action. “Choose a project first” gives the reader a next step. Preserve record IDs in diagnostic output. Keep celebrations, metaphors and unexplained severity colours out of operational messages.
 
 [Vector and raster artwork](../assets/brand/) · [CSS tokens](../assets/brand/tokens.css) · [JSON tokens](../assets/brand/tokens.json)
+
+## Artwork inventory
+
+| Files | Use |
+|---|---|
+| [Light mark](../assets/brand/mark-light.svg) · [Light wordmark](../assets/brand/wordmark-light.svg) | Two inks on paper or another pale, quiet background. |
+| [Dark mark](../assets/brand/mark-dark.svg) · [Dark wordmark](../assets/brand/wordmark-dark.svg) | Pale green and copper on a deep background. |
+| [Mono mark](../assets/brand/mark-mono.svg) · [Mono wordmark](../assets/brand/wordmark-mono.svg) | One-ink print and inline SVG. Both parts use `currentColor` when embedded inline. |
+| [Scalable favicon](../assets/brand/favicon.svg) · [16 px](../assets/brand/favicon-16.png) · [32 px](../assets/brand/favicon-32.png) | Browser tabs and small square icon slots. Use the tile with its built-in background. |
+| [180 px](../assets/brand/favicon-180.png) · [512 px](../assets/brand/favicon-512.png) | Touch icons and larger app tiles. Use the matching raster size when the host asks for PNG. |
+| [Social card artwork](../assets/brand/social-card.svg) · [Sharing image](../assets/brand/social-card.png) | Use the 1200 × 630 PNG for a link preview. Preserve the full frame so cropping leaves the title and facet intact. |
+| [Stylesheet](../assets/brand/tokens.css) · [Token data](../assets/brand/tokens.json) | Browser custom properties and the corresponding values for other renderers. |
+
+## Usage checklist
+
+| Do | Avoid |
+|---|---|
+| Scale the complete mark proportionally. | Stretching its arms to fill a rectangular slot. |
+| Pick the supplied light, dark or mono variant. | Recolouring one facet to match a project. |
+| Keep the silhouette flat and crisp. | Drop shadows and outlines. |
+| Leave a quiet field around the mark. | Stripes, textures or text through its opening. |
+| Choose inks that remain legible against the ground. | Fading the whole mark to indicate inactivity. |
+
+## Apply the tokens
+
+Load the token stylesheet before component styles. Use a semantic colour on its corresponding ground and let the stylesheet select its dark value. Pair finding types with a written name or shape. Use the five material-ramp colours for age and show a date when the exact age matters.
+
+```css
+.finding {
+  background: var(--vg-surface);
+  color: var(--vg-ink);
+  border: 1px solid var(--vg-line);
+  border-radius: var(--vg-radius-panel);
+  padding: var(--vg-space-4);
+  font-family: var(--vg-font-body);
+}
+```
+
+## Rebuild and audit
+
+From the repository root:
+
+```sh
+node docs/brand/render.mjs
+node docs/brand/check.mjs
+```
+
+The renderer embeds the artwork and token stylesheet in the page and calculates WCAG contrast from linearized sRGB. The audit checks the viewer stylesheet, the CLI palette, asset links and the freshness of the specimens. It accepts token colours, black and white endpoints, opacity and sRGB mixtures of those colours, and the CLI danger midpoint (half steps rounded down). Unmapped literals are reported with source lines and give the audit a nonzero exit code.
