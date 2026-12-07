@@ -213,12 +213,12 @@ test('doctor reports independent checks and CLI classifies failures', () => {
     if (exists) mkdirSync(fresh);
     const failed = execute(['doctor','--json'], fresh);
     assert.equal(failed.status, 1);
-    assert.deepEqual(JSON.parse(failed.stdout), { exists, readable, index: false });
+    assert.deepEqual(JSON.parse(failed.stdout), { exists, readable, index: false, ids: readable });
     assert.equal(existsSync(join(fresh, '.index.db')), false);
   }
   writeFileSync(join(fresh, '.index.db'), 'corrupt');
   assert.equal(execute(['doctor'], fresh).status, 1);
   const healthy = execute(['doctor','--json']);
   assert.equal(healthy.status, 0);
-  assert.deepEqual(JSON.parse(healthy.stdout), { exists: true, readable: true, index: true });
+  assert.deepEqual(JSON.parse(healthy.stdout), { exists: true, readable: true, index: true, ids: true });
 });

@@ -58,6 +58,14 @@ export function isoDate(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+// IDs written on more than one line of a findings or tasks file. A sync that kept
+// both sides of a conflicting change leaves one of these for someone to settle.
+export function duplicateIds(content: string): string[] {
+  const seen = new Map<string, number>();
+  for (const m of content.matchAll(/<!--[^\n]*?\bid:([ft][0-9a-f]{8})\b/g)) seen.set(m[1]!, (seen.get(m[1]!) ?? 0) + 1);
+  return [...seen].filter(([, n]) => n > 1).map(([id]) => id);
+}
+
 export function validProjectName(name: string): boolean {
   return /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(name);
 }
