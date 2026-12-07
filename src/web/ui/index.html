@@ -7,39 +7,18 @@
 <meta name="color-scheme" content="light dark">
 <title>Verdigris</title>
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<script src="./theme.js"></script>
 <link rel="stylesheet" href="./style.css">
 <script type="module" src="./app.js"></script>
 </head>
 <body>
 <svg class="sprite" aria-hidden="true" focusable="false">
-  <defs>
-    <radialGradient id="g-copper" cx="34%" cy="28%" r="78%">
-      <stop offset="0" stop-color="#f3b98a"/>
-      <stop offset=".42" stop-color="#cf7a45"/>
-      <stop offset="1" stop-color="#8a3f1e"/>
-    </radialGradient>
-    <radialGradient id="g-patina" cx="28%" cy="82%" r="80%">
-      <stop offset="0" stop-color="#8fe0cb"/>
-      <stop offset=".5" stop-color="#3fa595"/>
-      <stop offset="1" stop-color="#1d6c66"/>
-    </radialGradient>
-    <clipPath id="c-disc"><circle cx="16" cy="16" r="13.6"/></clipPath>
-  </defs>
-  <!-- Mark: a copper disc with growth rings, half overtaken by a patina bloom. -->
+  <!-- Mark: a folded V of verdigris under a separate copper facet. The V takes the
+       element's color, the facet its fill, so both follow the theme. -->
   <symbol id="i-mark" viewBox="0 0 32 32">
-    <circle cx="16" cy="16" r="14.4" fill="#6f3216" opacity=".28"/>
-    <circle cx="16" cy="16" r="13.6" fill="url(#g-copper)"/>
-    <g clip-path="url(#c-disc)" fill="none" stroke="#7a3518" stroke-opacity=".38" stroke-width=".7">
-      <circle cx="16" cy="16" r="10.4"/><circle cx="16" cy="16" r="7.2"/><circle cx="16" cy="16" r="4"/>
-    </g>
-    <g clip-path="url(#c-disc)">
-      <path d="M1 19.6c3.2-3.6 6.6-1.6 9.1-4.8 2.4-3.1 6.2-2.3 7.6.7 1.5 3.3 4.4 2.6 6.8 3.7 2.8 1.2 4.5 4.3 4.5 6.8V33H1z" fill="url(#g-patina)"/>
-      <path d="M21.2 7.4c1.6-1.4 4.1-.9 4.7 1 .6 1.8-.9 3.6-2.8 3.4-1.4-.1-2.2-1-2.4-2.1-.1-.9 0-1.7.5-2.3z" fill="url(#g-patina)" opacity=".9"/>
-      <circle cx="12.4" cy="12.3" r=".9" fill="#5cc0aa"/>
-      <circle cx="25.4" cy="15.2" r=".7" fill="#5cc0aa" opacity=".85"/>
-      <circle cx="8.2" cy="15.6" r=".55" fill="#7fd3bf"/>
-    </g>
-    <path d="M7.6 9.2a11 11 0 0 1 7.2-4.6" fill="none" stroke="#fff3e6" stroke-opacity=".55" stroke-width="1.1" stroke-linecap="round"/>
+    <path fill="currentColor" d="M1 5h7l8 17 8-17h7L18 31h-4z"/>
+    <path d="M10 1h13l-3 6h-7z"/>
   </symbol>
 
   <!-- Finding type glyphs; the graph draws the same shapes. -->
@@ -68,6 +47,21 @@
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5.5" width="4" height="13" rx="1" fill="currentColor"/><rect x="13.5" y="5.5" width="4" height="13" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-review" viewBox="0 0 24 24"><path d="M12 3.5 19.5 7v5.2c0 4.3-3.1 7.4-7.5 8.6-4.4-1.2-7.5-4.3-7.5-8.6V7z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m8.8 12.2 2.3 2.3 4.3-4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M5 7h9M18 7h1M5 17h1M10 17h9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="8" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 3.8h6l-1 5.4 3.6 3.6H6.4L10 9.2zM12 12.8v7.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2M6.5 7l.9 12a1.6 1.6 0 0 0 1.6 1.5h6a1.6 1.6 0 0 0 1.6-1.5l.9-12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 6 4.5 10.5 9 15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 10.5h9.5a5 5 0 0 1 0 10H11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></symbol>
+  <symbol id="i-command" viewBox="0 0 24 24"><path d="M9 9V6.5A2.5 2.5 0 1 0 6.5 9H9zm0 0h6m-6 0v6m6-6V6.5A2.5 2.5 0 1 1 17.5 9H15zm0 0v6m0 0h-6m6 0v2.5a2.5 2.5 0 1 0 2.5-2.5H15zm-6 0v2.5A2.5 2.5 0 1 1 6.5 15H9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15.5V4.5m0 0L7.5 9M12 4.5 16.5 9M5 19.5h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="4.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5 9v9a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18V9M10 13h4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="m14.5 5.5 4 4M4.5 19.5l1-4.2L15.8 5a1.4 1.4 0 0 1 2 0l1.2 1.2a1.4 1.4 0 0 1 0 2L8.7 18.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v3.8h3.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8v4.3l2.8 1.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6.5" r="1.4" fill="currentColor"/><circle cx="15" cy="6.5" r="1.4" fill="currentColor"/><circle cx="9" cy="12" r="1.4" fill="currentColor"/><circle cx="15" cy="12" r="1.4" fill="currentColor"/><circle cx="9" cy="17.5" r="1.4" fill="currentColor"/><circle cx="15" cy="17.5" r="1.4" fill="currentColor"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 7h11M9 12h11M9 17h11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M4 7h1M4 12h1M4 17h1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
 </svg>
 
@@ -91,10 +85,26 @@
     <button type="button" class="nav-item" data-view="tasks">
       <svg class="icon" aria-hidden="true"><use href="#i-tasks"/></svg><span class="nav-label">Tasks</span><span class="count" id="count-tasks"></span>
     </button>
+    <button type="button" class="nav-item" data-view="review">
+      <svg class="icon" aria-hidden="true"><use href="#i-review"/></svg><span class="nav-label">Review</span><span class="count count-alert" id="count-review"></span>
+    </button>
     <button type="button" class="nav-item" data-view="graph">
       <svg class="icon" aria-hidden="true"><use href="#i-graph"/></svg><span class="nav-label">Graph</span>
     </button>
-    <div class="rail-foot"><span class="live" id="live" title="Live updates from the store">Live</span></div>
+    <button type="button" class="nav-item" data-view="settings">
+      <svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg><span class="nav-label">Store</span>
+    </button>
+    <div class="rail-foot">
+      <button type="button" class="rail-tool" id="palette-open" aria-label="Search and commands" aria-keyshortcuts="Control+K Meta+K">
+        <svg class="icon" aria-hidden="true"><use href="#i-command"/></svg><span class="rail-tool-label">Commands</span><kbd id="palette-kbd">Ctrl K</kbd>
+      </button>
+      <div class="rail-foot-row">
+        <span class="live" id="live" title="Live updates from the store">Live</span>
+        <button type="button" class="rail-tool theme-toggle" id="theme-toggle" aria-label="Theme: system">
+          <svg class="icon" aria-hidden="true"><use id="theme-icon" href="#i-auto"/></svg>
+        </button>
+      </div>
+    </div>
   </nav>
 
   <div class="main">
@@ -103,6 +113,8 @@
       <h1 id="title">Projects</h1>
       <span class="subtitle" id="subtitle"></span>
       <div class="top-actions">
+        <button type="button" class="btn btn-ghost top-palette" id="top-palette" aria-label="Search and commands"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
+        <button type="button" class="btn" id="new-project" hidden><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span>New project</span></button>
         <button type="button" class="btn btn-ghost" id="fit" hidden><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg><span>Fit</span></button>
         <button type="button" class="btn btn-primary" id="new-finding"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span>New finding</span></button>
       </div>
@@ -140,6 +152,7 @@
       </div>
       <div class="content">
         <div class="result-bar">
+          <label class="select-all"><input type="checkbox" id="select-all"><span class="sr-only">Select every finding shown</span></label>
           <p class="result-meta" id="findings-meta" aria-live="polite"></p>
           <div class="age-key" title="Each finding ages from fresh copper to settled verdigris over about a year">
             <span class="age-key-label">Fresh</span>
@@ -150,6 +163,15 @@
         <div id="findings-empty"></div>
         <div class="list" id="findings" role="list"></div>
       </div>
+      <div class="bulk-bar" id="bulk-bar" role="region" aria-label="Selected findings" hidden>
+        <span class="bulk-count" id="bulk-count" aria-live="polite"></span>
+        <button type="button" class="btn btn-small" id="bulk-pin"><svg class="icon" aria-hidden="true"><use href="#i-pin"/></svg><span>Pin</span></button>
+        <button type="button" class="btn btn-small" id="bulk-unpin"><span>Unpin</span></button>
+        <label class="select-wrap"><span class="sr-only">Set type of selected findings</span><select id="bulk-type" class="select select-small"></select></label>
+        <button type="button" class="btn btn-small" id="bulk-retract"><span>Retract…</span></button>
+        <button type="button" class="btn btn-small btn-danger-ghost" id="bulk-remove"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span>Remove</span></button>
+        <button type="button" class="icon-btn" id="bulk-clear" aria-label="Clear selection"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
     </section>
 
     <section class="view" id="view-tasks" aria-labelledby="title" hidden>
@@ -157,10 +179,69 @@
         <form class="toolbar-row add-task" id="add-task">
           <label class="grow input-wrap"><span class="sr-only">New task</span><input name="text" required maxlength="8000" placeholder="Add a task and press Enter" autocomplete="off"></label>
           <label class="select-wrap"><span class="sr-only">Project for the new task</span><select name="project" class="select" required></select></label>
-          <button class="btn btn-primary"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span>Add</span></button>
+          <button type="submit" class="btn btn-primary"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span>Add</span></button>
         </form>
+        <div class="toolbar-row">
+          <label class="select-wrap"><span class="sr-only">Show tasks of</span><select id="tp" class="select"></select></label>
+          <span class="toolbar-note" id="board-hint">Drag to reorder, or focus a card and press Alt with the arrow keys.</span>
+        </div>
       </div>
-      <div class="content"><div id="tasks"></div></div>
+      <div class="content"><div id="tasks" class="board-wrap"></div></div>
+      <p class="sr-only" id="board-live" aria-live="assertive"></p>
+    </section>
+
+    <section class="view" id="view-review" aria-labelledby="title" hidden>
+      <div class="toolbar">
+        <div class="toolbar-row">
+          <label class="select-wrap"><span class="sr-only">Project</span><select id="rp" class="select"></select></label>
+          <span class="toolbar-note">Findings recorded with low confidence, flagged, or in conflict with another.</span>
+        </div>
+      </div>
+      <div class="content"><div id="review" class="review-list"></div></div>
+    </section>
+
+    <section class="view" id="view-settings" aria-labelledby="title" hidden>
+      <div class="content settings">
+        <section class="panel settings-panel" aria-labelledby="st-overview">
+          <h2 class="panel-title" id="st-overview">Overview</h2>
+          <div id="store-stats" class="store-stats"></div>
+        </section>
+        <section class="panel settings-panel" aria-labelledby="st-theme">
+          <h2 class="panel-title" id="st-theme">Appearance</h2>
+          <div class="segmented" role="radiogroup" aria-label="Theme" id="theme-seg"></div>
+        </section>
+        <section class="panel settings-panel" aria-labelledby="st-config">
+          <h2 class="panel-title" id="st-config">Settings</h2>
+          <p class="panel-note">Stored in config.json at the root of the store. Hand edits are picked up too.</p>
+          <form id="config-form" class="config-form"></form>
+        </section>
+        <section class="panel settings-panel" aria-labelledby="st-import">
+          <h2 class="panel-title" id="st-import">Import a project</h2>
+          <form id="import-form" class="import-form">
+            <label class="field"><span class="field-label">Export file</span><input type="file" id="import-file" accept="application/json,.json" required class="input"></label>
+            <label class="field"><span class="field-label">Project name</span><input id="import-as" class="input" maxlength="100" pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" placeholder="Name in the file" autocomplete="off"></label>
+            <label class="check-line"><input type="checkbox" id="import-merge"><span>Merge into an existing project, skipping what it already has</span></label>
+            <p class="form-error" id="import-error" role="alert" hidden></p>
+            <div><button type="submit" class="btn btn-primary" id="import-submit"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg><span>Import</span></button></div>
+          </form>
+        </section>
+        <section class="panel settings-panel" aria-labelledby="st-archived">
+          <h2 class="panel-title" id="st-archived">Archived projects</h2>
+          <div id="archived"></div>
+        </section>
+        <section class="panel settings-panel" aria-labelledby="st-trash">
+          <div class="panel-head">
+            <h2 class="panel-title" id="st-trash">Trash</h2>
+            <button type="button" class="btn btn-small" id="prune">Clear old items</button>
+            <button type="button" class="btn btn-small btn-danger-ghost" id="empty-trash">Empty trash</button>
+          </div>
+          <div id="trash"></div>
+        </section>
+        <section class="panel settings-panel" aria-labelledby="st-sessions">
+          <h2 class="panel-title" id="st-sessions">Recent sessions</h2>
+          <div id="sessions"></div>
+        </section>
+      </div>
     </section>
 
     <section class="view view-graph" id="view-graph" aria-labelledby="title" hidden>
@@ -248,9 +329,84 @@
     </div>
     <footer class="dialog-foot">
       <button type="button" class="btn" id="finding-cancel">Cancel</button>
-      <button class="btn btn-primary" id="finding-submit">Add finding</button>
+      <button type="submit" class="btn btn-primary" id="finding-submit">Add finding</button>
     </footer>
   </form>
+</dialog>
+
+<dialog class="dialog" id="project-dialog" aria-labelledby="project-dialog-title">
+  <div class="dialog-head">
+    <h2 id="project-dialog-title">Project settings</h2>
+    <button type="button" class="icon-btn" id="project-close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div>
+  <div class="dialog-body">
+    <form id="ps-summary-form" class="field">
+      <label class="field"><span class="field-label">Summary</span>
+        <textarea id="ps-summary" class="input" rows="7" maxlength="8000" spellcheck="true"></textarea>
+        <span class="field-hint">Markdown. Shown on the project card and given to agents at the start of a session.</span>
+      </label>
+      <div><button type="submit" class="btn btn-primary" id="ps-summary-save">Save summary</button></div>
+    </form>
+    <form id="ps-rename-form" class="field">
+      <label class="field"><span class="field-label">Name</span>
+        <span class="inline-field"><input id="ps-name" class="input" required maxlength="100" pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" autocomplete="off"><button type="submit" class="btn" id="ps-rename">Rename</button></span>
+      </label>
+    </form>
+    <div class="field">
+      <span class="field-label">Move or copy</span>
+      <div class="button-row">
+        <button type="button" class="btn" id="ps-export"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>Export JSON</span></button>
+        <button type="button" class="btn" id="ps-archive"><svg class="icon" aria-hidden="true"><use href="#i-archive"/></svg><span>Archive</span></button>
+      </div>
+    </div>
+    <form id="ps-delete-form" class="field danger-zone">
+      <label class="field"><span class="field-label">Delete project</span>
+        <span class="field-hint" id="ps-delete-hint">The project goes to the trash. Type its name to confirm.</span>
+        <span class="inline-field"><input id="ps-confirm" class="input" autocomplete="off" aria-describedby="ps-delete-hint"><button type="submit" class="btn btn-danger" id="ps-delete" disabled>Delete</button></span>
+      </label>
+    </form>
+    <p class="form-error" id="ps-error" role="alert" hidden></p>
+  </div>
+</dialog>
+
+<dialog class="dialog" id="new-project-dialog" aria-labelledby="new-project-title">
+  <form id="new-project-form" method="dialog">
+    <header class="dialog-head">
+      <h2 id="new-project-title">New project</h2>
+      <button type="button" class="icon-btn" id="new-project-close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </header>
+    <div class="dialog-body">
+      <label class="field"><span class="field-label">Name</span>
+        <input id="np-name" required maxlength="100" pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" autocomplete="off" class="input" placeholder="billing">
+        <span class="field-hint">Letters, digits, dot, dash and underscore. Usually the repository folder name.</span>
+      </label>
+      <label class="field"><span class="field-label">Summary</span><textarea id="np-summary" maxlength="8000" rows="4" class="input" placeholder="What is this project?"></textarea></label>
+      <p class="form-error" id="np-error" role="alert" hidden></p>
+    </div>
+    <footer class="dialog-foot">
+      <button type="button" class="btn" id="new-project-cancel">Cancel</button>
+      <button type="submit" class="btn btn-primary" id="new-project-submit">Create project</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog class="drawer" id="drawer" aria-labelledby="drawer-title">
+  <div class="dialog-head">
+    <h2 id="drawer-title">Finding</h2>
+    <button type="button" class="icon-btn" id="drawer-close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</dialog>
+
+<dialog class="palette" id="palette" aria-label="Search and commands">
+  <div class="palette-head">
+    <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+    <input id="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list"
+      aria-label="Search findings or type a command" placeholder="Search findings or type a command" autocomplete="off" spellcheck="false">
+    <kbd>Esc</kbd>
+  </div>
+  <ul class="palette-list" id="palette-list" role="listbox" aria-label="Results"></ul>
+  <p class="palette-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>Enter</kbd> run</span><span><kbd>Esc</kbd> close</span></p>
 </dialog>
 
 <dialog class="dialog" id="action" aria-labelledby="action-title">
@@ -267,7 +423,7 @@
     </div>
     <footer class="dialog-foot">
       <button type="button" class="btn" id="cancel-action">Cancel</button>
-      <button class="btn btn-primary" id="apply-action">Apply</button>
+      <button type="submit" class="btn btn-primary" id="apply-action">Apply</button>
     </footer>
   </form>
 </dialog>

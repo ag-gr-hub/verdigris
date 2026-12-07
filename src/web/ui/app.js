@@ -4,7 +4,7 @@ import { createGraph, ageStage, stageName, ageText, dayNumber, todayNumber, dayL
 const $ = id => document.getElementById(id);
 const TYPES = ['decision', 'pitfall', 'pattern', 'bug', 'workaround', 'context'];
 const STATUSES = [['', 'All'], ['active', 'Active'], ['contradicted', 'Contradicted'], ['superseded', 'Superseded'], ['retracted', 'Retracted']];
-const TITLES = { projects: 'Projects', findings: 'Findings', tasks: 'Tasks', graph: 'Graph' };
+const TITLES = { projects: 'Projects', findings: 'Findings', tasks: 'Tasks', review: 'Review', graph: 'Graph', settings: 'Store' };
 
 // The token arrives in the fragment once; keep it out of the address bar and history.
 const token = new URLSearchParams(location.hash.slice(1)).get('t');
@@ -22,7 +22,11 @@ const api = storeClient(token, () => {
 const state = {
   view: 'projects',
   projects: [],
-  loaded: { projects: false, findings: false, tasks: false, graph: false },
+  loaded: { projects: false, findings: false, tasks: false, review: false, graph: false, settings: false },
+  selected: new Map(),
+  rows: [],
+  boardProject: '',
+  reviewProject: '',
   filters: { project: '', type: '', status: '', q: '', history: false },
   editing: null,
   focus: null,
@@ -125,14 +129,25 @@ function ageEl(day) {
 
 // ---------- feedback ----------
 
-function toast(text, kind = 'ok') {
+// The last undoable change; Ctrl+Z or the toast button runs it once.
+let lastUndo = null;
+
+function toast(text, kind = 'ok', { undo } = {}) {
   const node = el('div', { class: 'toast' + (kind === 'error' ? ' error' : ''), role: kind === 'error' ? 'alert' : 'status' },
     icon(kind === 'error' ? 'alert' : 'check'), el('span', { text }));
+  const leave = () => { node.classList.add('leaving'); setTimeout(() => node.remove(), 220); };
+  if (undo) {
+    const run = async () => {
+      if (lastUndo === run) lastUndo = null;
+      leave();
+      try { await undo(); toast('Undone'); } catch (err) { toast(err.message, 'error'); }
+      await guard(refresh, { quiet: true })();
+    };
+    lastUndo = run;
+    node.append(el('button', { type: 'button', class: 'toast-action', onclick: run, 'aria-keyshortcuts': 'Control+Z' }, icon('undo'), el('span', { text: 'Undo' })));
+  }
   $('toasts').append(node);
-  setTimeout(() => {
-    node.classList.add('leaving');
-    setTimeout(() => node.remove(), 220);
-  }, kind === 'error' ? 5000 : 2600);
+  setTimeout(leave, kind === 'error' ? 5000 : undo ? 9000 : 2600);
 }
 
 function banner(text) {
@@ -188,7 +203,7 @@ function skeletonCards(n = 6) {
 
 // ---------- navigation ----------
 
-const views = ['projects', 'findings', 'tasks', 'graph'];
+const views = ['projects', 'findings', 'tasks', 'review', 'graph', 'settings'];
 
 function navigate(next, { refreshNow = true } = {}) {
   if (locked) return;
@@ -202,6 +217,8 @@ function navigate(next, { refreshNow = true } = {}) {
     else b.removeAttribute('aria-current');
   }
   $('new-finding').hidden = !(next === 'projects' || next === 'findings');
+  $('new-project').hidden = next !== 'projects';
+  if (next !== 'findings') clearSelection();
   $('fit').hidden = next !== 'graph';
   updateSubtitle();
   if (refreshNow) return refresh();
@@ -212,6 +229,7 @@ function updateSubtitle() {
   let text = '';
   if (state.view === 'projects' && state.loaded.projects) text = plural(p.length, 'project');
   if (state.view === 'tasks' && state.loaded.projects) text = plural(p.reduce((n, x) => n + x.openTasks, 0), 'open task');
+  if (state.view === 'review' && state.loaded.projects) text = plural(p.reduce((n, x) => n + x.review, 0), 'item');
   $('subtitle').textContent = text;
 }
 
@@ -234,7 +252,13 @@ async function loadProjects() {
   const open = projects.reduce((n, p) => n + p.openTasks, 0);
   $('count-findings').textContent = findings ? String(findings) : '';
   $('count-tasks').textContent = open ? String(open) : '';
+  const review = projects.reduce((n, p) => n + (p.review || 0), 0);
+  $('count-review').textContent = review ? String(review) : '';
   setOptions($('fp'), names.map(n => [n, n]), 'All projects');
+  setOptions($('tp'), names.map(n => [n, n]), 'All projects');
+  setOptions($('rp'), names.map(n => [n, n]), 'All projects');
+  $('tp').value = names.includes(state.boardProject) ? state.boardProject : '';
+  $('rp').value = names.includes(state.reviewProject) ? state.reviewProject : '';
   setOptions($('gp'), names.map(n => [n, n]), 'All projects');
   const taskProject = $('add-task').elements.namedItem('project');
   setOptions(taskProject, names.map(n => [n, n]));
@@ -256,6 +280,8 @@ async function refresh() {
     else if (view === 'findings') await renderFindings(ticket);
     else if (view === 'tasks') await renderTasks(ticket);
     else if (view === 'graph') await renderGraph(ticket);
+    else if (view === 'review') await renderReview(ticket);
+    else if (view === 'settings') await renderSettings(ticket);
     state.loaded[view] = true;
     banner('');
   } catch (err) {
@@ -270,6 +296,8 @@ function renderLoading(view) {
   if (view === 'projects') $('projects').replaceChildren(...skeletonCards());
   if (view === 'findings') { $('findings-empty').replaceChildren(); $('findings').replaceChildren(...skeletonRows()); $('findings-meta').textContent = ''; }
   if (view === 'tasks') $('tasks').replaceChildren(el('div', { class: 'list' }, ...skeletonRows(4)));
+  if (view === 'review') $('review').replaceChildren(el('div', { class: 'list' }, ...skeletonRows(3)));
+  if (view === 'settings') $('store-stats').replaceChildren(...skeletonCards(3));
 }
 
 // ---------- projects ----------
@@ -345,12 +373,18 @@ function projectCard(p, lastDay, counts) {
   const pct = total ? Math.round((p.doneTasks / total) * 20) * 5 : 0;
   const summary = summaryText(p);
   const link = el('a', { href: '#', text: p.name, onclick: e => { e.preventDefault(); guard(() => openProject(p.name))(); } });
+  const settings = el('button', { type: 'button', class: 'icon-btn card-settings', 'aria-label': 'Settings for ' + p.name,
+    title: 'Project settings', onclick: () => openProjectSettings(p.name) }, icon('settings'));
+  const review = p.review ? el('button', { type: 'button', class: 'pill pill-copper', text: plural(p.review, 'to review', 'to review'),
+    onclick: () => { state.reviewProject = p.name; navigate('review'); } }) : null;
+  const pinned = p.pinned ? el('span', { class: 'pill', title: 'Pinned truths never decay' }, icon('pin'), el('span', { text: String(p.pinned) })) : null;
   return el('article', { class: 'card' },
     el('div', { class: 'card-head' },
       ringsMark(counts),
       el('h2', { class: 'card-title' }, link),
-      icon('chevron', 'card-chevron')),
+      settings),
     summary && el('p', { class: 'card-summary', text: summary }),
+    (review || pinned) && el('div', { class: 'card-pills' }, review, pinned),
     el('div', { class: 'stats' },
       stat(p.findings, 'Findings'), stat(counts[0], 'Fresh', counts[0] ? 'stat-new' : ''), stat(p.openTasks, 'Open tasks')),
     ageStrip(counts),
@@ -428,6 +462,8 @@ async function renderFindings(ticket) {
     : '';
   if (!rows.length) {
     const any = state.projects.some(p => p.findings > 0);
+    state.rows = [];
+    clearSelection();
     $('findings').replaceChildren();
     $('findings-empty').replaceChildren(filtered || any
       ? emptyState('search', 'No findings match', 'Try a different search, or clear the filters.',
@@ -437,7 +473,11 @@ async function renderFindings(ticket) {
     return;
   }
   $('findings-empty').replaceChildren();
+  state.rows = rows;
+  const keys = new Set(rows.map(keyOf));
+  for (const k of [...state.selected.keys()]) if (!keys.has(k)) state.selected.delete(k);
   $('findings').replaceChildren(...rows.map(findingRow));
+  syncSelection();
   if (state.focus) {
     const row = $('findings').querySelector('[data-id="' + CSS.escape(state.focus) + '"]');
     if (row) { row.classList.add('focused'); row.tabIndex = -1; row.focus(); row.scrollIntoView({ block: 'center' }); }
@@ -453,6 +493,15 @@ function statusBadge(status) {
   return status && status !== 'active' ? el('span', { class: 'badge plain s-' + status, text: status }) : null;
 }
 
+function flagBadges(f) {
+  return [
+    f.pinned ? el('span', { class: 'badge pinned', title: 'Pinned: a truth that never decays' }, icon('pin'), el('span', { text: 'pinned' })) : null,
+    f.review ? el('span', { class: 'badge plain review', title: f.confidence !== undefined ? 'Recorded with confidence ' + f.confidence : 'Flagged for review', text: 'review' }) : null,
+  ];
+}
+
+const keyOf = f => f.project + '\u0000' + f.id;
+
 function findingRow(f) {
   const dim = f.status === 'superseded' || f.status === 'retracted';
   const row = el('div', { class: 'row' + (dim ? ' dim' : '') + (f.status === 'retracted' ? ' retracted' : ''), role: 'listitem', 'data-id': f.id });
@@ -461,16 +510,20 @@ function findingRow(f) {
     : f.reason ? el('p', { class: 'row-note' }, el('b', { text: f.status === 'contradicted' ? 'Conflict: ' : 'Reason: ' }), el('span', { text: f.reason })) : null;
   const more = el('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Actions for this finding', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
     onclick: e => openMenu(e.currentTarget, f, row) }, icon('more'));
+  const pick = el('input', { type: 'checkbox', class: 'row-pick', checked: state.selected.has(keyOf(f)), 'aria-label': 'Select: ' + f.text.slice(0, 80),
+    onchange: e => { if (e.target.checked) state.selected.set(keyOf(f), f); else state.selected.delete(keyOf(f)); syncSelection(); } });
+  const open = el('button', { type: 'button', class: 'row-text', text: f.text, title: 'Details and history', onclick: () => openDrawer(f.project, f.id) });
   row.append(
-    el('div', { class: 'row-type' }, typeBadge(f.type)),
+    el('div', { class: 'row-type' }, pick, typeBadge(f.type)),
     el('div', { class: 'row-body' },
-      el('p', { class: 'row-text', text: f.text }),
+      open,
       note,
       el('div', { class: 'row-meta' },
         el('button', { type: 'button', class: 'tag', text: f.project, title: 'Show only ' + f.project, onclick: () => setFilter('project', f.project) }),
         ageEl(f.created),
         timeEl(f.created),
         statusBadge(f.status),
+        ...flagBadges(f),
         idButton(f.id))),
     el('div', { class: 'row-actions' }, more));
   return row;
@@ -532,13 +585,18 @@ function openMenu(button, f, row) {
   const item = (label, run, cls) => el('button', { type: 'button', role: 'menuitem', class: cls, text: label, tabindex: '-1',
     onclick: () => { closeMenu(); run(); } });
   const menu = $('menu');
+  const active = f.status === 'active' || f.status === 'contradicted';
   menu.replaceChildren(
+    item('Details and history', () => openDrawer(f.project, f.id)),
     item('Edit', () => startEdit(row, f)),
+    item(f.pinned ? 'Unpin' : 'Pin as truth', () => guard(() => setPinned([f], !f.pinned))()),
     item('Copy id', () => copy(f.id)),
     el('hr'),
-    item('Supersede…', () => lifecycle('Supersede', f)),
-    item('Mark contradiction…', () => lifecycle('Contradict', f)),
-    item('Retract…', () => lifecycle('Retract', f), 'danger'));
+    active ? item('Supersede…', () => lifecycle('Supersede', f)) : null,
+    active ? item('Mark contradiction…', () => lifecycle('Contradict', f)) : null,
+    f.status !== 'active' ? item('Reinstate', () => guard(() => reinstate(f))()) : null,
+    f.status !== 'retracted' ? item('Retract…', () => lifecycle('Retract', f), 'danger') : null,
+    item('Remove', () => guard(() => removeFindings([f]))(), 'danger'));
   menu.hidden = false;
   const r = button.getBoundingClientRect();
   const w = menu.offsetWidth, h = menu.offsetHeight;
@@ -578,9 +636,11 @@ const ACTIONS = {
   Supersede: { title: 'Supersede finding', related: 'Replaced by', reason: false, button: 'Supersede', done: 'Finding superseded' },
   Contradict: { title: 'Mark contradiction', related: 'Conflicts with', reason: true, button: 'Mark contradiction', done: 'Contradiction recorded' },
   Retract: { title: 'Retract finding', related: null, reason: true, button: 'Retract', done: 'Finding retracted' },
+  Reject: { title: 'Reject finding', related: null, reason: true, optional: true, button: 'Reject', done: 'Finding rejected' },
+  BulkRetract: { title: 'Retract findings', related: null, reason: true, button: 'Retract', done: 'Findings retracted' },
 };
 
-async function lifecycle(action, f) {
+async function lifecycle(action, f, opts = {}) {
   const spec = ACTIONS[action];
   if (spec.related) {
     const others = await api.json('findings?' + query({ project: f.project, history: '1', limit: '2000' }));
@@ -590,14 +650,15 @@ async function lifecycle(action, f) {
   $('related-caption').textContent = spec.related || '';
   $('related').required = Boolean(spec.related);
   $('reason-label').hidden = !spec.reason;
-  $('reason').required = spec.reason;
+  $('reason').required = spec.reason && !spec.optional;
+  $('reason').placeholder = spec.optional ? 'Optional' : '';
   $('reason').value = '';
   $('action-error').hidden = true;
   $('action-title').textContent = spec.title;
-  $('action-text').textContent = f.text;
+  $('action-text').textContent = Array.isArray(f) ? plural(f.length, 'finding') + ' selected' : f.text;
   $('apply-action').textContent = spec.button;
-  $('apply-action').className = 'btn ' + (action === 'Retract' ? 'btn-danger' : 'btn-primary');
-  pending = { action, f };
+  $('apply-action').className = 'btn ' + (action === 'Retract' || action === 'BulkRetract' || action === 'Reject' ? 'btn-danger' : 'btn-primary');
+  pending = { action, f, ...opts };
   $('action').showModal();
   (spec.related ? $('related') : $('reason')).focus();
 }
@@ -606,17 +667,28 @@ $('action-form').addEventListener('submit', guard(async e => {
   e.preventDefault();
   const { action, f } = pending;
   const id = $('related').value;
+  if (pending.closeDrawer && $('drawer').open) $('drawer').close();
   const reason = $('reason').value.trim();
   const body = action === 'Supersede' ? { byId: id } : action === 'Retract' ? { reason } : { otherId: id, reason };
+  const targets = action === 'BulkRetract' ? f : [f];
+  const done = [];
   try {
-    await api.json('findings/' + enc(f.project) + '/' + enc(f.id) + '/' + action.toLowerCase(), 'POST', body);
+    for (const t of targets) {
+      if (action === 'Reject') await api.json('review/' + enc(t.project) + '/' + enc(t.id), 'POST', { decision: 'reject', reason: reason || undefined });
+      else if (action === 'BulkRetract') await api.json('findings/' + enc(t.project) + '/' + enc(t.id) + '/retract', 'POST', { reason });
+      else await api.json('findings/' + enc(t.project) + '/' + enc(t.id) + '/' + action.toLowerCase(), 'POST', body);
+      done.push(t);
+    }
   } catch (err) {
     $('action-error').textContent = err.message;
     $('action-error').hidden = false;
-    return;
+    if (!done.length) return;
   }
   $('action').close();
-  toast(ACTIONS[action].done);
+  const undoable = action === 'Retract' || action === 'BulkRetract' || action === 'Reject';
+  toast(action === 'BulkRetract' ? 'Retracted ' + plural(done.length, 'finding') : ACTIONS[action].done,
+    'ok', undoable ? { undo: () => Promise.all(done.map(t => api.json('findings/' + enc(t.project) + '/' + enc(t.id) + '/reinstate', 'POST', {}))) } : {});
+  if (action === 'BulkRetract') clearSelection();
   await refresh();
 }));
 for (const id of ['cancel-action', 'action-close']) $(id).addEventListener('click', () => $('action').close());
@@ -679,14 +751,190 @@ $('add-finding').addEventListener('submit', guard(async e => {
 for (const id of ['finding-cancel', 'finding-close']) $(id).addEventListener('click', () => $('finding-dialog').close());
 $('new-finding').addEventListener('click', openNewFinding);
 
-// ---------- tasks ----------
+// ---------- finding operations ----------
+
+const findingPath = f => 'findings/' + enc(f.project) + '/' + enc(f.id);
+
+async function setPinned(list, pinned) {
+  for (const f of list) await api.json(findingPath(f) + '/pin', 'POST', { pinned });
+  toast((pinned ? 'Pinned ' : 'Unpinned ') + plural(list.length, 'finding'), 'ok',
+    { undo: () => Promise.all(list.map(f => api.json(findingPath(f) + '/pin', 'POST', { pinned: !pinned }))) });
+  await refresh();
+}
+
+async function reinstate(f) {
+  await api.json(findingPath(f) + '/reinstate', 'POST', {});
+  toast('Finding is active again');
+  await refresh();
+}
+
+// Removed findings go to the store's trash; undo restores them with their ids.
+async function removeFindings(list) {
+  const trash = [];
+  for (const f of list) trash.push(await api.json(findingPath(f), 'DELETE', {}));
+  for (const f of list) state.selected.delete(keyOf(f));
+  if ($('drawer').open) $('drawer').close();
+  toast('Removed ' + plural(list.length, 'finding'), 'ok',
+    { undo: async () => { for (const t of trash) await api.json('trash/' + enc(t.id) + '/restore', 'POST', {}); } });
+  await refresh();
+}
+
+async function setTypes(list, type) {
+  const before = list.map(f => [f, f.type || null]);
+  for (const f of list) await api.json(findingPath(f), 'PATCH', { type: type || null });
+  toast('Set ' + plural(list.length, 'finding') + ' to ' + (type || 'untyped'), 'ok',
+    { undo: () => Promise.all(before.map(([f, t]) => api.json(findingPath(f), 'PATCH', { type: t }))) });
+  await refresh();
+}
+
+// ---------- selection and bulk actions ----------
+
+function syncSelection() {
+  const n = state.selected.size;
+  $('bulk-bar').hidden = n === 0;
+  $('bulk-count').textContent = plural(n, 'finding') + ' selected';
+  const all = $('select-all');
+  all.checked = n > 0 && n === state.rows.length;
+  all.indeterminate = n > 0 && n < state.rows.length;
+  all.disabled = !state.rows.length;
+  for (const row of $('findings').querySelectorAll('.row')) row.classList.toggle('picked', row.querySelector('.row-pick')?.checked === true);
+}
+
+function clearSelection() {
+  state.selected.clear();
+  for (const box of $('findings').querySelectorAll('.row-pick')) box.checked = false;
+  syncSelection();
+}
+
+$('select-all').addEventListener('change', e => {
+  state.selected.clear();
+  if (e.target.checked) for (const f of state.rows) state.selected.set(keyOf(f), f);
+  for (const box of $('findings').querySelectorAll('.row-pick')) box.checked = e.target.checked;
+  syncSelection();
+});
+const picked = () => [...state.selected.values()];
+$('bulk-pin').addEventListener('click', guard(() => setPinned(picked(), true)));
+$('bulk-unpin').addEventListener('click', guard(() => setPinned(picked(), false)));
+$('bulk-remove').addEventListener('click', guard(() => removeFindings(picked())));
+$('bulk-retract').addEventListener('click', () => lifecycle('BulkRetract', picked().filter(f => f.status !== 'retracted')));
+$('bulk-clear').addEventListener('click', clearSelection);
+$('bulk-type').addEventListener('change', guard(async e => {
+  const value = e.target.value;
+  e.target.value = '-';
+  if (value === '-') return;
+  await setTypes(picked(), value);
+}));
+
+// ---------- finding drawer ----------
+
+async function openDrawer(project, id) {
+  closeMenu();
+  const body = $('drawer-body');
+  if (!$('drawer').open) {
+    body.replaceChildren(...skeletonRows(2));
+    $('drawer').showModal();
+  }
+  let data;
+  try { data = await api.json('findings/' + enc(project) + '/' + enc(id)); }
+  catch (err) { body.replaceChildren(emptyState('alert', 'Could not load this finding', err.message)); return; }
+  const f = data.finding;
+  const active = f.status === 'active' || f.status === 'contradicted';
+  const action = (label, iconName, run, cls = 'btn') =>
+    el('button', { type: 'button', class: cls, onclick: guard(run) }, iconName && icon(iconName), el('span', { text: label }));
+  const facts = [
+    ['Project', f.project], ['Recorded', fullDate(f.created) + ' · ' + ageText(daysOld(f.created))],
+    f.source && ['Source', f.source], f.confidence !== undefined && ['Confidence', String(f.confidence)], ['Id', f.id],
+  ].filter(Boolean);
+  const historyItem = h => el('li', { class: 'chain-item' + (h.id === f.id ? ' current' : '') + (h.status !== 'active' ? ' dim' : '') },
+    el('span', { class: 'chain-dot age-' + ageStage(daysOld(h.created)), 'aria-hidden': 'true' }),
+    el('div', { class: 'chain-body' },
+      h.id === f.id ? el('p', { class: 'chain-text', text: h.text }) : el('button', { type: 'button', class: 'chain-text link', text: h.text, onclick: () => openDrawer(h.project, h.id) }),
+      el('p', { class: 'chain-meta' }, timeEl(h.created), el('span', { text: ' · ' + (h.id === f.id ? 'this finding' : h.status) }))));
+  $('drawer-title').textContent = (f.type ? f.type[0].toUpperCase() + f.type.slice(1) : 'Untyped') + ' finding';
+  body.replaceChildren(...[
+    el('div', { class: 'row-meta' }, typeBadge(f.type), statusBadge(f.status), ...flagBadges(f), ageEl(f.created)),
+    el('p', { class: 'drawer-text', text: f.text }),
+    f.reason ? el('p', { class: 'row-note' }, el('b', { text: f.status === 'contradicted' ? 'Conflict: ' : 'Reason: ' }), el('span', { text: f.reason })) : null,
+    el('dl', { class: 'facts' }, ...facts.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])),
+    el('div', { class: 'button-row' },
+      action(f.pinned ? 'Unpin' : 'Pin as truth', 'pin', () => setPinned([f], !f.pinned).then(() => openDrawer(project, id))),
+      action('Edit in list', 'edit', async () => { $('drawer').close(); await openProject(f.project, f.id); const row = $('findings').querySelector('[data-id="' + CSS.escape(f.id) + '"]'); if (row) startEdit(row, f); }),
+      active ? action('Supersede…', null, () => lifecycle('Supersede', f, { closeDrawer: true })) : null,
+      f.status !== 'active' ? action('Reinstate', null, () => reinstate(f).then(() => openDrawer(project, id))) : null,
+      f.status !== 'retracted' ? action('Retract…', null, () => lifecycle('Retract', f, { closeDrawer: true }), 'btn btn-danger-ghost') : null,
+      action('Remove', 'trash', () => removeFindings([f]), 'btn btn-danger-ghost')),
+    el('section', { class: 'drawer-section', 'aria-label': 'History' },
+      el('h3', { class: 'panel-title' }, icon('history'), el('span', { text: 'History' })),
+      data.history.length > 1
+        ? el('ol', { class: 'chain' }, ...data.history.map(historyItem))
+        : el('p', { class: 'panel-note', text: 'No earlier or later versions. Superseding links findings into a chain shown here.' })),
+    data.contradicts.length ? el('section', { class: 'drawer-section', 'aria-label': 'Conflicts' },
+      el('h3', { class: 'panel-title', text: 'In conflict with' }),
+      el('ol', { class: 'chain' }, ...data.contradicts.map(historyItem)),
+      el('div', { class: 'button-row' },
+        el('button', { type: 'button', class: 'btn btn-primary', onclick: guard(async () => { await resolveReview(f, 'approve'); await openDrawer(project, id); }) }, el('span', { text: 'Keep this one' })))) : null,
+  ].filter(Boolean));
+  $('drawer-close').focus();
+}
+$('drawer-close').addEventListener('click', () => $('drawer').close());
+$('drawer').addEventListener('click', e => { if (e.target === $('drawer')) $('drawer').close(); });
+
+// ---------- review queue ----------
+
+const REASONS = { 'low-confidence': 'Low confidence', flagged: 'Flagged', contradicted: 'In conflict' };
+
+async function renderReview(ticket) {
+  const items = await api.json('review?' + query({ project: state.reviewProject }));
+  if (ticket !== state.revision) return;
+  if (!items.length) {
+    $('review').replaceChildren(emptyState('review', 'Nothing waiting for review',
+      'Findings recorded with low confidence, or that contradict another, collect here until someone keeps or rejects them.'));
+    return;
+  }
+  $('review').replaceChildren(...items.map(reviewCard));
+}
+
+async function resolveReview(f, decision) {
+  const result = await api.json('review/' + enc(f.project) + '/' + enc(f.id), 'POST', { decision });
+  toast(decision === 'approve' ? 'Kept' + (f.contradicts?.length ? '; the conflicting finding is superseded' : '') : 'Rejected', 'ok',
+    decision === 'approve' && !f.contradicts?.length ? { undo: () => api.json(findingPath(f) + '/pin', 'POST', { pinned: !!f.pinned }) } : {});
+  await refresh();
+  return result;
+}
+
+function reviewCard(item) {
+  const f = item.finding;
+  const contradicted = item.reasons.includes('contradicted');
+  return el('article', { class: 'review-card', 'aria-label': 'Review: ' + f.text.slice(0, 80) },
+    el('div', { class: 'row-meta' },
+      ...item.reasons.map(r => el('span', { class: 'badge plain reason-' + r, text: REASONS[r] || r })),
+      typeBadge(f.type), el('button', { type: 'button', class: 'tag', text: f.project, onclick: () => openProject(f.project, f.id) }),
+      ageEl(f.created), f.confidence !== undefined ? el('span', { class: 'meta-note', text: 'confidence ' + f.confidence }) : null),
+    el('button', { type: 'button', class: 'review-text', text: f.text, onclick: () => openDrawer(f.project, f.id) }),
+    item.conflicts.length ? el('div', { class: 'conflicts' },
+      el('p', { class: 'conflicts-label', text: 'In conflict with' }),
+      ...item.conflicts.map(c => el('button', { type: 'button', class: 'conflict', onclick: () => openDrawer(c.project, c.id) },
+        typeBadge(c.type), el('span', { text: c.text }))),
+      f.reason ? el('p', { class: 'row-note' }, el('b', { text: 'Reason given: ' }), el('span', { text: f.reason })) : null) : null,
+    el('div', { class: 'button-row' },
+      el('button', { type: 'button', class: 'btn btn-accent', onclick: guard(() => resolveReview(f, 'approve')) }, icon('check'),
+        el('span', { text: contradicted ? 'Keep this one' : 'Approve' })),
+      el('button', { type: 'button', class: 'btn btn-danger-ghost', onclick: () => lifecycle('Reject', f) }, el('span', { text: 'Reject…' }))));
+}
+$('rp').addEventListener('change', () => { state.reviewProject = $('rp').value; guard(refresh)(); });
+
+// ---------- tasks board ----------
+
+let boardTasks = [];
 
 async function renderTasks(ticket) {
-  const tasks = await api.json('tasks');
+  const tasks = await api.json('tasks?' + query({ project: state.boardProject }));
   if (ticket !== state.revision) return;
+  boardTasks = tasks;
   if (!tasks.length) {
     $('tasks').replaceChildren(emptyState('tasks', 'Nothing to do',
-      state.projects.length ? 'Add a task above. It stays here until you tick it off.' : 'Tasks belong to a project. Record a finding first to create one.'));
+      state.projects.length ? 'Add a task above. It stays on the board until you move it to done.' : 'Tasks belong to a project. Create a project first.',
+      state.projects.length ? null : el('button', { class: 'btn btn-primary', type: 'button', onclick: openNewProject }, icon('plus'), el('span', { text: 'New project' }))));
     return;
   }
   const groups = new Map();
@@ -698,40 +946,140 @@ async function renderTasks(ticket) {
     const openA = groups.get(a).some(t => !t.done), openB = groups.get(b).some(t => !t.done);
     return openA === openB ? a.localeCompare(b) : openA ? -1 : 1;
   });
-  $('tasks').replaceChildren(...names.map(name => taskGroup(name, groups.get(name))));
+  const focused = document.activeElement?.dataset?.taskId;
+  $('tasks').replaceChildren(...names.map(name => lane(name, groups.get(name))));
+  if (focused) $('tasks').querySelector('[data-task-id="' + CSS.escape(focused) + '"]')?.focus();
 }
 
-function taskGroup(name, tasks) {
-  const open = tasks.filter(t => !t.done).sort((a, b) => b.created.localeCompare(a.created));
+function lane(name, tasks) {
+  const open = tasks.filter(t => !t.done);
   const done = tasks.filter(t => t.done);
-  return el('section', { class: 'group', 'aria-label': name },
+  return el('section', { class: 'lane', 'aria-label': name },
     el('div', { class: 'group-head' },
       el('h2', { class: 'group-title', text: name }),
       el('span', { class: 'group-count', text: open.length ? plural(open.length, 'open task') : 'All done' })),
-    open.length ? el('div', { class: 'list', role: 'list' }, ...open.map(taskRow)) : null,
-    done.length ? el('details', { class: 'completed' },
-      el('summary', {}, icon('chevron'), el('span', { text: 'Completed (' + done.length + ')' })),
-      el('div', { class: 'list', role: 'list' }, ...done.map(taskRow))) : null);
+    el('div', { class: 'columns' },
+      column(name, 'Open', open, false),
+      column(name, 'Done', done, true)));
 }
 
-function taskRow(t) {
-  const box = el('input', { type: 'checkbox', checked: t.done, disabled: t.done, 'aria-label': (t.done ? 'Done: ' : 'Mark done: ') + t.text });
-  box.addEventListener('change', guard(async () => {
-    box.disabled = true;
-    try {
-      await api.json('tasks/' + enc(t.project) + '/' + enc(t.id) + '/done', 'POST', {});
-    } catch (err) {
-      box.checked = false;
-      box.disabled = false;
-      throw err;
-    }
-    toast('Task completed');
-    await refresh();
+function column(project, title, tasks, done) {
+  const list = el('ul', { class: 'col-list', 'aria-label': title + ' tasks in ' + project, 'data-project': project, 'data-done': String(done) });
+  list.append(...tasks.map((t, i) => taskCard(t, i, tasks.length)));
+  if (!tasks.length) list.append(el('li', { class: 'col-empty', text: done ? 'Drop a task here when it is done' : 'No open tasks' }));
+  list.addEventListener('dragover', e => {
+    if (!dragging || dragging.project !== project) return;
+    e.preventDefault();
+    const at = dropIndex(list, e.clientY);
+    for (const c of list.querySelectorAll('.drop-before, .drop-after')) c.classList.remove('drop-before', 'drop-after');
+    const cards = [...list.querySelectorAll('.task-card')];
+    if (cards[at]) cards[at].classList.add('drop-before'); else cards[cards.length - 1]?.classList.add('drop-after');
+    list.classList.add('drop-target');
+  });
+  list.addEventListener('dragleave', e => { if (!list.contains(e.relatedTarget)) clearDrop(list); });
+  list.addEventListener('drop', guard(async e => {
+    e.preventDefault();
+    clearDrop(list);
+    if (!dragging) return;
+    const t = dragging;
+    dragging = null;
+    await placeTask(t, done, dropIndex(list, e.clientY));
   }));
-  return el('div', { class: 'task' + (t.done ? ' done' : ''), role: 'listitem' },
+  return el('div', { class: 'col' + (done ? ' col-done' : '') },
+    el('h3', { class: 'col-title' }, el('span', { text: title }), el('span', { class: 'count', text: String(tasks.length) })), list);
+}
+
+function clearDrop(list) {
+  list.classList.remove('drop-target');
+  for (const c of list.querySelectorAll('.drop-before, .drop-after')) c.classList.remove('drop-before', 'drop-after');
+}
+
+function dropIndex(list, y) {
+  const cards = [...list.querySelectorAll('.task-card:not(.dragging)')];
+  const i = cards.findIndex(c => { const r = c.getBoundingClientRect(); return y < r.top + r.height / 2; });
+  return i < 0 ? cards.length : i;
+}
+
+let dragging = null;
+const taskPath = t => 'tasks/' + enc(t.project) + '/' + enc(t.id);
+
+// Moves a task to `index` within the open or done column of its project. Positions
+// on the server count every task of the project, so translate from the column.
+async function placeTask(t, done, index) {
+  if (t.done !== done) await api.json(taskPath(t), 'PATCH', { done });
+  const all = boardTasks.filter(x => x.project === t.project);
+  const rest = all.filter(x => x.id !== t.id);
+  const sameColumn = rest.filter(x => x.done === done);
+  let position;
+  if (index < sameColumn.length) position = rest.indexOf(sameColumn[index]);
+  else position = sameColumn.length ? rest.indexOf(sameColumn[sameColumn.length - 1]) + 1 : rest.length;
+  const before = all.indexOf(t);
+  if (position !== before || t.done !== done) await api.json(taskPath(t) + '/move', 'POST', { position });
+  $('board-live').textContent = t.text + ' moved to ' + (done ? 'done' : 'open') + ', position ' + (index + 1) + '.';
+  await refresh();
+}
+
+function taskCard(t, index, count) {
+  const box = el('input', { type: 'checkbox', checked: t.done, 'aria-label': (t.done ? 'Reopen: ' : 'Mark done: ') + t.text,
+    onchange: guard(async () => {
+      box.disabled = true;
+      await api.json(taskPath(t), 'PATCH', { done: !t.done });
+      toast(t.done ? 'Task reopened' : 'Task completed', 'ok', { undo: () => api.json(taskPath(t), 'PATCH', { done: t.done }) });
+      await refresh();
+    }) });
+  const card = el('li', { class: 'task-card' + (t.done ? ' done' : ''), tabindex: '0', 'data-task-id': t.id, draggable: true,
+    'aria-label': t.text + (t.done ? ', done' : '') + '. Position ' + (index + 1) + ' of ' + count + '.',
+    'aria-keyshortcuts': 'Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight Enter Delete' },
+    icon('grip', 'grip'),
     el('span', { class: 'check' }, box, icon('check')),
     el('span', { class: 'task-text', text: t.text }),
-    el('span', { class: 'task-date' }, timeEl(t.created)));
+    el('span', { class: 'task-date' }, timeEl(t.created)),
+    el('span', { class: 'task-actions' },
+      el('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Edit task', onclick: () => editTask(card, t) }, icon('edit')),
+      el('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Remove task', onclick: guard(() => removeTask(t)) }, icon('trash'))));
+  card.addEventListener('dragstart', e => { dragging = t; card.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', t.id); });
+  card.addEventListener('dragend', () => { dragging = null; card.classList.remove('dragging'); });
+  card.addEventListener('keydown', guard(async e => {
+    if (e.target !== card) return;
+    if (e.altKey && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      e.preventDefault();
+      if (e.key === 'ArrowUp' && index > 0) await placeTask(t, t.done, index - 1);
+      if (e.key === 'ArrowDown' && index < count - 1) await placeTask(t, t.done, index + 1);
+      if (e.key === 'ArrowRight' && !t.done) await placeTask(t, true, 0);
+      if (e.key === 'ArrowLeft' && t.done) await placeTask(t, false, boardTasks.filter(x => x.project === t.project && !x.done).length);
+    } else if (e.key === 'Enter') { e.preventDefault(); editTask(card, t); }
+    else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); await removeTask(t); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const cards = [...$('tasks').querySelectorAll('.task-card')];
+      cards[cards.indexOf(card) + (e.key === 'ArrowDown' ? 1 : -1)]?.focus();
+    }
+  }));
+  return card;
+}
+
+async function removeTask(t) {
+  const entry = await api.json(taskPath(t), 'DELETE', {});
+  toast('Task removed', 'ok', { undo: () => api.json('trash/' + enc(entry.id) + '/restore', 'POST', {}) });
+  await refresh();
+}
+
+function editTask(card, t) {
+  const input = el('input', { class: 'input', value: t.text, maxLength: 8000, required: true, 'aria-label': 'Task text' });
+  const cancel = () => guard(refresh)();
+  const form = el('form', { class: 'task-edit', onsubmit: guard(async e => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text || text === t.text) return cancel();
+    await api.json(taskPath(t), 'PATCH', { text });
+    toast('Task updated', 'ok', { undo: () => api.json(taskPath(t), 'PATCH', { text: t.text }) });
+    await refresh();
+  }) }, input, el('button', { class: 'btn btn-small btn-primary', text: 'Save' }), el('button', { type: 'button', class: 'btn btn-small', text: 'Cancel', onclick: cancel }));
+  input.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); cancel(); } });
+  card.draggable = false;
+  card.replaceChildren(form);
+  input.focus();
+  input.select();
 }
 
 $('add-task').addEventListener('submit', guard(async e => {
@@ -745,6 +1093,357 @@ $('add-task').addEventListener('submit', guard(async e => {
   toast('Task added to ' + project);
   await refresh();
 }));
+$('tp').addEventListener('change', () => {
+  state.boardProject = $('tp').value;
+  if (state.boardProject) $('add-task').elements.namedItem('project').value = state.boardProject;
+  guard(refresh)();
+});
+
+// ---------- projects: create and settings ----------
+
+function openNewProject() {
+  $('new-project-form').reset();
+  $('np-error').hidden = true;
+  $('new-project-dialog').showModal();
+  $('np-name').focus();
+}
+$('new-project').addEventListener('click', openNewProject);
+for (const id of ['new-project-cancel', 'new-project-close']) $(id).addEventListener('click', () => $('new-project-dialog').close());
+$('new-project-form').addEventListener('submit', guard(async e => {
+  e.preventDefault();
+  const name = $('np-name').value.trim();
+  try { await api.json('projects', 'POST', { name, summary: $('np-summary').value.trim() || undefined }); }
+  catch (err) { $('np-error').textContent = err.message; $('np-error').hidden = false; return; }
+  $('new-project-dialog').close();
+  toast('Created ' + name);
+  await refresh();
+}));
+
+let settingsFor = '';
+
+async function openProjectSettings(name) {
+  settingsFor = name;
+  const p = state.projects.find(x => x.name === name);
+  $('project-dialog-title').textContent = name;
+  $('ps-summary').value = p?.summary ?? '';
+  $('ps-name').value = name;
+  $('ps-confirm').value = '';
+  $('ps-confirm').placeholder = name;
+  $('ps-delete').disabled = true;
+  $('ps-error').hidden = true;
+  $('project-dialog').showModal();
+  $('ps-summary').focus();
+}
+
+const projectError = err => { $('ps-error').textContent = err.message; $('ps-error').hidden = false; };
+$('project-close').addEventListener('click', () => $('project-dialog').close());
+$('ps-summary-form').addEventListener('submit', guard(async e => {
+  e.preventDefault();
+  const before = state.projects.find(x => x.name === settingsFor)?.summary ?? '';
+  const name = settingsFor;
+  try { await api.json('projects/' + enc(name), 'PATCH', { summary: $('ps-summary').value }); } catch (err) { projectError(err); return; }
+  $('project-dialog').close();
+  toast('Summary saved', 'ok', { undo: () => api.json('projects/' + enc(name), 'PATCH', { summary: before }) });
+  await refresh();
+}));
+$('ps-rename-form').addEventListener('submit', guard(async e => {
+  e.preventDefault();
+  const from = settingsFor, to = $('ps-name').value.trim();
+  if (to === from) return;
+  try { await api.json('projects/' + enc(from), 'PATCH', { name: to }); } catch (err) { projectError(err); return; }
+  $('project-dialog').close();
+  if (state.filters.project === from) state.filters.project = to;
+  toast('Renamed to ' + to, 'ok', { undo: () => api.json('projects/' + enc(to), 'PATCH', { name: from }) });
+  await refresh();
+}));
+$('ps-export').addEventListener('click', guard(async () => {
+  const data = await api.json('projects/' + enc(settingsFor) + '/export');
+  download(settingsFor + '.verdigris.json', JSON.stringify(data, null, 2) + '\n');
+  toast('Exported ' + settingsFor);
+}));
+$('ps-archive').addEventListener('click', guard(async () => {
+  const name = settingsFor;
+  try { await api.json('projects/' + enc(name) + '/archive', 'POST', {}); } catch (err) { projectError(err); return; }
+  $('project-dialog').close();
+  toast('Archived ' + name, 'ok', { undo: () => api.json('projects/' + enc(name) + '/unarchive', 'POST', {}) });
+  await refresh();
+}));
+$('ps-confirm').addEventListener('input', () => { $('ps-delete').disabled = $('ps-confirm').value !== settingsFor; });
+$('ps-delete-form').addEventListener('submit', guard(async e => {
+  e.preventDefault();
+  const name = settingsFor;
+  if ($('ps-confirm').value !== name) return;
+  let entry;
+  try { entry = await api.json('projects/' + enc(name), 'DELETE', { confirm: name }); } catch (err) { projectError(err); return; }
+  $('project-dialog').close();
+  if (state.filters.project === name) state.filters.project = '';
+  toast('Deleted ' + name, 'ok', { undo: () => api.json('trash/' + enc(entry.id) + '/restore', 'POST', {}) });
+  await refresh();
+}));
+
+function download(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = el('a', { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ---------- store settings ----------
+
+async function renderSettings(ticket) {
+  const [stats, config, trash, archived, sessions] = await Promise.all([
+    api.json('stats'), api.json('config'), api.json('trash'), api.json('projects?archived=1'), api.json('sessions?limit=8'),
+  ]);
+  if (ticket !== state.revision) return;
+  const f = stats.findings;
+  $('store-stats').replaceChildren(
+    stat(stats.projects, 'Projects'), stat(f.total, 'Findings'), stat(f.byAge.fresh, 'Fresh this month', f.byAge.fresh ? 'stat-new' : ''),
+    stat(f.pinned, 'Pinned'), stat(f.review + f.byStatus.contradicted, 'To review'), stat(stats.tasks.open, 'Open tasks'),
+    stat(stats.sessions.total, 'Sessions'), stat(stats.trash, 'In trash'));
+  renderConfig(config);
+  $('archived').replaceChildren(archived.length
+    ? el('ul', { class: 'plain-list' }, ...archived.map(p => el('li', {},
+      el('span', { class: 'plain-list-text', text: p.name }),
+      el('button', { type: 'button', class: 'btn btn-small', onclick: guard(async () => {
+        await api.json('projects/' + enc(p.name) + '/unarchive', 'POST', {});
+        toast('Restored ' + p.name, 'ok', { undo: () => api.json('projects/' + enc(p.name) + '/archive', 'POST', {}) });
+        await refresh();
+      }) }, el('span', { text: 'Unarchive' })))))
+    : el('p', { class: 'panel-note', text: 'No archived projects. Archiving hides a project from search and hooks but keeps its files.' }));
+  $('empty-trash').disabled = !trash.length;
+  $('trash').replaceChildren(trash.length
+    ? el('ul', { class: 'plain-list' }, ...trash.map(t => el('li', {},
+      el('span', { class: 'badge plain', text: t.kind }),
+      el('span', { class: 'plain-list-text', text: t.label }),
+      el('span', { class: 'meta-note', text: t.project + ' · ' + relative(t.removed.slice(0, 10)) }),
+      el('button', { type: 'button', class: 'btn btn-small', onclick: guard(async () => {
+        await api.json('trash/' + enc(t.id) + '/restore', 'POST', {});
+        toast('Restored ' + t.kind);
+        await refresh();
+      }) }, icon('undo'), el('span', { text: 'Restore' })))))
+    : el('p', { class: 'panel-note', text: 'The trash is empty. Removed findings, tasks and projects wait here for ' + config.values.retentionDays + ' days.' }));
+  $('sessions').replaceChildren(sessions.length
+    ? el('ul', { class: 'plain-list' }, ...sessions.map(x => el('li', {},
+      el('span', { class: 'tag', text: x.project || 'no project' }),
+      el('span', { class: 'plain-list-text', text: x.summary || (x.ended ? 'No summary' : 'Still open') }),
+      el('span', { class: 'meta-note', text: relative(x.started.slice(0, 10)) }))))
+    : el('p', { class: 'panel-note', text: 'No sessions yet. Agents start and end them through the MCP tools.' }));
+  syncThemeControls();
+}
+
+// A live refresh must not wipe settings someone is still editing; a save or reset re-renders.
+let configSaved = false;
+function renderConfig(config) {
+  const editing = [...$('config-form').querySelectorAll('input[name]')].some(i => i.value !== i.dataset.saved);
+  if (editing && !configSaved) return;
+  configSaved = false;
+  const rows = Object.entries(config.keys).map(([key, help]) => {
+    const value = key.split('.').reduce((o, k) => o?.[k], config.values);
+    const words = Array.isArray(value);
+    const id = 'cfg-' + key.replace(/\W/g, '-');
+    const input = el('input', { id, class: 'input', name: key, value: words ? value.join(', ') : String(value),
+      inputmode: words ? undefined : 'decimal', autocomplete: 'off', 'aria-describedby': id + '-help', 'data-words': words ? '1' : undefined });
+    input.dataset.saved = input.value;
+    return el('div', { class: 'config-row' },
+      el('label', { class: 'config-key', for: id, text: key }),
+      input,
+      el('p', { class: 'field-hint', id: id + '-help', text: help }),
+      el('button', { type: 'button', class: 'btn btn-small btn-ghost', 'aria-label': 'Reset ' + key + ' to its default',
+        onclick: guard(async () => { await api.json('config', 'PATCH', { [key]: null }); configSaved = true; toast(key + ' reset'); await refresh(); }) }, el('span', { text: 'Reset' })));
+  });
+  $('config-form').replaceChildren(...rows,
+    el('p', { class: 'form-error', id: 'config-error', role: 'alert', hidden: true }),
+    el('div', {}, el('button', { type: 'submit', class: 'btn btn-primary', text: 'Save settings' })));
+}
+
+$('config-form').addEventListener('submit', guard(async e => {
+  e.preventDefault();
+  const body = {};
+  for (const input of $('config-form').querySelectorAll('input[name]')) {
+    body[input.name] = input.dataset.words ? input.value.split(/[\s,]+/).filter(Boolean) : input.value.trim();
+  }
+  try { await api.json('config', 'PATCH', body); }
+  catch (err) { $('config-error').textContent = err.message; $('config-error').hidden = false; return; }
+  configSaved = true;
+  toast('Settings saved');
+  await refresh();
+}));
+
+$('import-form').addEventListener('submit', guard(async e => {
+  e.preventDefault();
+  $('import-error').hidden = true;
+  const file = $('import-file').files[0];
+  if (!file) return;
+  let data;
+  try { data = JSON.parse(await file.text()); }
+  catch { $('import-error').textContent = 'That file is not valid JSON.'; $('import-error').hidden = false; return; }
+  let r;
+  try { r = await api.json('projects/import', 'POST', { data, as: $('import-as').value.trim() || undefined, merge: $('import-merge').checked }); }
+  catch (err) { $('import-error').textContent = err.message; $('import-error').hidden = false; return; }
+  $('import-form').reset();
+  toast('Imported ' + plural(r.findings, 'finding') + ' and ' + plural(r.tasks, 'task') + ' into ' + r.project + (r.skipped ? ', skipped ' + r.skipped : ''));
+  await refresh();
+}));
+
+$('empty-trash').addEventListener('click', guard(async () => {
+  if (!confirmInline($('empty-trash'), 'Delete for good')) return;
+  const r = await api.json('trash', 'DELETE', {});
+  toast('Deleted ' + plural(r.deleted, 'item') + ' for good');
+  await refresh();
+}));
+$('prune').addEventListener('click', guard(async () => {
+  const r = await api.json('prune', 'POST', {});
+  toast('Cleared ' + plural(r.trash, 'old trash item') + ' and ' + plural(r.sessions, 'old session'));
+  await refresh();
+}));
+
+// A destructive button asks once: the first press relabels it, the second within
+// a few seconds goes ahead.
+function confirmInline(button, label) {
+  if (button.dataset.armed) { delete button.dataset.armed; return true; }
+  const original = [...button.childNodes];
+  button.dataset.armed = '1';
+  button.replaceChildren(el('span', { text: label + '?' }));
+  setTimeout(() => { if (button.dataset.armed) { delete button.dataset.armed; button.replaceChildren(...original); } }, 4000);
+  return false;
+}
+
+// ---------- theme ----------
+
+const THEMES = [['system', 'System', 'auto'], ['light', 'Light', 'sun'], ['dark', 'Dark', 'moon']];
+
+function setTheme(choice) {
+  window.verdigrisTheme?.set(choice);
+  syncThemeControls();
+}
+
+function syncThemeControls() {
+  const choice = window.verdigrisTheme?.get() ?? 'system';
+  const [, label, iconName] = THEMES.find(t => t[0] === choice);
+  $('theme-icon').setAttribute('href', '#i-' + iconName);
+  $('theme-toggle').setAttribute('aria-label', 'Theme: ' + label + '. Change theme');
+  $('theme-toggle').title = 'Theme: ' + label;
+  for (const b of $('theme-seg').querySelectorAll('[role="radio"]')) {
+    const on = b.dataset.value === choice;
+    b.setAttribute('aria-checked', String(on));
+    b.tabIndex = on ? 0 : -1;
+  }
+}
+
+$('theme-seg').replaceChildren(...THEMES.map(([value, label, iconName]) =>
+  el('button', { type: 'button', role: 'radio', 'data-value': value, onclick: () => setTheme(value) }, icon(iconName), el('span', { text: label }))));
+radioKeys($('theme-seg'));
+$('theme-toggle').addEventListener('click', () => {
+  const i = THEMES.findIndex(t => t[0] === (window.verdigrisTheme?.get() ?? 'system'));
+  setTheme(THEMES[(i + 1) % THEMES.length][0]);
+});
+addEventListener('themechange', syncThemeControls);
+
+// ---------- command palette ----------
+
+let paletteItems = [];
+let paletteIndex = 0;
+let paletteTimer;
+let paletteTicket = 0;
+
+function commands() {
+  const go = (view, label, iconName, words) => ({ label: 'Go to ' + label, icon: iconName, words, run: () => navigate(view) });
+  const list = [
+    go('projects', 'Projects', 'projects', 'home'), go('findings', 'Findings', 'findings', 'list'), go('tasks', 'Tasks', 'tasks', 'board todo'),
+    go('review', 'Review', 'review', 'queue conflicts'), go('graph', 'Graph', 'graph', 'map'), go('settings', 'Store', 'settings', 'settings config trash import'),
+    { label: 'New finding', icon: 'plus', hint: 'N', run: openNewFinding },
+    { label: 'New project', icon: 'plus', run: openNewProject },
+    { label: 'New task', icon: 'plus', run: () => navigate('tasks').then(() => $('add-task').elements.namedItem('text').focus()) },
+    { label: 'Import a project', icon: 'upload', run: () => navigate('settings').then(() => $('import-file').focus()) },
+    { label: 'Open the trash', icon: 'trash', words: 'restore undo', run: () => navigate('settings').then(() => $('st-trash').scrollIntoView()) },
+    ...THEMES.map(([value, label, iconName]) => ({ label: 'Theme: ' + label, icon: iconName, words: 'appearance dark light', run: () => setTheme(value) })),
+  ];
+  for (const p of state.projects) {
+    list.push({ label: p.name, hint: 'project', icon: 'projects', words: 'open project', run: () => openProject(p.name) });
+    list.push({ label: 'Settings for ' + p.name, icon: 'settings', words: 'rename archive delete export summary', run: () => openProjectSettings(p.name) });
+  }
+  return list;
+}
+
+function openPalette() {
+  if (locked) return;
+  if ($('palette').open) { $('palette-input').select(); return; }
+  for (const d of document.querySelectorAll('dialog[open]')) d.close();
+  $('palette-input').value = '';
+  paletteIndex = 0;
+  updatePalette();
+  $('palette').showModal();
+  $('palette-input').focus();
+}
+
+function updatePalette(found = []) {
+  const q = $('palette-input').value.trim().toLowerCase();
+  const words = q.split(/\s+/).filter(Boolean);
+  const matches = c => words.every(w => (c.label + ' ' + (c.words || '') + ' ' + (c.hint || '')).toLowerCase().includes(w));
+  const cmds = commands().filter(matches).slice(0, q ? 8 : 12);
+  paletteItems = [...cmds, ...found];
+  if (q && !found.length) paletteItems.push({ label: 'Search findings for “' + q + '”', icon: 'search', run: () => { state.filters = { ...state.filters, q, project: '' }; syncFilterControls(); return navigate('findings'); } });
+  paletteIndex = Math.min(paletteIndex, Math.max(0, paletteItems.length - 1));
+  const list = $('palette-list');
+  let group = null;
+  const nodes = [];
+  paletteItems.forEach((c, i) => {
+    const g = c.group || 'Commands';
+    if (g !== group) { group = g; nodes.push(el('li', { role: 'presentation', class: 'palette-group', text: g })); }
+    nodes.push(el('li', { role: 'option', id: 'pal-' + i, class: 'palette-item', 'aria-selected': String(i === paletteIndex),
+      onclick: () => runPalette(i), onpointermove: () => { if (paletteIndex !== i) { paletteIndex = i; syncPalette(); } } },
+      c.glyph ? glyph(c.glyph) : icon(c.icon || 'chevron'),
+      el('span', { class: 'palette-label', text: c.label }),
+      c.hint ? el('span', { class: 'palette-hint', text: c.hint }) : null));
+  });
+  if (!paletteItems.length) nodes.push(el('li', { class: 'palette-none', role: 'presentation', text: 'Nothing matches' }));
+  list.replaceChildren(...nodes);
+  syncPalette();
+}
+
+function syncPalette() {
+  for (const n of $('palette-list').querySelectorAll('[role="option"]')) n.setAttribute('aria-selected', String(n.id === 'pal-' + paletteIndex));
+  const active = $('pal-' + paletteIndex);
+  if (active) { $('palette-input').setAttribute('aria-activedescendant', active.id); active.scrollIntoView({ block: 'nearest' }); }
+  else $('palette-input').removeAttribute('aria-activedescendant');
+}
+
+function runPalette(i) {
+  const c = paletteItems[i];
+  if (!c) return;
+  $('palette').close();
+  guard(async () => c.run())();
+}
+
+$('palette-input').addEventListener('input', () => {
+  paletteIndex = 0;
+  updatePalette();
+  clearTimeout(paletteTimer);
+  const q = $('palette-input').value.trim();
+  if (q.length < 2) return;
+  const ticket = ++paletteTicket;
+  paletteTimer = setTimeout(guard(async () => {
+    const rows = await api.json('findings?' + query({ q, limit: '8' }));
+    if (ticket !== paletteTicket || !$('palette').open) return;
+    updatePalette(rows.map(f => ({ group: 'Findings', label: f.text.length > 110 ? f.text.slice(0, 109) + '…' : f.text, hint: f.project, glyph: f.type || 'none',
+      run: () => openDrawer(f.project, f.id) })));
+  }, { quiet: true }), 120);
+});
+$('palette-input').addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (!paletteItems.length) return;
+    paletteIndex = (paletteIndex + (e.key === 'ArrowDown' ? 1 : paletteItems.length - 1)) % paletteItems.length;
+    syncPalette();
+  } else if (e.key === 'Enter') { e.preventDefault(); runPalette(paletteIndex); }
+  else if (e.key === 'Home' && !$('palette-input').value) { e.preventDefault(); paletteIndex = 0; syncPalette(); }
+});
+$('palette').addEventListener('click', e => { if (e.target === $('palette')) $('palette').close(); });
+for (const id of ['palette-open', 'top-palette']) $(id).addEventListener('click', openPalette);
+if (/Mac|iPhone|iPad/.test(navigator.platform)) $('palette-kbd').textContent = '⌘K';
+
 
 // ---------- graph ----------
 
@@ -984,7 +1683,11 @@ $('filters-toggle').addEventListener('click', () => {
 });
 
 document.addEventListener('keydown', e => {
-  if (locked || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (locked) return;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); return; }
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && lastUndo
+    && !e.target.closest('input, textarea, [contenteditable]') && !document.querySelector('dialog[open]')) { e.preventDefault(); lastUndo(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (document.querySelector('dialog[open]') || e.target.closest('input, select, textarea, [contenteditable]')) return;
   if (e.key === '/') {
     e.preventDefault();
@@ -1012,6 +1715,9 @@ async function watch() {
 
 buildFilterControls();
 buildNewTypeChips();
+setOptions($('bulk-type'), [['', 'Untyped'], ...TYPES.map(t => [t, t])], 'Set type…');
+$('bulk-type').options[0].value = '-';
+syncThemeControls();
 syncFilterControls();
 navigate('projects', { refreshNow: false });
 guard(async () => { await refresh(); await watch(); }, { quiet: true })();

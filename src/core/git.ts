@@ -76,3 +76,11 @@ export function gitPush(root: string): boolean {
   else run(root, ['push', '--quiet', '--set-upstream', run(root, ['remote']).split('\n')[0]!.trim(), branch]);
   return true;
 }
+
+// Read-only summary for status output. Never throws.
+export function gitState(root: string): { repo: boolean; clean: boolean; remote: boolean } {
+  if (!isGitRepo(root)) return { repo: false, clean: true, remote: false };
+  try {
+    return { repo: true, clean: !run(root, ['status', '--porcelain']).trim(), remote: gitHasRemote(root) };
+  } catch { return { repo: true, clean: false, remote: false }; }
+}

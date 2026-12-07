@@ -6,7 +6,7 @@
 
 import {
   accessSync, chmodSync, closeSync, constants, existsSync, mkdirSync, openSync, readdirSync, readFileSync,
-  realpathSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync,
+  realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync,
 } from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
 import { homedir, hostname } from 'node:os';
@@ -24,11 +24,14 @@ const TASKS_FILE = 'tasks.md';
 const SUMMARY_FILE = 'summary.md';
 const SESSIONS_DIR = '.sessions';
 const INDEX_FILE = '.index.db';
-const SCHEMA_VERSION = '2';
-export const STORE_GITIGNORE_LINES: readonly string[] = ['.index.db', '.index.db-*', '*.lock', '.sessions/*.lock', '*.tmp'];
+const CONFIG_FILE = 'config.json';
+const TRASH_DIR = '.trash';
+const ARCHIVE_DIR = '.archive';
+const SCHEMA_VERSION = '3';
+export const STORE_GITIGNORE_LINES: readonly string[] = ['.index.db', '.index.db-*', '*.lock', '.sessions/*.lock', '*.tmp', '.trash/'];
 
 export class VerdigrisError extends Error {
-  code: 'NOT_FOUND' | 'INVALID' | 'LOCKED';
+  code: 'NOT_FOUND' | 'INVALID' | 'LOCKED' | 'CONFLICT';
   constructor(code: VerdigrisError['code'], message: string) {
     super(message);
     this.name = 'VerdigrisError';
@@ -38,7 +41,7 @@ export class VerdigrisError extends Error {
 
 // ---------- small helpers ----------
 
-export function newId(prefix: 'f' | 't' | 's', taken?: Set<string>): string {
+export function newId(prefix: 'f' | 't' | 's' | 'x', taken?: Set<string>): string {
   for (;;) {
     const id = prefix + randomBytes(4).toString('hex');
     if (!taken || !taken.has(id)) return id;
@@ -213,7 +216,7 @@ export function formatMeta(m: Meta, order: string[]): string {
 
 const DATE_HEADING = /^##\s+(\d{4}-\d{2}-\d{2})\s*$/;
 const BULLET = /^- (?:\[([A-Za-z]+)\]\s+)?(.*?)(?:\s*<!--(.*?)-->)?\s*$/;
-const FINDING_META_ORDER = ['id', 'source', 'status', 'supersededBy', 'contradicts', 'reason', 'date'];
+const FINDING_META_ORDER = ['id', 'source', 'status', 'supersededBy', 'contradicts', 'reason', 'pinned', 'review', 'confidence', 'date'];
 
 interface ParsedFinding { finding: Finding; line: number; meta: Meta; tag?: string }
 
@@ -293,6 +296,14 @@ export function parseFindings(project: string, content: string, today = isoDate(
     if (meta.get('source')) finding.source = meta.get('source');
     if (meta.get('supersededBy')) finding.supersededBy = meta.get('supersededBy');
     if (meta.get('reason')) finding.reason = meta.get('reason');
+    if (meta.size > 1) {
+      const others = meta.get('contradicts')?.split(',').filter(Boolean);
+      if (others?.length) finding.contradicts = others;
+      if (meta.get('pinned') === '1') finding.pinned = true;
+      if (meta.get('review') === 'pending') finding.review = true;
+      const confidence = meta.has('confidence') ? Number(meta.get('confidence')) : NaN;
+      if (confidence >= 0 && confidence <= 1) finding.confidence = confidence;
+    }
     out.push({ finding, line: i, meta, tag });
   });
   return out;
@@ -305,6 +316,9 @@ function formatFindingLine(f: Finding, meta: Meta, needsDate: boolean): string {
   if (f.source) m.set('source', f.source); else m.delete('source');
   if (f.supersededBy) m.set('supersededBy', f.supersededBy); else m.delete('supersededBy');
   if (f.reason) m.set('reason', f.reason); else m.delete('reason');
+  if (f.pinned) m.set('pinned', '1'); else m.delete('pinned');
+  if (f.review) m.set('review', 'pending'); else m.delete('review');
+  if (f.confidence !== undefined) m.set('confidence', String(f.confidence)); else m.delete('confidence');
   if (needsDate) m.set('date', f.created);
   const tag = f.type ? `[${f.type}] ` : '';
   return `- ${tag}${escapeLead(f.text)} <!-- ${formatMeta(m, FINDING_META_ORDER)} -->`;
@@ -438,13 +452,132 @@ export function graphTerms(text: string): Set<string> {
   return out;
 }
 
+// ---------- config ----------
+
+export interface StoreConfig {
+  retentionDays: number;
+  reviewBelow: number;
+  hook: { scoreFloor: number; maxResults: number };
+  keywords: { stop: string[]; minLength: number };
+}
+
+export const DEFAULT_CONFIG: StoreConfig = {
+  retentionDays: 30,
+  reviewBelow: 0.5,
+  hook: { scoreFloor: 0.05, maxResults: 4 },
+  keywords: { stop: [], minLength: 3 },
+};
+
+interface ConfigKey { kind: 'int' | 'number' | 'words'; min?: number; max?: number; help: string }
+
+export const CONFIG_KEYS: Readonly<Record<string, ConfigKey>> = {
+  retentionDays: { kind: 'int', min: 1, max: 3650, help: 'Days removed items stay in the trash and ended sessions are kept.' },
+  reviewBelow: { kind: 'number', min: 0, max: 1, help: 'Findings recorded with a lower confidence wait in the review queue.' },
+  'hook.scoreFloor': { kind: 'number', min: 0, max: 1, help: 'Lowest search score the prompt hook will inject.' },
+  'hook.maxResults': { kind: 'int', min: 1, max: 10, help: 'Most findings the prompt hook injects at once.' },
+  'keywords.stop': { kind: 'words', help: 'Extra words the prompt hook never searches for.' },
+  'keywords.minLength': { kind: 'int', min: 2, max: 12, help: 'Shortest prompt word the hook searches for.' },
+};
+
+function configGet(c: StoreConfig, key: string): unknown {
+  return key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], c);
+}
+
+function configPut(c: Record<string, unknown>, key: string, value: unknown): void {
+  const parts = key.split('.');
+  let o = c;
+  for (const k of parts.slice(0, -1)) {
+    if (!o[k] || typeof o[k] !== 'object' || Array.isArray(o[k])) o[k] = {};
+    o = o[k] as Record<string, unknown>;
+  }
+  if (value === undefined) delete o[parts[parts.length - 1]!];
+  else o[parts[parts.length - 1]!] = value;
+}
+
+// Accepts typed values from JSON and strings from the command line.
+export function parseConfigValue(key: string, value: unknown): unknown {
+  const spec = CONFIG_KEYS[key];
+  if (!spec) throw new VerdigrisError('INVALID', `unknown config key: ${key}. Known keys: ${Object.keys(CONFIG_KEYS).join(', ')}`);
+  if (spec.kind === 'words') {
+    const list = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[\s,]+/) : null;
+    if (!list || list.some((w) => typeof w !== 'string')) throw new VerdigrisError('INVALID', `${key} must be a list of words`);
+    const words = [...new Set((list as string[]).map((w) => w.trim().toLowerCase()).filter(Boolean))];
+    if (words.length > 500 || words.some((w) => w.length > 64)) throw new VerdigrisError('INVALID', `${key} allows up to 500 words of 64 characters`);
+    return words;
+  }
+  const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : NaN;
+  const ok = Number.isFinite(n) && (spec.kind === 'number' || Number.isInteger(n)) && n >= spec.min! && n <= spec.max!;
+  if (!ok) {
+    const what = spec.kind === 'int' ? 'a whole number' : 'a number';
+    throw new VerdigrisError('INVALID', `${key} must be ${what} from ${spec.min} to ${spec.max}`);
+  }
+  return n;
+}
+
+function normaliseConfig(raw: unknown): StoreConfig {
+  const out = structuredClone(DEFAULT_CONFIG) as unknown as Record<string, unknown>;
+  if (raw === undefined) return out as unknown as StoreConfig;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new VerdigrisError('INVALID', `${CONFIG_FILE} must hold a JSON object`);
+  for (const key of Object.keys(CONFIG_KEYS)) {
+    const v = configGet(raw as StoreConfig, key);
+    if (v !== undefined) configPut(out, key, parseConfigValue(key, v));
+  }
+  return out as unknown as StoreConfig;
+}
+
+// ---------- trash, export, stats ----------
+
+export interface TrashEntry { id: string; kind: 'finding' | 'task' | 'project'; project: string; label: string; removed: string }
+
+interface TrashRecord extends TrashEntry {
+  finding?: Finding; meta?: [string, string][];
+  task?: Task; position?: number;
+}
+
+export interface ProjectExport {
+  format: 'verdigris-project';
+  version: 1;
+  project: string;
+  exported: string;
+  summary: string;
+  findings: Finding[];
+  tasks: Task[];
+}
+
+export interface ImportResult { project: string; findings: number; tasks: number; skipped: number }
+
+export interface ReviewItem { finding: Finding; reasons: ('low-confidence' | 'flagged' | 'contradicted')[]; conflicts: Finding[] }
+
+export interface FindingHistory { finding: Finding; history: Finding[]; contradicts: Finding[] }
+
+export interface StoreStats {
+  projects: number;
+  archived: number;
+  findings: {
+    total: number;
+    byStatus: Record<FindingStatus, number>;
+    byType: Record<FindingType | 'untyped', number>;
+    pinned: number;
+    review: number;
+    byAge: { fresh: number; recent: number; weathering: number; settled: number };
+    oldest?: string;
+    newest?: string;
+  };
+  tasks: { open: number; done: number };
+  sessions: { total: number; open: number };
+  trash: number;
+}
+
+const ID_PATTERN = { f: /^f[0-9a-f]{8}$/, t: /^t[0-9a-f]{8}$/ };
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
 // ---------- store ----------
 
 export interface OpenStoreOptions { now?: () => Date }
 
 interface IndexRow {
   body: string; project: string; kind: SearchHit['kind']; id: string;
-  type: string; status: string; created: string;
+  type: string; status: string; created: string; pinned: string;
 }
 
 export class VerdigrisStore implements Store {
@@ -541,8 +674,18 @@ export class VerdigrisStore implements Store {
     return this.projectFile(project, FINDINGS_FILE);
   }
 
-  addFinding(project: string, text: string, opts: { type?: FindingType; source?: string } = {}): Finding {
+  // A confidence below the configured reviewBelow, or review: true, puts the
+  // finding in the review queue.
+  addFinding(project: string, text: string, opts: { type?: FindingType; source?: string; confidence?: number; review?: boolean } = {}): Finding {
     if (opts.type && !FINDING_TYPES.includes(opts.type)) throw new VerdigrisError('INVALID', `unknown finding type: ${opts.type}`);
+    const c = opts.confidence;
+    if (c !== undefined && !(typeof c === 'number' && c >= 0 && c <= 1)) throw new VerdigrisError('INVALID', 'confidence must be a number from 0 to 1');
+    let review = opts.review === true;
+    if (c !== undefined && !review) {
+      let floor = DEFAULT_CONFIG.reviewBelow;
+      try { floor = this.config().reviewBelow; } catch { /* a broken config keeps the default */ }
+      review = c < floor;
+    }
     const clean = cleanText(text);
     const source = opts.source ? opts.source.replace(/\s+/g, '-').slice(0, 100) : undefined;
     this.ensureProjectDir(project);
@@ -560,6 +703,8 @@ export class VerdigrisStore implements Store {
       };
       if (opts.type) finding.type = opts.type;
       if (source) finding.source = source;
+      if (review) finding.review = true;
+      if (c !== undefined) finding.confidence = Math.round(c * 1000) / 1000;
       const l = splitLines(content);
       insertUnderDate(l, today, formatFindingLine(finding, new Map(), false));
       writeFileAtomic(path, joinLines(l));
@@ -634,6 +779,7 @@ export class VerdigrisStore implements Store {
     this.updateFindings(project, [id], (f, meta) => {
       f.status = 'superseded';
       f.supersededBy = byId;
+      delete f.contradicts;
       meta.delete('contradicts');
     });
   }
@@ -656,7 +802,8 @@ export class VerdigrisStore implements Store {
       f.reason = r;
       const others = new Set((meta.get('contradicts') ?? '').split(',').filter(Boolean));
       others.add(f.id === id ? otherId : id);
-      meta.set('contradicts', [...others].sort().join(','));
+      f.contradicts = [...others].sort();
+      meta.set('contradicts', f.contradicts.join(','));
     });
   }
 
@@ -859,6 +1006,567 @@ export class VerdigrisStore implements Store {
     });
   }
 
+  // ---- projects ----
+
+  private hasProject(name: string): boolean {
+    checkProject(name);
+    try { return statSync(this.projectDir(name)).isDirectory(); } catch { return false; }
+  }
+
+  private requireProject(name: string): void {
+    if (!this.hasProject(name)) throw new VerdigrisError('NOT_FOUND', `project not found: ${name}`);
+  }
+
+  setSummary(project: string, text: string): void {
+    checkLength(text, 'summary');
+    this.requireProject(project);
+    const s = this.projectFile(project, SUMMARY_FILE);
+    const body = text.trim() ? text.replace(/\r\n/g, '\n').replace(/\s+$/, '') + '\n' : `# ${project}\n`;
+    withLock(s, () => writeFileAtomic(s, body));
+  }
+
+  private archiveDir(name?: string): string {
+    const dir = join(this.root, ARCHIVE_DIR);
+    if (name === undefined) return this.inStore(dir);
+    checkProject(name);
+    return this.inStore(join(dir, name));
+  }
+
+  listArchived(): string[] {
+    try {
+      return readdirSync(this.archiveDir(), { withFileTypes: true })
+        .filter((e) => e.isDirectory() && validProjectName(e.name)).map((e) => e.name).sort();
+    } catch { return []; }
+  }
+
+  // The first line of each file names the project; keep it in step on rename.
+  private retitle(dir: string, from: string, to: string): void {
+    for (const [file, head] of [[FINDINGS_FILE, ' findings'], [TASKS_FILE, ' tasks'], [SUMMARY_FILE, '']] as const) {
+      const path = this.inStore(join(dir, file));
+      const content = readText(path);
+      if (content === undefined) continue;
+      const l = splitLines(content);
+      if (l.lines[0] === `# ${from}${head}`) {
+        l.lines[0] = `# ${to}${head}`;
+        writeFileAtomic(path, joinLines(l));
+      }
+    }
+  }
+
+  renameProject(from: string, to: string): void {
+    this.requireProject(from);
+    checkProject(to);
+    if (from === to) return;
+    if (this.hasProject(to) || existsSync(join(this.root, to))) throw new VerdigrisError('CONFLICT', `a project named ${to} already exists`);
+    renameSync(this.projectDir(from), this.projectDir(to));
+    this.retitle(this.projectDir(to), from, to);
+    for (const rec of this.listSessions()) {
+      if (rec.project !== from) continue;
+      const path = this.sessionFile(rec.id);
+      withLock(path, () => {
+        const raw = readText(path);
+        if (raw === undefined) return;
+        const cur = JSON.parse(raw) as SessionRecord;
+        cur.project = to;
+        writeFileAtomic(path, `${JSON.stringify(cur, null, 2)}\n`);
+      });
+    }
+  }
+
+  // Archived projects keep their files but leave search, hooks and the viewer.
+  archiveProject(name: string): void {
+    this.requireProject(name);
+    const target = this.archiveDir(name);
+    if (existsSync(target)) throw new VerdigrisError('CONFLICT', `an archived project named ${name} already exists`);
+    mkdirSync(dirname(target), { recursive: true });
+    renameSync(this.projectDir(name), target);
+  }
+
+  unarchiveProject(name: string): void {
+    const source = this.archiveDir(name);
+    if (!existsSync(source)) throw new VerdigrisError('NOT_FOUND', `no archived project named ${name}`);
+    if (this.hasProject(name) || existsSync(join(this.root, name))) throw new VerdigrisError('CONFLICT', `a project named ${name} already exists`);
+    renameSync(source, this.projectDir(name));
+  }
+
+  // Moves the whole project to the trash, from where restoreTrash brings it back.
+  deleteProject(name: string): TrashEntry {
+    this.requireProject(name);
+    const findings = this.getFindings(name).length;
+    const entry = this.newTrash('project', name, `${name} (${findings} ${findings === 1 ? 'finding' : 'findings'})`);
+    const dir = this.trashPath(entry.id);
+    mkdirSync(dir, { recursive: true });
+    renameSync(this.projectDir(name), join(dir, 'files'));
+    this.writeTrash({ ...entry });
+    return entry;
+  }
+
+  // ---- findings: pin, review, history, removal ----
+
+  setPinned(project: string, id: string, pinned: boolean): Finding {
+    let out: Finding | undefined;
+    this.updateFindings(project, [id], (f) => {
+      if (pinned) f.pinned = true; else delete f.pinned;
+      out = { ...f };
+    });
+    return out!;
+  }
+
+  // Drops this id from the partners' contradiction lists; a partner left with
+  // none is active again.
+  private releaseContradictions(project: string, id: string): void {
+    const partners = this.getFindings(project).filter((f) => f.contradicts?.includes(id)).map((f) => f.id);
+    if (!partners.length) return;
+    this.updateFindings(project, partners, (f, meta) => {
+      const rest = (meta.get('contradicts') ?? '').split(',').filter((x) => x && x !== id);
+      if (rest.length) { meta.set('contradicts', rest.join(',')); f.contradicts = rest; return; }
+      meta.delete('contradicts');
+      delete f.contradicts;
+      if (f.status === 'contradicted') { f.status = 'active'; delete f.reason; }
+    });
+  }
+
+  // Undoes supersede, retract and contradict: the finding is active again.
+  reinstate(project: string, id: string): Finding {
+    let out: Finding | undefined;
+    this.updateFindings(project, [id], (f, meta) => {
+      f.status = 'active';
+      delete f.supersededBy;
+      delete f.reason;
+      delete f.contradicts;
+      meta.delete('contradicts');
+      out = { ...f };
+    });
+    this.releaseContradictions(project, id);
+    return out!;
+  }
+
+  reviewQueue(project?: string): ReviewItem[] {
+    const projects = project === undefined ? this.listProjects() : (this.requireProject(project), [project]);
+    const out: ReviewItem[] = [];
+    for (const p of projects) {
+      const all = this.getFindings(p);
+      const byId = new Map(all.map((f) => [f.id, f]));
+      for (const f of all) {
+        if (f.status === 'superseded' || f.status === 'retracted') continue;
+        const reasons: ReviewItem['reasons'] = [];
+        if (f.review) reasons.push(f.confidence !== undefined ? 'low-confidence' : 'flagged');
+        if (f.status === 'contradicted') reasons.push('contradicted');
+        if (!reasons.length) continue;
+        const conflicts = (f.contradicts ?? []).map((x) => byId.get(x)).filter((x): x is Finding => !!x);
+        out.push({ finding: f, reasons, conflicts });
+      }
+    }
+    return out;
+  }
+
+  // approve: keep it. A contradicted finding wins, and the findings it conflicts
+  // with are superseded by it. reject: retract it with the reason.
+  resolveReview(project: string, id: string, decision: 'approve' | 'reject', reason?: string): Finding {
+    const f = this.getFinding(project, id);
+    if (!f) throw new VerdigrisError('NOT_FOUND', `finding ${id} not found in ${project}`);
+    if (decision === 'reject') {
+      this.retract(project, id, reason?.trim() || 'Rejected in review');
+      this.updateFindings(project, [id], (x, meta) => { delete x.review; delete x.contradicts; meta.delete('contradicts'); });
+      this.releaseContradictions(project, id);
+      return this.getFinding(project, id)!;
+    }
+    if (decision !== 'approve') throw new VerdigrisError('INVALID', `unknown review decision: ${String(decision)}`);
+    const losers = (f.contradicts ?? []).filter((x) => this.getFinding(project, x));
+    this.updateFindings(project, [id], (x, meta) => {
+      delete x.review;
+      if (x.status === 'contradicted') { x.status = 'active'; delete x.reason; }
+      delete x.contradicts;
+      meta.delete('contradicts');
+    });
+    for (const other of losers) {
+      const o = this.getFinding(project, other)!;
+      if (o.status === 'superseded' || o.status === 'retracted') continue;
+      this.supersede(project, other, id);
+      this.releaseContradictions(project, other);
+    }
+    return this.getFinding(project, id)!;
+  }
+
+  // Every finding linked to this one through supersede, oldest first, and the
+  // findings it is in conflict with.
+  findingHistory(project: string, id: string): FindingHistory {
+    const all = this.getFindings(project);
+    const finding = all.find((f) => f.id === id);
+    if (!finding) throw new VerdigrisError('NOT_FOUND', `finding ${id} not found in ${project}`);
+    const byId = new Map(all.map((f) => [f.id, f]));
+    const order = new Map(all.map((f, i) => [f.id, i]));
+    const seen = new Set([id]);
+    const queue = [id];
+    while (queue.length) {
+      const cur = byId.get(queue.pop()!)!;
+      const next = [cur.supersededBy, ...all.filter((f) => f.supersededBy === cur.id).map((f) => f.id)];
+      for (const n of next) if (n && byId.has(n) && !seen.has(n)) { seen.add(n); queue.push(n); }
+    }
+    const history = [...seen].map((x) => byId.get(x)!)
+      .sort((a, b) => a.created.localeCompare(b.created) || order.get(a.id)! - order.get(b.id)!);
+    const contradicts = (finding.contradicts ?? []).map((x) => byId.get(x)).filter((x): x is Finding => !!x);
+    return { finding, history, contradicts };
+  }
+
+  removeFinding(project: string, id: string): TrashEntry {
+    const path = this.findingsPath(project);
+    if (!existsSync(path)) throw new VerdigrisError('NOT_FOUND', `project not found: ${project}`);
+    return withLock(path, () => {
+      const content = readText(path) ?? '';
+      const p = parseFindings(project, content, this.today()).find((x) => x.finding.id === id);
+      if (!p) throw new VerdigrisError('NOT_FOUND', `finding ${id} not found in ${project}`);
+      const entry = this.newTrash('finding', project, p.finding.text);
+      this.writeTrash({ ...entry, finding: p.finding, meta: [...p.meta].filter(([k]) => k !== 'date') });
+      const l = splitLines(content);
+      l.lines.splice(p.line, 1);
+      writeFileAtomic(path, joinLines(l));
+      return entry;
+    });
+  }
+
+  // ---- tasks: edit, reopen, remove, reorder ----
+
+  private editTasks<T>(project: string, fn: (parsed: ParsedTask[], l: Lines) => T): T {
+    const path = this.tasksPath(project);
+    if (!existsSync(path)) throw new VerdigrisError('NOT_FOUND', `project not found: ${project}`);
+    return withLock(path, () => {
+      const content = readText(path) ?? '';
+      const l = splitLines(content);
+      const out = fn(parseTasks(project, content, this.today()), l);
+      const next = joinLines(l);
+      if (next !== content) writeFileAtomic(path, next);
+      return out;
+    });
+  }
+
+  private findTask(parsed: ParsedTask[], project: string, id: string): ParsedTask {
+    const p = parsed.find((x) => x.task.id === id);
+    if (!p) throw new VerdigrisError('NOT_FOUND', `task ${id} not found in ${project}`);
+    return p;
+  }
+
+  updateTask(project: string, id: string, patch: { text?: string; done?: boolean }): Task {
+    const text = patch.text === undefined ? undefined : cleanText(patch.text);
+    return this.editTasks(project, (parsed, l) => {
+      const p = this.findTask(parsed, project, id);
+      if (text !== undefined) p.task.text = text;
+      if (patch.done === true && !p.task.done) { p.task.done = true; p.meta.set('done', this.today()); }
+      if (patch.done === false) { p.task.done = false; p.meta.delete('done'); }
+      l.lines[p.line] = formatTaskLine(p.task, p.meta);
+      return { ...p.task };
+    });
+  }
+
+  reopenTask(project: string, id: string): Task {
+    return this.updateTask(project, id, { done: false });
+  }
+
+  removeTask(project: string, id: string): TrashEntry {
+    return this.editTasks(project, (parsed, l) => {
+      const p = this.findTask(parsed, project, id);
+      const entry = this.newTrash('task', project, p.task.text);
+      this.writeTrash({ ...entry, task: p.task, meta: [...p.meta], position: parsed.indexOf(p) });
+      l.lines.splice(p.line, 1);
+      return entry;
+    });
+  }
+
+  // Position counts tasks only, from 0; other lines stay where they are.
+  moveTask(project: string, id: string, position: number): Task[] {
+    if (!Number.isInteger(position) || position < 0) throw new VerdigrisError('INVALID', 'position must be a whole number from 0');
+    this.editTasks(project, (parsed, l) => {
+      const p = this.findTask(parsed, project, id);
+      const line = l.lines[p.line]!;
+      const rest = parsed.filter((x) => x !== p);
+      const to = Math.min(position, rest.length);
+      l.lines.splice(p.line, 1);
+      const shift = (n: number) => (n > p.line ? n - 1 : n);
+      const at = to < rest.length ? shift(rest[to]!.line) : rest.length ? shift(rest[rest.length - 1]!.line) + 1 : p.line;
+      l.lines.splice(at, 0, line);
+    });
+    return this.getTasks(project);
+  }
+
+  // ---- trash ----
+
+  private trashPath(id: string, ext = ''): string {
+    if (!/^x[0-9a-f]{8}$/.test(id)) throw new VerdigrisError('INVALID', `invalid trash id: ${id}`);
+    return this.inStore(join(this.root, TRASH_DIR, id + ext));
+  }
+
+  private newTrash(kind: TrashEntry['kind'], project: string, label: string): TrashEntry {
+    this.ensureRoot();
+    const taken = new Set(this.listTrash().map((e) => e.id));
+    const short = label.length > 120 ? `${label.slice(0, 119)}…` : label;
+    return { id: newId('x', taken), kind, project, label: short, removed: this.now().toISOString() };
+  }
+
+  private writeTrash(rec: TrashRecord): void {
+    writeFileAtomic(this.trashPath(rec.id, '.json'), `${JSON.stringify(rec, null, 2)}\n`);
+  }
+
+  private readTrash(id: string): TrashRecord {
+    const raw = readText(this.trashPath(id, '.json'));
+    if (raw === undefined) throw new VerdigrisError('NOT_FOUND', `nothing in the trash with id ${id}`);
+    return JSON.parse(raw) as TrashRecord;
+  }
+
+  listTrash(): TrashEntry[] {
+    let names: string[];
+    try { names = readdirSync(this.inStore(join(this.root, TRASH_DIR))); } catch { return []; }
+    const out: TrashEntry[] = [];
+    for (const n of names) {
+      const m = /^(x[0-9a-f]{8})\.json$/.exec(n);
+      if (!m) continue;
+      try {
+        const { id, kind, project, label, removed } = this.readTrash(m[1]!);
+        out.push({ id, kind, project, label, removed });
+      } catch { /* unreadable entry */ }
+    }
+    return out.sort((a, b) => b.removed.localeCompare(a.removed) || a.id.localeCompare(b.id));
+  }
+
+  restoreTrash(id: string): TrashEntry {
+    const rec = this.readTrash(id);
+    const { kind, project, label, removed } = rec;
+    if (kind === 'project') {
+      if (this.hasProject(project) || existsSync(join(this.root, project))) {
+        throw new VerdigrisError('CONFLICT', `a project named ${project} already exists`);
+      }
+      renameSync(join(this.trashPath(id), 'files'), this.projectDir(project));
+    } else if (kind === 'finding') {
+      this.requireProject(project);
+      const f = rec.finding!;
+      const path = this.findingsPath(project);
+      withLock(path, () => {
+        const content = readText(path) ?? `# ${project} findings\n`;
+        if (parseFindings(project, content, this.today()).some((x) => x.finding.id === f.id)) {
+          throw new VerdigrisError('CONFLICT', `finding ${f.id} is already in ${project}`);
+        }
+        const l = splitLines(content);
+        insertUnderDate(l, f.created, formatFindingLine(f, new Map(rec.meta ?? []), false));
+        writeFileAtomic(path, joinLines(l));
+      });
+    } else if (kind === 'task') {
+      this.requireProject(project);
+      const t = rec.task!;
+      this.editTasks(project, (parsed, l) => {
+        if (parsed.some((x) => x.task.id === t.id)) throw new VerdigrisError('CONFLICT', `task ${t.id} is already in ${project}`);
+        const line = formatTaskLine(t, new Map(rec.meta ?? []));
+        const at = parsed[rec.position ?? parsed.length];
+        if (at) l.lines.splice(at.line, 0, line);
+        else if (parsed.length) l.lines.splice(parsed[parsed.length - 1]!.line + 1, 0, line);
+        else {
+          while (l.lines.length && !l.lines[l.lines.length - 1]!.trim()) l.lines.pop();
+          l.lines.push('', line, '');
+        }
+      });
+    } else throw new VerdigrisError('INVALID', `unknown trash entry kind: ${String(kind)}`);
+    this.dropTrash(id);
+    return { id, kind, project, label, removed };
+  }
+
+  private dropTrash(id: string): void {
+    rmSync(this.trashPath(id), { recursive: true, force: true });
+    rmSync(this.trashPath(id, '.json'), { force: true });
+  }
+
+  emptyTrash(): number {
+    const all = this.listTrash();
+    for (const e of all) this.dropTrash(e.id);
+    return all.length;
+  }
+
+  // Removes trash entries and ended sessions older than the retention window.
+  prune(): { trash: number; sessions: number } {
+    const cutoff = this.now().getTime() - this.config().retentionDays * 86_400_000;
+    let trash = 0;
+    let sessions = 0;
+    for (const e of this.listTrash()) {
+      if (Date.parse(e.removed) < cutoff) { this.dropTrash(e.id); trash++; }
+    }
+    for (const s of this.listSessions()) {
+      if (s.ended && Date.parse(s.ended) < cutoff) {
+        try { unlinkSync(this.sessionFile(s.id)); sessions++; } catch { /* already gone */ }
+      }
+    }
+    return { trash, sessions };
+  }
+
+  // ---- config ----
+
+  private configPath(): string { return this.inStore(join(this.root, CONFIG_FILE)); }
+
+  // Defaults merged with config.json. A broken file is reported, never ignored.
+  config(): StoreConfig {
+    const raw = readText(this.configPath());
+    if (raw === undefined) return structuredClone(DEFAULT_CONFIG);
+    let parsed: unknown;
+    try { parsed = JSON.parse(raw); } catch {
+      throw new VerdigrisError('INVALID', `${CONFIG_FILE} in the store is not valid JSON`);
+    }
+    try { return normaliseConfig(parsed); } catch (e) {
+      throw new VerdigrisError('INVALID', `${CONFIG_FILE}: ${(e as Error).message}`);
+    }
+  }
+
+  // value undefined removes the key, so the default applies again.
+  setConfig(key: string, value: unknown): StoreConfig {
+    if (!CONFIG_KEYS[key]) parseConfigValue(key, undefined);
+    const parsed = value === undefined ? undefined : parseConfigValue(key, value);
+    this.ensureRoot();
+    const path = this.configPath();
+    withLock(path, () => {
+      const raw = readText(path);
+      let cur: Record<string, unknown> = {};
+      if (raw !== undefined) {
+        try { cur = JSON.parse(raw) as Record<string, unknown>; } catch {
+          throw new VerdigrisError('INVALID', `${CONFIG_FILE} in the store is not valid JSON`);
+        }
+        if (!cur || typeof cur !== 'object' || Array.isArray(cur)) cur = {};
+      }
+      configPut(cur, key, parsed);
+      writeFileAtomic(path, `${JSON.stringify(cur, null, 2)}\n`);
+    });
+    return this.config();
+  }
+
+  // ---- export and import ----
+
+  exportProject(project: string): ProjectExport {
+    this.requireProject(project);
+    return {
+      format: 'verdigris-project',
+      version: 1,
+      project,
+      exported: this.now().toISOString(),
+      summary: this.getSummary(project) ?? '',
+      findings: this.getFindings(project),
+      tasks: this.getTasks(project),
+    };
+  }
+
+  // Into a new project, or with merge into an existing one, skipping ids it already has.
+  importProject(data: unknown, opts: { as?: string; merge?: boolean } = {}): ImportResult {
+    const d = data as Partial<ProjectExport> | null;
+    if (!d || typeof d !== 'object' || d.format !== 'verdigris-project' || d.version !== 1) {
+      throw new VerdigrisError('INVALID', 'not a verdigris project export (format verdigris-project, version 1)');
+    }
+    const project = opts.as ?? d.project;
+    if (typeof project !== 'string' || !validProjectName(project)) throw new VerdigrisError('INVALID', `invalid project name: ${JSON.stringify(project)}`);
+    if (!Array.isArray(d.findings) || !Array.isArray(d.tasks)) throw new VerdigrisError('INVALID', 'export must list findings and tasks');
+    const where = (what: string, i: number, msg: string) => new VerdigrisError('INVALID', `${what} ${i + 1}: ${msg}`);
+    const findings = d.findings.map((raw, i): Finding => {
+      const f = raw as Finding;
+      if (!f || typeof f !== 'object') throw where('finding', i, 'not an object');
+      if (!ID_PATTERN.f.test(String(f.id))) throw where('finding', i, 'bad id');
+      if (typeof f.text !== 'string') throw where('finding', i, 'text missing');
+      if (f.type !== undefined && !FINDING_TYPES.includes(f.type)) throw where('finding', i, 'unknown type');
+      if (!FINDING_STATUSES.includes(f.status)) throw where('finding', i, 'unknown status');
+      if (!DATE_PATTERN.test(String(f.created))) throw where('finding', i, 'created must be YYYY-MM-DD');
+      const out: Finding = { id: f.id, project, text: cleanText(f.text), status: f.status, created: f.created };
+      if (f.type) out.type = f.type;
+      for (const k of ['source', 'reason'] as const) if (typeof f[k] === 'string' && f[k]) out[k] = cleanText(f[k], k);
+      if (typeof f.supersededBy === 'string' && ID_PATTERN.f.test(f.supersededBy)) out.supersededBy = f.supersededBy;
+      if (Array.isArray(f.contradicts)) out.contradicts = f.contradicts.filter((x) => ID_PATTERN.f.test(String(x)));
+      if (f.pinned === true) out.pinned = true;
+      if (f.review === true) out.review = true;
+      if (typeof f.confidence === 'number' && f.confidence >= 0 && f.confidence <= 1) out.confidence = f.confidence;
+      return out;
+    });
+    const tasks = d.tasks.map((raw, i): Task => {
+      const t = raw as Task;
+      if (!t || typeof t !== 'object') throw where('task', i, 'not an object');
+      if (!ID_PATTERN.t.test(String(t.id))) throw where('task', i, 'bad id');
+      if (typeof t.text !== 'string') throw where('task', i, 'text missing');
+      if (!DATE_PATTERN.test(String(t.created))) throw where('task', i, 'created must be YYYY-MM-DD');
+      return { id: t.id, project, text: cleanText(t.text), done: t.done === true, created: t.created };
+    });
+    const summary = typeof d.summary === 'string' ? d.summary : '';
+    checkLength(summary, 'summary');
+
+    const exists = this.hasProject(project);
+    if (exists && !opts.merge) throw new VerdigrisError('CONFLICT', `a project named ${project} already exists; import with merge or under another name`);
+    if (!exists) this.addProject(project, summary.trim() ? summary : undefined);
+    this.createIfMissing(this.tasksPath(project), `# ${project} tasks\n`);
+    const fPath = this.findingsPath(project);
+    let skipped = 0;
+    let fAdded = 0;
+    withLock(fPath, () => {
+      const content = readText(fPath) ?? `# ${project} findings\n`;
+      const have = new Set(parseFindings(project, content, this.today()).map((p) => p.finding.id));
+      const l = splitLines(content);
+      for (const f of [...findings].sort((a, b) => a.created.localeCompare(b.created))) {
+        if (have.has(f.id)) { skipped++; continue; }
+        const meta: Meta = new Map();
+        if (f.contradicts?.length) meta.set('contradicts', f.contradicts.join(','));
+        insertUnderDate(l, f.created, formatFindingLine(f, meta, false));
+        have.add(f.id);
+        fAdded++;
+      }
+      writeFileAtomic(fPath, joinLines(l));
+    });
+    let tAdded = 0;
+    this.editTasks(project, (parsed, l) => {
+      const have = new Set(parsed.map((p) => p.task.id));
+      let at = parsed.length ? parsed[parsed.length - 1]!.line + 1 : -1;
+      if (at < 0) {
+        while (l.lines.length && !l.lines[l.lines.length - 1]!.trim()) l.lines.pop();
+        l.lines.push('');
+        at = l.lines.length;
+        l.lines.push('');
+      }
+      for (const t of tasks) {
+        if (have.has(t.id)) { skipped++; continue; }
+        const meta: Meta = new Map();
+        if (t.done) meta.set('done', t.created);
+        l.lines.splice(at++, 0, formatTaskLine(t, meta));
+        have.add(t.id);
+        tAdded++;
+      }
+    });
+    return { project, findings: fAdded, tasks: tAdded, skipped };
+  }
+
+  // ---- stats ----
+
+  stats(): StoreStats {
+    const projects = this.listProjects();
+    const byStatus = Object.fromEntries(FINDING_STATUSES.map((s) => [s, 0])) as Record<FindingStatus, number>;
+    const byType = Object.fromEntries([...FINDING_TYPES, 'untyped'].map((t) => [t, 0])) as Record<FindingType | 'untyped', number>;
+    const byAge = { fresh: 0, recent: 0, weathering: 0, settled: 0 };
+    let total = 0, pinned = 0, review = 0, open = 0, done = 0;
+    let oldest: string | undefined, newest: string | undefined;
+    const now = this.now().getTime();
+    for (const p of projects) {
+      for (const f of this.getFindings(p)) {
+        total++;
+        byStatus[f.status]++;
+        byType[f.type ?? 'untyped']++;
+        if (f.pinned) pinned++;
+        if (f.review) review++;
+        if (!oldest || f.created < oldest) oldest = f.created;
+        if (!newest || f.created > newest) newest = f.created;
+        const days = (now - Date.parse(`${f.created}T00:00:00`)) / 86_400_000;
+        if (days < 30) byAge.fresh++; else if (days < 120) byAge.recent++; else if (days < 365) byAge.weathering++; else byAge.settled++;
+      }
+      for (const t of this.getTasks(p)) { if (t.done) done++; else open++; }
+    }
+    const sessions = this.listSessions();
+    const findings: StoreStats['findings'] = { total, byStatus, byType, pinned, review, byAge };
+    if (oldest) findings.oldest = oldest;
+    if (newest) findings.newest = newest;
+    return {
+      projects: projects.length,
+      archived: this.listArchived().length,
+      findings,
+      tasks: { open, done },
+      sessions: { total: sessions.length, open: sessions.filter((s) => !s.ended).length },
+      trash: this.listTrash().length,
+    };
+  }
+
   // ---- index ----
 
   private static createSchema(db: DatabaseSync): void {
@@ -869,7 +1577,7 @@ export class VerdigrisStore implements Store {
     db.exec('DELETE FROM meta');
     db.exec(`CREATE VIRTUAL TABLE entries USING fts5(
       body, project UNINDEXED, kind UNINDEXED, id UNINDEXED, type UNINDEXED,
-      status UNINDEXED, created UNINDEXED, tokenize = 'porter unicode61')`);
+      status UNINDEXED, created UNINDEXED, pinned UNINDEXED, tokenize = 'porter unicode61')`);
     db.prepare("INSERT INTO meta (k, v) VALUES ('schema', ?)").run(SCHEMA_VERSION);
   }
 
@@ -956,14 +1664,14 @@ export class VerdigrisStore implements Store {
       return rows; // unreadable or escapes the store: leave it out of the index
     }
     if (summary?.trim()) {
-      rows.push({ body: summary, project, kind: 'doc', id: `${project}/${SUMMARY_FILE}`, type: '', status: '', created: '' });
+      rows.push({ body: summary, project, kind: 'doc', id: `${project}/${SUMMARY_FILE}`, type: '', status: '', created: '', pinned: '' });
     }
     for (const f of findings) {
-      rows.push({ body: f.text, project, kind: 'finding', id: f.id, type: f.type ?? '', status: f.status, created: f.created });
+      rows.push({ body: f.text, project, kind: 'finding', id: f.id, type: f.type ?? '', status: f.status, created: f.created, pinned: f.pinned ? '1' : '' });
     }
     for (const t of tasks) {
       if (t.done) continue;
-      rows.push({ body: t.text, project, kind: 'task', id: t.id, type: '', status: '', created: t.created });
+      rows.push({ body: t.text, project, kind: 'task', id: t.id, type: '', status: '', created: t.created, pinned: '' });
     }
     return rows;
   }
@@ -984,7 +1692,7 @@ export class VerdigrisStore implements Store {
       const delRows = db.prepare('DELETE FROM entries WHERE project = ?');
       const delSig = db.prepare('DELETE FROM meta WHERE k = ?');
       const setSig = db.prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)');
-      const ins = db.prepare('INSERT INTO entries (body, project, kind, id, type, status, created) VALUES (?, ?, ?, ?, ?, ?, ?)');
+      const ins = db.prepare('INSERT INTO entries (body, project, kind, id, type, status, created, pinned) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
       if (full) {
         db.exec('DELETE FROM entries');
         db.exec("DELETE FROM meta WHERE k LIKE 'sig:%'");
@@ -992,7 +1700,7 @@ export class VerdigrisStore implements Store {
       for (const p of removed) { delRows.run(p); delSig.run(`sig:${p}`); }
       for (const p of changed) {
         if (!full) delRows.run(p);
-        for (const r of this.projectRows(p)) ins.run(r.body, r.project, r.kind, r.id, r.type, r.status, r.created);
+        for (const r of this.projectRows(p)) ins.run(r.body, r.project, r.kind, r.id, r.type, r.status, r.created, r.pinned);
         setSig.run(`sig:${p}`, current.get(p)!);
       }
       db.exec('COMMIT');
@@ -1048,7 +1756,7 @@ export class VerdigrisStore implements Store {
     args.push(Math.max(50, limit * 5));
 
     const rows = db.prepare(
-      `SELECT id, project, kind, type, status, created, body,
+      `SELECT id, project, kind, type, status, created, pinned, body,
               snippet(entries, 0, '', '', '…', 24) AS snip, bm25(entries) AS rank
        FROM entries WHERE ${where.join(' AND ')} ORDER BY rank LIMIT ?`,
     ).all(...args) as unknown as (IndexRow & { snip: string; rank: number })[];
@@ -1062,8 +1770,9 @@ export class VerdigrisStore implements Store {
     const hits = rows.map((r): SearchHit => {
       const type = (r.type || undefined) as FindingType | undefined;
       let score = Math.min(1, relevance(r) / best);
+      // Pinned findings are truths: they never decay.
       if (r.kind === 'finding') {
-        score *= decayFactor(type, r.created, now);
+        if (!r.pinned) score *= decayFactor(type, r.created, now);
         if (r.status === 'contradicted') score *= 0.5;
       }
       const hit: SearchHit = {
@@ -1075,6 +1784,7 @@ export class VerdigrisStore implements Store {
       };
       if (type) hit.type = type;
       if (r.created) hit.created = r.created;
+      if (r.pinned) hit.pinned = true;
       return hit;
     });
     hits.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));

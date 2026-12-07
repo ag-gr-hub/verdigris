@@ -13,6 +13,10 @@ export interface Finding {
   source?: string;       // free-form tool/agent label
   supersededBy?: string; // finding id
   reason?: string;       // retract / contradict reason
+  contradicts?: string[]; // ids of findings this one conflicts with
+  pinned?: boolean;      // a truth: never decays
+  review?: boolean;      // waiting in the review queue
+  confidence?: number;   // 0..1 as given when recorded
 }
 
 export interface Task { id: string; project: string; text: string; done: boolean; created: string; }
@@ -22,7 +26,7 @@ export interface SessionRecord {
 }
 
 export interface SearchOptions { project?: string; type?: FindingType; status?: FindingStatus; limit?: number; includeHistory?: boolean; }
-export interface SearchHit { id: string; project: string; kind: 'finding' | 'doc' | 'task'; snippet: string; score: number; type?: FindingType; created?: string; }
+export interface SearchHit { id: string; project: string; kind: 'finding' | 'doc' | 'task'; snippet: string; score: number; type?: FindingType; created?: string; pinned?: boolean; }
 
 export interface Store {                       // implemented in src/core/store.ts
   root: string;                                // default ~/.verdigris, override with VERDIGRIS_HOME

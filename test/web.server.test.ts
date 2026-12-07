@@ -210,7 +210,7 @@ test('projects and graph endpoints', async () => {
   await call('POST', '/api/findings', { body: { project: 'other', text: 'kafka topic retention' } });
   const projects = (await call('GET', '/api/projects')).json;
   const graphy = projects.find((p: any) => p.name === 'graphy');
-  assert.deepEqual(Object.keys(graphy).sort(), ['doneTasks', 'findings', 'name', 'openTasks', 'summary']);
+  assert.deepEqual(Object.keys(graphy).sort(), ['doneTasks', 'findings', 'name', 'openTasks', 'pinned', 'review', 'summary']);
   assert.equal(graphy.findings, 1);
   const g = (await call('GET', '/api/graph')).json;
   assert.ok(g.nodes.some((n: any) => n.id === 'term:kafka'));

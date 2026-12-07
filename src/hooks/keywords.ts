@@ -9,11 +9,15 @@ export const stopWords = new Set(`
   with within without work would you your
 `.trim().split(/\s+/));
 
-export function topKeywords(prompt: unknown): string[] {
+// rules come from the store config: extra stop words and the shortest word kept.
+export function topKeywords(prompt: unknown, rules: { stop?: string[]; minLength?: number } = {}): string[] {
   if (typeof prompt !== 'string') return [];
+  const extra = new Set(rules.stop ?? []);
+  const min = rules.minLength ?? 3;
   const counts = new Map<string, number>();
-  for (const [word] of prompt.toLowerCase().matchAll(/[\p{L}\p{N}_]{3,}/gu)) {
-    if (!stopWords.has(word)) counts.set(word, (counts.get(word) ?? 0) + 1);
+  for (const [word] of prompt.toLowerCase().matchAll(/[\p{L}\p{N}_]+/gu)) {
+    if (word.length < min || stopWords.has(word) || extra.has(word)) continue;
+    counts.set(word, (counts.get(word) ?? 0) + 1);
   }
   return [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)!).slice(0, 6);
 }

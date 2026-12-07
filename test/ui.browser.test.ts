@@ -1,0 +1,200 @@
+// Drives the viewer in a real browser. Needs Playwright with Chromium: either installed
+// here, or found through PLAYWRIGHT_MODULE_DIR (a node_modules folder). Skips otherwise.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import test from 'node:test';
+
+function loadPlaywright(): any {
+  const places = [import.meta.dirname, process.env.PLAYWRIGHT_MODULE_DIR].filter(Boolean) as string[];
+  for (const dir of places) {
+    try { return createRequire(join(dir, 'x.js'))('playwright'); } catch { /* try the next one */ }
+  }
+  return null;
+}
+
+const playwright = loadPlaywright();
+const skip = playwright ? false : 'Playwright is not installed';
+
+test('viewer in a browser', { skip, timeout: 120000 }, async t => {
+  const cwd = resolve(import.meta.dirname, '..');
+  const dir = mkdtempSync(join(tmpdir(), 'verdigris-browser-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
+  const build = join(dir, 'build');
+  execFileSync(join(cwd, 'node_modules/.bin/tsc'), ['--outDir', build], { cwd });
+  cpSync(join(cwd, 'src/web/ui'), join(build, 'web/ui'), { recursive: true });
+
+  const root = join(dir, 'store');
+  const { openStore } = await import(join(build, 'core/store.js'));
+  const seed = openStore(root);
+  seed.addProject('billing', '# billing\n\nInvoices and payments.');
+  seed.addProject('ingest');
+  const cents = seed.addFinding('billing', 'Store money as integer cents.', { type: 'decision' });
+  const floats = seed.addFinding('billing', 'Store money as floats.', { type: 'decision' });
+  seed.supersede('billing', floats.id, cents.id);
+  seed.addFinding('billing', 'Webhooks are retried for three days.', { type: 'pitfall' });
+  seed.addFinding('billing', 'Refunds may need a second approver.', { type: 'context', confidence: 0.2 });
+  seed.addFinding('ingest', 'Commit offsets after the write.', { type: 'pattern' });
+  for (const text of ['First task', 'Second task', 'Third task']) seed.addTask('billing', text);
+  seed.close();
+
+  const { startWeb } = await import(join(build, 'web/server.js'));
+  const web = await startWeb({ root, open: false });
+  const store = openStore(root);
+  const browser = await playwright.chromium.launch();
+  t.after(async () => { await browser.close(); await web.close(); store.close(); });
+
+  const problems: string[] = [];
+  const open = async (options: Record<string, unknown> = {}) => {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, ...options });
+    const page = await ctx.newPage();
+    page.on('pageerror', (e: Error) => problems.push(e.message));
+    page.on('console', (m: any) => { if (m.type() === 'error') problems.push(m.text()); });
+    await page.goto(web.url);
+    await page.waitForSelector('body.ready');
+    return { ctx, page };
+  };
+  const { ctx, page } = await open();
+  const view = async (name: string) => {
+    await page.click(`.nav-item[data-view="${name}"]`);
+    await page.waitForSelector(`#view-${name}:not([hidden])`);
+  };
+  const toast = async (text: RegExp) => page.locator('.toast', { hasText: text }).last().waitFor();
+
+  await t.test('command palette opens with the keyboard and runs a command', async () => {
+    await page.keyboard.press('Control+k');
+    const input = page.locator('#palette-input');
+    await input.waitFor();
+    assert.equal(await input.getAttribute('role'), 'combobox');
+    await input.fill('go to store');
+    await page.waitForSelector('#palette-list [role="option"][aria-selected="true"]');
+    assert.ok(await input.getAttribute('aria-activedescendant'));
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#view-settings:not([hidden])');
+    assert.equal(await page.locator('#palette').evaluate((d: HTMLDialogElement) => d.open), false);
+  });
+
+  await t.test('bulk pin with undo', async () => {
+    await view('findings');
+    await page.waitForSelector('#findings .row');
+    const rows = page.locator('#findings .row', { hasText: /Webhooks|Commit offsets/ });
+    assert.equal(await rows.count(), 2);
+    for (let i = 0; i < 2; i++) await rows.nth(i).locator('.row-pick').check();
+    await page.waitForSelector('#bulk-bar:not([hidden])');
+    assert.match(await page.locator('#bulk-count').textContent(), /2 findings/);
+    await page.click('#bulk-pin');
+    await toast(/[Pp]inned/);
+    assert.equal(store.getFindings('billing').filter((f: any) => f.pinned).length, 1);
+    assert.equal(store.getFindings('ingest').filter((f: any) => f.pinned).length, 1);
+    await page.locator('.toast-action').last().click();
+    await page.waitForFunction(() => !document.querySelector('#findings .badge.pinned'));
+    assert.equal(store.getFindings('billing').filter((f: any) => f.pinned).length, 0);
+  });
+
+  await t.test('finding drawer shows the supersede chain', async () => {
+    await page.locator('#findings .row-text', { hasText: 'integer cents' }).click();
+    const drawer = page.locator('#drawer');
+    await drawer.locator('.chain-item').first().waitFor();
+    assert.equal(await drawer.locator('.chain-item').count(), 2);
+    assert.match(await drawer.textContent(), /floats/);
+    await page.keyboard.press('Escape');
+    assert.equal(await drawer.evaluate((d: HTMLDialogElement) => d.open), false);
+  });
+
+  await t.test('review queue approves a low confidence finding', async () => {
+    await view('review');
+    const card = page.locator('.review-card', { hasText: 'second approver' });
+    await card.getByRole('button', { name: /Approve/ }).click();
+    await card.waitFor({ state: 'detached' });
+    assert.equal(store.reviewQueue('billing').length, 0);
+  });
+
+  await t.test('task board reorders and completes from the keyboard', async () => {
+    await view('tasks');
+    const first = page.locator('.task-card', { hasText: 'First task' });
+    await first.focus();
+    await page.keyboard.press('Alt+ArrowDown');
+    await page.waitForFunction(() => document.querySelector('.task-card .task-text')?.textContent === 'Second task');
+    assert.deepEqual(store.getTasks('billing').map((x: any) => x.text), ['Second task', 'First task', 'Third task']);
+    await page.locator('.task-card', { hasText: 'Third task' }).focus();
+    await page.keyboard.press('Alt+ArrowRight');
+    await page.waitForSelector('.task-card.done:has-text("Third task")');
+    assert.equal(store.getTasks('billing').find((x: any) => x.text === 'Third task').done, true);
+  });
+
+  await t.test('project settings rename and delete need confirmation', async () => {
+    await view('projects');
+    await page.locator('.card', { hasText: 'ingest' }).locator('.card-settings').click();
+    await page.fill('#ps-name', 'events');
+    await page.click('#ps-rename-form button[type="submit"]');
+    await page.waitForSelector('.card:has-text("events")');
+    assert.ok(store.listProjects().includes('events'));
+    await page.locator('.card', { hasText: 'events' }).locator('.card-settings').click();
+    assert.equal(await page.locator('#ps-delete').isDisabled(), true);
+    await page.fill('#ps-confirm', 'event');
+    assert.equal(await page.locator('#ps-delete').isDisabled(), true);
+    await page.fill('#ps-confirm', 'events');
+    await page.click('#ps-delete');
+    await page.waitForSelector('.card:has-text("events")', { state: 'detached' });
+    assert.ok(!store.listProjects().includes('events'));
+  });
+
+  await t.test('settings save to the config file', async () => {
+    await view('settings');
+    const field = page.locator('#config-form input[name="retentionDays"]');
+    await field.fill('45');
+    await page.click('#config-form button[type="submit"]');
+    await toast(/Settings saved/);
+    assert.equal(await page.locator('#config-error').isHidden(), true);
+    assert.equal(store.config().retentionDays, 45);
+    // An edit in progress survives a change made elsewhere; reset brings the default back.
+    await field.fill('60');
+    store.addFinding('billing', 'Changed while the form was open.');
+    await page.waitForTimeout(600);
+    assert.equal(await field.inputValue(), '60');
+    await page.locator('.config-row', { hasText: 'retentionDays' }).getByRole('button', { name: /Reset retentionDays/ }).click();
+    await page.waitForFunction(() => (document.querySelector('#config-form input[name="retentionDays"]') as HTMLInputElement).value === '30');
+    assert.equal(store.config().retentionDays, 30);
+  });
+
+  await t.test('theme choice persists and printing is light', async () => {
+    await page.click('#theme-seg [data-value="dark"]');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
+    await page.reload();
+    await page.waitForSelector('body.ready');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
+    await page.emulateMedia({ media: 'print' });
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.rail')!).display), 'none');
+    await page.emulateMedia({ media: 'screen' });
+  });
+
+  await t.test('every control has an accessible name', async () => {
+    const unnamed = await page.evaluate(() => [...document.querySelectorAll('button, input, select, textarea, [role="combobox"]')]
+      .filter(n => !(n as HTMLElement).closest('[hidden], template'))
+      .filter(n => {
+        const e = n as HTMLInputElement;
+        if (e.type === 'hidden') return false;
+        const label = e.getAttribute('aria-label') || e.getAttribute('aria-labelledby') || e.labels?.length || e.textContent?.trim() || e.title || e.placeholder;
+        return !label;
+      }).map(n => n.outerHTML.slice(0, 80)));
+    assert.deepEqual(unnamed, []);
+  });
+  await ctx.close();
+
+  await t.test('narrow screens do not scroll sideways', async () => {
+    const small = await open({ viewport: { width: 360, height: 740 }, hasTouch: true, reducedMotion: 'reduce' });
+    for (const name of ['projects', 'findings', 'tasks', 'review', 'settings']) {
+      await small.page.click(`.nav-item[data-view="${name}"]`);
+      await small.page.waitForSelector(`#view-${name}:not([hidden])`);
+      const width = await small.page.evaluate(() => document.documentElement.scrollWidth);
+      assert.ok(width <= 360, `${name} is ${width}px wide`);
+    }
+    await small.ctx.close();
+  });
+
+  assert.deepEqual(problems, []);
+});

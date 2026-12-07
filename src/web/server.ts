@@ -19,6 +19,8 @@ export interface WebOptions {
 export interface WebHandle { url: string; port: number; close(): Promise<void> }
 
 export const BODY_LIMIT = 64 * 1024;
+// A project export can be large; only the import endpoint accepts this much.
+export const IMPORT_LIMIT = 8 * 1024 * 1024;
 
 const CONTENT_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -73,15 +75,15 @@ function send(res: ServerResponse, status: number, body: unknown, extra: Record<
   res.end(data);
 }
 
-function readBody(req: IncomingMessage): Promise<string> {
+function readBody(req: IncomingMessage, limit = BODY_LIMIT): Promise<string> {
   return new Promise((resolve, reject) => {
     const declared = Number(req.headers['content-length'] ?? 0);
-    if (declared > BODY_LIMIT) { reject(new HttpError(413, 'request body too large')); return; }
+    if (declared > limit) { reject(new HttpError(413, 'request body too large')); return; }
     const chunks: Buffer[] = [];
     let size = 0;
     req.on('data', (c: Buffer) => {
       size += c.length;
-      if (size > BODY_LIMIT) {
+      if (size > limit) {
         reject(new HttpError(413, 'request body too large'));
         req.pause();
         return;
@@ -178,14 +180,15 @@ export async function startWeb(opts: WebOptions = {}): Promise<WebHandle> {
       const origin = req.headers.origin;
       if (origin !== undefined && !allowedOrigins().has(origin)) throw new HttpError(403, 'origin not allowed');
       const type = (req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
-      if (type !== 'application/json') throw new HttpError(415, 'content type must be application/json');
-      const raw = await readBody(req);
+      const raw = await readBody(req, method === 'POST' && url.pathname === '/api/projects/import' ? IMPORT_LIMIT : BODY_LIMIT);
+      // An action with an empty body (archive, restore) needs no content type.
+      if ((raw || type) && type !== 'application/json') throw new HttpError(415, 'content type must be application/json');
       if (raw.trim()) {
         try { body = JSON.parse(raw); } catch { throw new HttpError(400, 'invalid JSON'); }
       } else body = {};
     }
     const result = handleApi(store, method, url.pathname, url.searchParams, body);
-    send(res, result.status, result.body, result.status === 405 ? { Allow: 'GET, POST, PATCH' } : {});
+    send(res, result.status, result.body, result.status === 405 ? { Allow: 'GET, POST, PATCH, DELETE' } : {});
   }
 
   const server = createServer((req, res) => {

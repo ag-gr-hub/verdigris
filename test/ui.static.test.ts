@@ -76,14 +76,36 @@ test('type and age colours are defined once per theme and the graph reads them',
   assert.doesNotMatch(graph, /#[0-9a-f]{6}\b/i, 'graph takes its colours from the stylesheet');
 });
 
-test('brand assets: favicon and mark are self-contained SVG', () => {
+test('brand assets come from assets/brand and stay in step with it', () => {
+  const brand = resolve(import.meta.dirname, '../assets/brand');
   const icon = read('icon.svg');
-  assert.match(icon, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 32 32">/);
+  assert.equal(icon, readFileSync(join(brand, 'favicon.svg'), 'utf8'), 'favicon is the brand file');
   assert.doesNotMatch(icon, /<script|<image|<foreignObject|\bon[a-z]+=|href=/i, 'no scripts, images or links');
+  assert.deepEqual(readFileSync(join(ui, 'apple-touch-icon.png')), readFileSync(join(brand, 'favicon-180.png')));
   assert.match(html, /<link rel="icon" href="\.\/icon\.svg" type="image\/svg\+xml">/);
-  assert.match(html, /<symbol id="i-mark" viewBox="0 0 32 32">/);
+  assert.match(html, /<link rel="apple-touch-icon" href="\.\/apple-touch-icon\.png">/);
+  // The inline mark uses the brand paths; theme colours replace the fixed fills.
+  const mark = readFileSync(join(brand, 'mark-light.svg'), 'utf8');
+  for (const [, d] of mark.matchAll(/ d="([^"]+)"/g)) assert.ok(html.includes(`d="${d}"`), 'mark path ' + d);
   for (const t of [...TYPES, 'none']) assert.match(html, new RegExp(`<symbol id="g-${t}"`), `glyph for ${t}`);
-  assert.match(read('style.css'), /--serif:/, 'wordmark face');
+
+  const tokens = JSON.parse(readFileSync(join(brand, 'tokens.json'), 'utf8'));
+  const { light, dark } = themes();
+  const same = (theme: Map<string, string>, v: string, hex: string) => assert.equal(theme.get(v)!.toLowerCase(), hex.toLowerCase(), v);
+  for (const [theme, t] of [[light, tokens.light], [dark, tokens.dark]] as const) {
+    same(theme, '--bg', t.paper); same(theme, '--surface', t.surface); same(theme, '--text', t.ink); same(theme, '--text-2', t.muted);
+    same(theme, '--accent', t.accent); same(theme, '--copper', t.copper); same(theme, '--danger', t.danger); same(theme, '--warn', t.warning);
+  }
+  const ramp = Object.values(tokens.ramp) as string[];
+  ramp.forEach((hex, i) => same(light, '--age-' + i, hex));
+  assert.equal(light.get('--serif'), tokens.font.display, 'wordmark face is the brand display face');
+});
+
+test('theme loads before the stylesheet and printing is plain', () => {
+  assert.ok(html.indexOf('<script src="./theme.js"></script>') < html.indexOf('style.css'), 'theme applies before first paint');
+  const css = read('style.css');
+  assert.match(css, /@media print \{/);
+  assert.match(read('theme.js'), /beforeprint/);
 });
 
 test('patina textures are local and switch off for high contrast and reduced transparency', () => {
@@ -113,8 +135,7 @@ function themes(): { light: Map<string, string>; dark: Map<string, string> } {
   };
   const vars = (text: string) => new Map([...text.matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map(m => [m[1]!, m[2]!.trim()]));
   const light = vars(block(css.indexOf(':root {')));
-  const darkMedia = css.indexOf('@media (prefers-color-scheme: dark)');
-  const dark = new Map([...light, ...vars(block(css.indexOf(':root {', darkMedia)))]);
+  const dark = new Map([...light, ...vars(block(css.indexOf(':root[data-theme="dark"] {')))]);
   return { light, dark };
 }
 

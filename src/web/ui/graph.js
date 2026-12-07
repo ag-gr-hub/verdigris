@@ -1032,7 +1032,7 @@ export function createGraph(canvas, { tip, onSelect, onOpen, onHover } = {}) {
   });
 
   new ResizeObserver(resize).observe(canvas);
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { theme = readTheme(probe); sprites = new Map(); invalidate(); });
+  addEventListener('themechange', () => { theme = readTheme(probe); sprites = new Map(); invalidate(); });
 
   return {
     update,

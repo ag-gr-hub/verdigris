@@ -2,6 +2,13 @@
 // and hands method, path, query and body here.
 
 import type { Finding, FindingStatus, FindingType, Store, Task } from '../core/types.js';
+import { CONFIG_KEYS, type VerdigrisStore } from '../core/store.js';
+import { scrubPaths } from '../cli/errors.js';
+
+export { scrubPaths };
+
+// The concrete store: the API reaches every operation it offers.
+type FullStore = Store & Omit<VerdigrisStore, 'root'>;
 
 export const FINDING_TYPES: readonly FindingType[] = ['decision', 'pitfall', 'pattern', 'bug', 'workaround', 'context'];
 export const FINDING_STATUSES: readonly FindingStatus[] = ['active', 'superseded', 'retracted', 'contradicted'];
@@ -15,6 +22,8 @@ export class ApiError extends Error {
     this.status = status;
   }
 }
+
+export const CONFIG_HELP: Record<string, string> = Object.fromEntries(Object.entries(CONFIG_KEYS).map(([k, v]) => [k, v.help]));
 
 const PROJECT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const HIDDEN: readonly FindingStatus[] = ['superseded', 'retracted'];
@@ -66,24 +75,40 @@ function limitParam(v: string | null, fallback: number, max: number): number {
   return Math.min(Number(v), max);
 }
 
-function requireProject(store: Store, name: string): void {
+function requireProject(store: FullStore, name: string): void {
   if (!store.listProjects().includes(name)) throw new ApiError(404, `project not found: ${name}`);
 }
 
-export interface ProjectInfo { name: string; summary: string; findings: number; openTasks: number; doneTasks: number }
-
-function projects(store: Store & { getSummary?(p: string): string | undefined }): ProjectInfo[] {
-  return store.listProjects().map((name) => {
-    const findings = store.getFindings(name).filter((f) => !HIDDEN.includes(f.status)).length;
-    const tasks = store.getTasks(name);
-    const done = tasks.filter((t) => t.done).length;
-    let summary = '';
-    try { summary = store.getSummary?.(name) ?? ''; } catch { /* unreadable */ }
-    return { name, summary, findings, openTasks: tasks.length - done, doneTasks: done };
-  });
+export interface ProjectInfo {
+  name: string; summary: string; findings: number; openTasks: number; doneTasks: number; pinned: number; review: number; archived?: boolean;
 }
 
-function listFindings(store: Store, q: URLSearchParams): Finding[] | (Finding & { score: number })[] {
+function projectInfo(store: FullStore, name: string): ProjectInfo {
+  const all = store.getFindings(name);
+  const tasks = store.getTasks(name);
+  const done = tasks.filter((t) => t.done).length;
+  let summary = '';
+  try { summary = store.getSummary(name) ?? ''; } catch { /* unreadable */ }
+  return {
+    name, summary, findings: all.filter((f) => !HIDDEN.includes(f.status)).length, openTasks: tasks.length - done, doneTasks: done,
+    pinned: all.filter((f) => f.pinned && !HIDDEN.includes(f.status)).length,
+    review: all.filter((f) => !HIDDEN.includes(f.status) && (f.review || f.status === 'contradicted')).length,
+  };
+}
+
+function projects(store: FullStore, archived: boolean): ProjectInfo[] {
+  if (archived) return store.listArchived().map((name) => ({ name, summary: '', findings: 0, openTasks: 0, doneTasks: 0, pinned: 0, review: 0, archived: true }));
+  return store.listProjects().map((name) => projectInfo(store, name));
+}
+
+function bool(o: Record<string, unknown>, key: string): boolean | undefined {
+  const v = o[key];
+  if (v === undefined || v === null) return undefined;
+  if (typeof v !== 'boolean') bad(`${key} must be true or false`);
+  return v;
+}
+
+function listFindings(store: FullStore, q: URLSearchParams): Finding[] | (Finding & { score: number })[] {
   const project = projectName(q.get('project'));
   const type = findingType(q.get('type'));
   const status = findingStatus(q.get('status'));
@@ -119,7 +144,7 @@ function listFindings(store: Store, q: URLSearchParams): Finding[] | (Finding & 
   return indexed.slice(0, limit).map((x) => x.f);
 }
 
-function listTasks(store: Store, q: URLSearchParams): Task[] {
+function listTasks(store: FullStore, q: URLSearchParams): Task[] {
   const project = projectName(q.get('project'));
   if (project) { requireProject(store, project); return store.getTasks(project); }
   return store.listProjects().flatMap((p) => store.getTasks(p));
@@ -134,13 +159,120 @@ function segments(pathname: string): string[] {
   }
 }
 
-type Handler = (store: Store, params: string[], query: URLSearchParams, body: unknown) => ApiResult;
+type Handler = (store: FullStore, params: string[], query: URLSearchParams, body: unknown) => ApiResult;
 interface Route { method: string; pattern: string[]; handler: Handler }
 
 const ok = (body: unknown, status = 200): ApiResult => ({ status, body });
 
 const routes: Route[] = [
-  { method: 'GET', pattern: ['projects'], handler: (s) => ok(projects(s)) },
+  { method: 'GET', pattern: ['projects'], handler: (s, _p, q) => ok(projects(s, q.get('archived') === '1')) },
+  {
+    method: 'POST', pattern: ['projects'], handler: (s, _p, _q, body) => {
+      const b = obj(body);
+      const name = projectName(str(b, 'name', true), true)!;
+      if (s.listProjects().includes(name)) throw new ApiError(409, `a project named ${name} already exists`);
+      s.addProject(name, str(b, 'summary', false) || undefined);
+      return ok(projectInfo(s, name), 201);
+    },
+  },
+  {
+    method: 'POST', pattern: ['projects', 'import'], handler: (s, _p, _q, body) => {
+      const b = obj(body);
+      const as = projectName(str(b, 'as', false));
+      return ok(s.importProject(b.data, { as, merge: bool(b, 'merge') ?? false }), 201);
+    },
+  },
+  {
+    method: 'PATCH', pattern: ['projects', ':project'], handler: (s, [project], _q, body) => {
+      const b = obj(body);
+      let name = project!;
+      if (!('summary' in b) && !('name' in b)) bad('nothing to change: give summary and/or name');
+      if ('summary' in b) {
+        const summary = b.summary;
+        if (typeof summary !== 'string') bad('summary must be a string');
+        s.setSummary(name, summary);
+      }
+      if ('name' in b) {
+        const to = projectName(str(b, 'name', true), true)!;
+        s.renameProject(name, to);
+        name = to;
+      }
+      return ok(projectInfo(s, name));
+    },
+  },
+  {
+    method: 'DELETE', pattern: ['projects', ':project'], handler: (s, [project], _q, body) => {
+      if (str(obj(body), 'confirm', true) !== project) bad('confirm must repeat the project name');
+      return ok(s.deleteProject(project!));
+    },
+  },
+  { method: 'POST', pattern: ['projects', ':project', 'archive'], handler: (s, [project]) => { s.archiveProject(project!); return ok({ ok: true }); } },
+  { method: 'POST', pattern: ['projects', ':project', 'unarchive'], handler: (s, [project]) => { s.unarchiveProject(project!); return ok({ ok: true }); } },
+  { method: 'GET', pattern: ['projects', ':project', 'export'], handler: (s, [project]) => ok(s.exportProject(project!)) },
+  { method: 'GET', pattern: ['findings', ':project', ':id'], handler: (s, [project, id]) => ok(s.findingHistory(project!, id!)) },
+  { method: 'DELETE', pattern: ['findings', ':project', ':id'], handler: (s, [project, id]) => ok(s.removeFinding(project!, id!)) },
+  {
+    method: 'POST', pattern: ['findings', ':project', ':id', 'pin'], handler: (s, [project, id], _q, body) =>
+      ok(s.setPinned(project!, id!, bool(obj(body), 'pinned') ?? true)),
+  },
+  { method: 'POST', pattern: ['findings', ':project', ':id', 'reinstate'], handler: (s, [project, id]) => ok(s.reinstate(project!, id!)) },
+  {
+    method: 'GET', pattern: ['review'], handler: (s, _p, q) => {
+      const project = projectName(q.get('project'));
+      if (project) requireProject(s, project);
+      return ok(s.reviewQueue(project));
+    },
+  },
+  {
+    method: 'POST', pattern: ['review', ':project', ':id'], handler: (s, [project, id], _q, body) => {
+      const b = obj(body);
+      const decision = str(b, 'decision', true);
+      if (decision !== 'approve' && decision !== 'reject') bad('decision must be approve or reject');
+      return ok(s.resolveReview(project!, id!, decision, str(b, 'reason', false)));
+    },
+  },
+  {
+    method: 'PATCH', pattern: ['tasks', ':project', ':id'], handler: (s, [project, id], _q, body) => {
+      const b = obj(body);
+      const patch: { text?: string; done?: boolean } = {};
+      if ('text' in b) patch.text = str(b, 'text', true);
+      if ('done' in b) patch.done = bool(b, 'done');
+      if (patch.text === undefined && patch.done === undefined) bad('nothing to change: give text and/or done');
+      return ok(s.updateTask(project!, id!, patch));
+    },
+  },
+  { method: 'DELETE', pattern: ['tasks', ':project', ':id'], handler: (s, [project, id]) => ok(s.removeTask(project!, id!)) },
+  {
+    method: 'POST', pattern: ['tasks', ':project', ':id', 'move'], handler: (s, [project, id], _q, body) => {
+      const position = obj(body).position;
+      if (typeof position !== 'number' || !Number.isInteger(position) || position < 0) bad('position must be a whole number from 0');
+      return ok(s.moveTask(project!, id!, position));
+    },
+  },
+  {
+    method: 'GET', pattern: ['sessions'], handler: (s, _p, q) => {
+      const project = projectName(q.get('project'));
+      return ok(s.listSessions().filter((x) => !project || x.project === project).slice(0, limitParam(q.get('limit'), 100, 1000)));
+    },
+  },
+  { method: 'GET', pattern: ['stats'], handler: (s) => ok(s.stats()) },
+  { method: 'GET', pattern: ['config'], handler: (s) => ok({ values: s.config(), keys: CONFIG_HELP }) },
+  {
+    method: 'PATCH', pattern: ['config'], handler: (s, _p, _q, body) => {
+      const b = obj(body);
+      const keys = Object.keys(b);
+      if (!keys.length) bad('nothing to change');
+      // Validate everything before writing anything.
+      for (const k of keys) if (b[k] !== null && !(k in CONFIG_HELP)) bad(`unknown config key: ${k}`);
+      let values = s.config();
+      for (const k of keys) values = s.setConfig(k, b[k] === null ? undefined : b[k]);
+      return ok({ values, keys: CONFIG_HELP });
+    },
+  },
+  { method: 'GET', pattern: ['trash'], handler: (s) => ok(s.listTrash()) },
+  { method: 'POST', pattern: ['trash', ':id', 'restore'], handler: (s, [id]) => ok(s.restoreTrash(id!)) },
+  { method: 'DELETE', pattern: ['trash'], handler: (s) => ok({ deleted: s.emptyTrash() }) },
+  { method: 'POST', pattern: ['prune'], handler: (s) => ok(s.prune()) },
   { method: 'GET', pattern: ['findings'], handler: (s, _p, q) => ok(listFindings(s, q)) },
   {
     method: 'POST', pattern: ['findings'], handler: (s, _p, _q, body) => {
@@ -216,15 +348,12 @@ function fromError(e: unknown): ApiResult {
     if (code === 'NOT_FOUND') return { status: 404, body: { error: message } };
     if (code === 'INVALID') return { status: 400, body: { error: message } };
     if (code === 'LOCKED') return { status: 409, body: { error: message } };
+    if (code === 'CONFLICT') return { status: 409, body: { error: message } };
   }
   return { status: 500, body: { error: 'internal error' } };
 }
 
-export function scrubPaths(message: string): string {
-  return message.replace(/(?:[A-Za-z]:)?(?:[\\/][^\s'"`:,;)]+){2,}/g, '[path]');
-}
-
-export function handleApi(store: Store, method: string, pathname: string, query: URLSearchParams, body: unknown): ApiResult {
+export function handleApi(store: FullStore, method: string, pathname: string, query: URLSearchParams, body: unknown): ApiResult {
   try {
     const parts = segments(pathname);
     let pathMatched = false;
