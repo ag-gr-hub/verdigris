@@ -7,12 +7,12 @@ vg init --mcp-config .mcp.json --settings settings.json
 vg init --mcp-config .mcp.json --settings settings.json --apply
 ```
 
-Replace `settings.json` with the workspace settings file read by your hook host. Preview first. Existing configuration is merged, symlinks are followed, and changed files receive sibling backups. The default MCP filename is `.mcp.json`; writing it directly in your home directory requires an explicit path.
+Replace `settings.json` with the workspace settings file read by your hook host. Preview first. Existing configuration is merged, symlinks are followed, and changed files receive sibling backups. The default MCP filename is `.mcp.json`. Writing it directly in your home directory requires an explicit path.
 
 | Host event | Command | Input and result |
 |---|---|---|
-| UserPromptSubmit | `vg hook prompt` | Reads a JSON object with `prompt` and `cwd`; emits relevant snippets in `hookSpecificOutput.additionalContext`. |
-| SessionStart | `vg hook session-start` | Uses the basename of `cwd` and emits the most recent ended session summary for a matching project. |
+| UserPromptSubmit | `vg hook prompt` | Reads a JSON object with `prompt` and `cwd` and emits relevant snippets in `hookSpecificOutput.additionalContext`. |
+| SessionStart | `vg hook session-start` | Uses the basename of `cwd` and emits active pinned truths and the most recent ended session summary for a matching project. |
 | Stop (legacy) | `vg hook stop` | Exits quietly. New registrations omit this event. |
 
 For a smoke test from any directory:
@@ -21,6 +21,6 @@ For a smoke test from any directory:
 printf '%s' '{"cwd":"/work/billing","prompt":"settlement"}' | vg hook prompt
 ```
 
-The prompt hook removes common words, searches for up to six frequent terms, and ranks snippets by distinct keyword-root overlap and then score. With at least three roots, it requires two matches. Candidates must match the best overlap and clear both the absolute score floor and 65% of the best score in that group. Output is capped at four snippets and 1,500 characters. When the workspace name is unknown, prompt search can span projects; the session-start hook stays silent. Empty output is a normal result for an unrelated prompt.
+The prompt hook removes common words, searches for up to six frequent terms, and ranks snippets by distinct keyword-root overlap and then score. By default, with at least three roots, it requires two matches. Candidates must match the best overlap and clear both the absolute score floor and 65% of the best score in that group. The default result limit is four snippets. The complete context budget is 1,500 characters. When the workspace name is unknown, prompt search can span projects. The session-start hook stays silent. Empty output is a normal result for an unrelated prompt.
 
 [MCP tool arguments](mcp.md) · [Configuration](configuration.md)

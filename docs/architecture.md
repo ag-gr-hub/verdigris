@@ -1,6 +1,6 @@
 # Architecture
 
-![CLI, MCP and hooks call the store; the browser goes through a loopback HTTP API. Store methods use Markdown, JSON and a rebuildable SQLite index.](architecture.svg)
+![CLI, MCP and hooks call the store. The browser goes through a loopback HTTP API. Store methods use Markdown, JSON and a rebuildable SQLite index.](architecture.svg)
 
 | Boundary | Responsibility |
 |---|---|
@@ -11,6 +11,6 @@
 | `src/web/server.ts`, `api.ts` | Bind loopback, validate HTTP requests, stream change events and dispatch JSON routes. |
 | `src/web/ui/` | Browser state, forms, graph rendering and authenticated requests. |
 
-A finding write updates a dated Markdown bullet. Subsequent search checks project file signatures, refreshes affected index rows and runs an FTS query. The index can be discarded and rebuilt from source records. A session end updates its JSON handoff; it does not create a finding. Browser changes go through the same mutation logic as the terminal. File notifications let an open viewer refetch records edited elsewhere.
+A finding write updates a dated Markdown bullet. Subsequent search checks project file signatures, refreshes affected index rows and runs an FTS query. The index can be discarded and rebuilt from source records. A session end updates its JSON handoff. Browser changes go through the same mutation logic as the terminal. File notifications let an open viewer refetch records edited elsewhere.
 
 [Storage details](store.md) · [Security boundaries](security.md)
