@@ -311,3 +311,12 @@ test('import-md previews notes from files and folders, applies them once, and ke
   assert.equal(json(['search', 'webhoks', '--project', 'imported'])[0].snippet, 'Webhooks retry for three days');
   assert.deepEqual(json(['search', 'webhoks', '--project', 'imported', '--exact']), []);
 });
+
+test('Markdown import keeps task and finding deduplication separate', () => {
+  const notes = join(work, 'namespaces.md');
+  writeFileSync(notes, '- task:rotate keys\n- [ ] rotate keys\n');
+  const r = json(['import-md', 'namespaces', notes, '--apply']);
+  assert.equal(r.tasks.length, 1);
+  assert.equal(r.findings.length, 1);
+  assert.equal(json(['import-md', 'namespaces', notes]).duplicates, 2);
+});

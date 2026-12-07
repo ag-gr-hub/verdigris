@@ -120,3 +120,62 @@ test('integrate reports divergence, unions task files, and refuses a remote with
   assert.throws(() => gitIntegrate(stranger), (e: unknown) => e instanceof GitError && /no shared history/.test(e.message));
   for (const s of [sa, sb, ss]) s.close();
 });
+
+test('union preserves findings files larger than one MiB', () => {
+  const source = mkdtempSync(join(base, 'large-'));
+  gitInit(source);
+  const tail = 'Shared release procedure for component.\n'.repeat(30000);
+  writeFileSync(join(source, 'FINDINGS.md'), 'base\n' + tail);
+  gitCommitAll(source, 'base');
+  const local = join(base, 'large-local');
+  git(base, 'clone', '-q', source, local);
+  for (const [dir, line] of [[source, 'upstream'], [local, 'local']] as const) {
+    writeFileSync(join(dir, 'FINDINGS.md'), line + '\n' + tail);
+    gitCommitAll(dir, 'edit');
+  }
+  assert.equal(gitIntegrate(local).merge, 'merged');
+  assert.ok(readFileSync(join(local, 'FINDINGS.md'), 'utf8') === 'local\nupstream\n' + tail);
+});
+
+test('sync preview leaves upstream configuration untouched', () => {
+  const source = mkdtempSync(join(base, 'preview-'));
+  gitInit(source);
+  git(source, 'commit', '--allow-empty', '-qm', 'base');
+  const local = join(base, 'preview-local');
+  git(base, 'clone', '-q', source, local);
+  git(local, 'branch', '--unset-upstream');
+  const config = readFileSync(join(local, '.git/config'), 'utf8');
+  assert.equal(gitIntegrate(local, { dryRun: true }).upstream, 'origin/main');
+  assert.equal(readFileSync(join(local, '.git/config'), 'utf8'), config);
+});
+
+test('failed stage reads and suspicious union output restore the local checkout', () => {
+  const source = mkdtempSync(join(base, 'guard-'));
+  gitInit(source);
+  const content = 'shared release details\n'.repeat(50);
+  writeFileSync(join(source, 'tasks.md'), 'base\n' + content);
+  gitCommitAll(source, 'base');
+  const local = join(base, 'guard-local');
+  git(base, 'clone', '-q', source, local);
+  for (const [dir, first] of [[source, 'remote'], [local, 'local']] as const) {
+    writeFileSync(join(dir, 'tasks.md'), first + '\n' + content);
+    gitCommitAll(dir, 'edit');
+  }
+  const head = git(local, 'rev-parse', 'HEAD');
+  const bin = mkdtempSync(join(base, 'commands-'));
+  const real = execFileSync('which', ['git'], { encoding: 'utf8' }).trim();
+  const originalPath = process.env.PATH;
+  try {
+    process.env.PATH = bin + ':' + originalPath;
+    for (const fault of ['read', 'shrink']) {
+      const action = fault === 'read' ? 'if [ "$1" = cat-file ]; then exit 1; fi'
+        : 'if [ "$1" = merge-file ]; then echo shortened > "$3"; exit 0; fi';
+      writeFileSync(join(bin, 'git'), '#!/bin/sh\n' + action + '\nexec "' + real + '" "$@"\n', { mode: 0o755 });
+      if (fault === 'read') assert.throws(() => gitIntegrate(local), /could not read merge stage/);
+      else assert.deepEqual(gitIntegrate(local).conflicts, ['tasks.md']);
+      assert.equal(git(local, 'rev-parse', 'HEAD'), head);
+      assert.equal(git(local, 'status', '--porcelain'), '');
+      assert.equal(readFileSync(join(local, 'tasks.md'), 'utf8'), 'local\n' + content);
+    }
+  } finally { process.env.PATH = originalPath; }
+});

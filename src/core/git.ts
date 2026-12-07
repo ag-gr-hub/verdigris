@@ -2,7 +2,7 @@
 // commits use whatever identity git is already configured with.
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, openSync, closeSync, statSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -22,6 +22,7 @@ function run(root: string, args: string[]): string {
     return execFileSync('git', args, {
       cwd: root,
       encoding: 'utf8',
+      maxBuffer: Infinity,
       stdio: ['ignore', 'pipe', 'pipe'],
       // Never stop for a credential prompt; fail instead.
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
@@ -100,11 +101,11 @@ export function gitIntegrate(root: string, opts: { dryRun?: boolean } = {}): Mer
   if (!up) {
     // A clone of an empty remote, or a remote added by hand: adopt the matching branch.
     try { run(root, ['rev-parse', '--verify', '--quiet', `refs/remotes/${remote}/${branch}`]); } catch { return report; }
-    run(root, ['branch', '--quiet', `--set-upstream-to=${remote}/${branch}`]);
-    up = upstream(root);
+    up = remote + '/' + branch;
+    if (!opts.dryRun) run(root, ['branch', '--quiet', '--set-upstream-to=' + up]);
   }
   report.upstream = up;
-  const [ahead, behind] = run(root, ['rev-list', '--left-right', '--count', 'HEAD...@{u}']).trim().split(/\s+/).map(Number);
+  const [ahead, behind] = run(root, ['rev-list', '--left-right', '--count', 'HEAD...' + up]).trim().split(/\s+/).map(Number);
   report.ahead = ahead ?? 0;
   report.behind = behind ?? 0;
   report.diverged = report.ahead > 0 && report.behind > 0;
@@ -122,45 +123,56 @@ export function gitIntegrate(root: string, opts: { dryRun?: boolean } = {}): Mer
     report.merge = 'merged';
     return report;
   } catch (e) {
-    const conflicted = run(root, ['diff', '--name-only', '--diff-filter=U']).split('\n').map((l) => l.trim()).filter(Boolean);
-    if (!conflicted.length) { tryAbort(root); throw e; }
-    report.conflicts = conflicted.filter((f) => !UNION_FILES.test(f));
-    if (report.conflicts.length) { tryAbort(root); return report; }
-    for (const file of conflicted) {
-      writeFileSync(join(root, file), unionMerge(root, file));
-      run(root, ['add', '--', file]);
+    if (!existsSync(run(root, ['rev-parse', '--path-format=absolute', '--git-path', 'MERGE_HEAD']).trim())) throw e;
+    try {
+      const conflicted = run(root, ['diff', '--name-only', '-z', '--diff-filter=U']).split('\0').filter(Boolean);
+      if (!conflicted.length) throw e;
+      for (const file of conflicted) {
+        if (!UNION_FILES.test(file) || !unionMerge(root, file)) report.conflicts.push(file);
+        else run(root, ['add', '--', file]);
+      }
+      if (!report.conflicts.length) {
+        run(root, ['commit', '--quiet', '--no-edit', '--no-verify']);
+        report.unioned = conflicted;
+        report.merge = 'merged';
+        return report;
+      }
+    } catch (error) {
+      run(root, ['merge', '--abort']);
+      throw error;
     }
-    run(root, ['commit', '--quiet', '--no-edit', '--no-verify']);
-    report.unioned = conflicted;
-    report.merge = 'merged';
+    run(root, ['merge', '--abort']);
     return report;
   }
 }
 
-function tryAbort(root: string): void {
-  try { run(root, ['merge', '--abort']); } catch { /* nothing to abort */ }
-}
-
-// Both sides of every conflicting hunk, ours first, from the three merge stages.
-function unionMerge(root: string, file: string): string {
+function unionMerge(root: string, file: string): boolean {
+  const stages = new Map<number, string>();
+  for (const record of run(root, ['ls-files', '--unmerged', '-z', '--', file]).split('\0').filter(Boolean)) {
+    const match = /^(100[0-7]{3}) ([0-9a-f]+) ([123])\t/.exec(record);
+    if (!match) return false;
+    stages.set(Number(match[3]), match[2]!);
+  }
+  if (!stages.size) throw new GitError(['ls-files'], '', 'missing merge stages for ' + file);
   const dir = mkdtempSync(join(tmpdir(), 'vg-merge-'));
   try {
-    const stage = (n: number) => {
-      const path = join(dir, String(n));
-      let text = '';
-      try { text = run(root, ['show', `:${n}:${file}`]); } catch { /* added on both sides: no base */ }
-      writeFileSync(path, text);
-      return path;
-    };
-    const [base, ours, theirs] = [stage(1), stage(2), stage(3)];
-    try {
-      return execFileSync('git', ['merge-file', '-p', '--union', ours, base, theirs], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-    } catch (err) {
-      // merge-file exits with the number of conflicts; with --union the output is still whole.
-      const out = (err as { stdout?: string }).stdout;
-      if (typeof out === 'string') return out;
-      throw err;
-    }
+    const paths = [1, 2, 3].map(n => join(dir, String(n)));
+    const sizes = paths.map((path, index) => {
+      const oid = stages.get(index + 1);
+      const fd = openSync(path, 'wx');
+      try {
+        if (oid) execFileSync('git', ['cat-file', 'blob', oid], { cwd: root, stdio: ['ignore', fd, 'pipe'] });
+      } catch {
+        throw new GitError(['cat-file'], '', 'could not read merge stage for ' + file);
+      } finally { closeSync(fd); }
+      return statSync(path).size;
+    });
+    const [base, ours, theirs] = paths as [string, string, string];
+    run(root, ['merge-file', '--union', ours, base, theirs]);
+    const size = statSync(ours).size;
+    if (!size || size < Math.min(sizes[1]!, sizes[2]!) / 2) return false;
+    copyFileSync(ours, join(root, file));
+    return true;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

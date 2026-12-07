@@ -57,10 +57,10 @@ export function importMarkdown(store: VerdigrisStore, project: string, paths: st
   if (!files.length) throw new SurfaceError('No Markdown files found. Only .md and .markdown files are read.', 3);
 
   const exists = store.listProjects().includes(project);
-  const seen = new Set<string>();
+  const seen = { finding: new Set<string>(), task: new Set<string>() };
   if (exists) {
-    for (const f of store.getFindings(project)) seen.add(noteKey(f.text));
-    for (const t of store.getTasks(project)) seen.add('task:' + noteKey(t.text));
+    for (const f of store.getFindings(project)) seen.finding.add(noteKey(f.text));
+    for (const t of store.getTasks(project)) seen.task.add(noteKey(t.text));
   }
   const today = new Date().toISOString().slice(0, 10);
   const result: MarkdownImport = { project, applied: false, created: !exists, files: [], findings: [], tasks: [], duplicates: 0, withdrawn: 0 };
@@ -75,9 +75,9 @@ export function importMarkdown(store: VerdigrisStore, project: string, paths: st
     const parsed = parseNotes(readFileSync(path, 'utf8'), mtime > today ? today : mtime);
     const row: ImportFile = { file: name, format: parsed.format, findings: 0, tasks: 0, duplicates: 0, withdrawn: parsed.withdrawn };
     for (const item of parsed.items as NoteCandidate[]) {
-      const key = (item.kind === 'task' ? 'task:' : '') + noteKey(item.text);
-      if (seen.has(key)) { row.duplicates++; continue; }
-      seen.add(key);
+      const key = noteKey(item.text);
+      if (seen[item.kind].has(key)) { row.duplicates++; continue; }
+      seen[item.kind].add(key);
       if (item.kind === 'task') { result.tasks.push({ text: item.text, done: !!item.done, file: name, line: item.line }); row.tasks++; }
       else {
         const type = item.type ?? opts.type;

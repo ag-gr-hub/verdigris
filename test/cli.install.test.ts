@@ -65,7 +65,7 @@ const cases: Case[] = [
     check: (at) => {
       const toml = readFileSync(at('.codex/config.toml'), 'utf8');
       assert.ok(toml.startsWith(readFileSync(join(fixtures, 'codex/config.toml'), 'utf8')), 'existing settings are kept in place');
-      assert.ok(toml.endsWith('\n\n[mcp_servers.verdigris]\ncommand = "verdigris"\nargs = ["mcp"]\n'));
+      assert.ok(toml.endsWith('\n\n[mcp_servers.verdigris]\ncommand = "verdigris"\nargs = ["mcp"]\nenv_vars = ["VERDIGRIS_HOME"]\n'));
       const hooks = readJson(at('.codex/hooks.json'));
       assert.equal(hooks.description, 'Workspace hooks.');
       assert.deepEqual(commands(hooks.hooks.SessionStart), ['load-notes', 'verdigris hook session-start']);
@@ -353,4 +353,42 @@ test('Claude uses CLAUDE_CONFIG_DIR for all user configuration files', () => {
   const r = vg(['install', 'claude', '--scope', 'user', '--rules', '--apply'], project, home, { CLAUDE_CONFIG_DIR: config });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(files(home), ['profile/.claude.json', 'profile/CLAUDE.md', 'profile/settings.json']);
+});
+
+test('installer preserves concurrent edits during replacement and rollback', () => {
+  const { project } = fresh();
+  const a = join(project, 'a.json'), b = join(project, 'b.json');
+  writeFileSync(a, '{}');
+  const changes = [a, b].map(file => ({ kind: 'json' as const, file, key: 'hooks', edit: (d: Record<string, unknown>) => { d.hooks = {}; } }));
+  assert.throws(() => planChanges(changes, true, () => writeFileSync(a, '{"theme":"dark"}')), /changed/);
+  assert.equal(readFileSync(a, 'utf8'), '{"theme":"dark"}');
+  assert.throws(() => planChanges(changes, true, file => {
+    if (file === b) { writeFileSync(a, '{"theme":"blue"}'); writeFileSync(b, '{}'); }
+  }), /changed/);
+  assert.equal(readFileSync(a, 'utf8'), '{"theme":"blue"}');
+  assert.equal(readFileSync(b, 'utf8'), '{}');
+});
+
+test('install preview reports a missing store without creating it', () => {
+  const { home, project } = fresh();
+  const store = join(home, 'new-store');
+  const r = vg(['install', 'codex'], project, home, { VERDIGRIS_HOME: store });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(existsSync(store), false);
+  assert.match(r.stdout, /Would create.*store/);
+});
+
+test('Codex upgrades the previous server table once', () => {
+  const { home, project } = fresh();
+  const config = join(home, 'profile');
+  mkdirSync(config);
+  const file = join(config, 'config.toml');
+  writeFileSync(file, '[mcp_servers.verdigris]\ncommand = "verdigris"\nargs = ["mcp"]\n\n[history]\npersistence = "none"\n');
+  const args = ['install', 'codex', '--scope', 'user', '--apply', '--json'];
+  for (const state of ['written', 'unchanged']) {
+    const r = vg(args, project, home, { CODEX_HOME: config });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(JSON.parse(r.stdout).files.find((f: {path: string}) => f.path === file).state, state);
+  }
+  assert.match(readFileSync(file, 'utf8'), /env_vars = \["VERDIGRIS_HOME"\]\n\n\[history\]/);
 });

@@ -1,6 +1,6 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openStore, VerdigrisError } from '../src/core/store.ts';
@@ -240,4 +240,28 @@ test('prune drops old trash and ended sessions; stats count everything', () => {
   assert.deepEqual(store.prune(), { trash: 1, sessions: 1 });
   assert.equal(store.stats().trash, 0);
   assert.equal(store.emptyTrash(), 0);
+});
+
+test('import rejects invalid field types before creating a project', () => {
+  const { store } = tempStore();
+  const f = { id: 'f12345678', text: 'note', status: 'active', created: '2026-10-01' };
+  for (const patch of [{ created: [f.created] }, { id: [f.id] }, { review: 'true' }, { contradicts: [42] }]) {
+    assert.throws(() => store.importProject({ format: 'verdigris-project', version: 1, project: 'demo',
+      tasks: [], findings: [f, { ...f, id: 'f87654321', ...patch }] }), code('INVALID'));
+    assert.deepEqual(store.listProjects(), []);
+  }
+});
+
+test('a failed import merge leaves existing findings intact', () => {
+  const { store, root } = tempStore();
+  store.addFinding('demo', 'existing');
+  const file = join(root, 'demo', 'FINDINGS.md');
+  const before = readFileSync(file, 'utf8');
+  const data = store.exportProject('demo');
+  data.findings[0]!.id = 'f12345678';
+  const tasks = join(root, 'demo', 'tasks.md');
+  rmSync(tasks, { force: true });
+  mkdirSync(tasks);
+  assert.throws(() => store.importProject(data, { merge: true }));
+  assert.equal(readFileSync(file, 'utf8'), before);
 });

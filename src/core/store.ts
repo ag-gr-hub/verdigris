@@ -4,7 +4,7 @@
 // under --experimental-strip-types; tsc rewrites them to '.js' when it builds.
 
 import {
-  accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync,
+  accessSync, chmodSync, constants, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -971,6 +971,9 @@ export class VerdigrisStore implements Store {
     if (!d || typeof d !== 'object' || d.format !== 'verdigris-project' || d.version !== 1) {
       throw new VerdigrisError('INVALID', 'not a verdigris project export (format verdigris-project, version 1)');
     }
+    if (typeof d.project !== 'string' || !validProjectName(d.project)) throw new VerdigrisError('INVALID', 'invalid source project name');
+    if (d.summary !== undefined && typeof d.summary !== 'string') throw new VerdigrisError('INVALID', 'summary must be text');
+    if (d.exported !== undefined && typeof d.exported !== 'string') throw new VerdigrisError('INVALID', 'exported must be a timestamp string');
     const project = opts.as ?? d.project;
     if (typeof project !== 'string' || !validProjectName(project)) throw new VerdigrisError('INVALID', `invalid project name: ${JSON.stringify(project)}`);
     if (!Array.isArray(d.findings) || !Array.isArray(d.tasks)) throw new VerdigrisError('INVALID', 'export must list findings and tasks');
@@ -978,11 +981,21 @@ export class VerdigrisStore implements Store {
     const findings = d.findings.map((raw, i): Finding => {
       const f = raw as Finding;
       if (!f || typeof f !== 'object') throw where('finding', i, 'not an object');
-      if (!ID_PATTERN.f.test(String(f.id))) throw where('finding', i, 'id must be f followed by 8 hex digits');
+      if (typeof f.id !== 'string' || !ID_PATTERN.f.test(f.id)) throw where('finding', i, 'id must be f followed by 8 hex digits');
       if (typeof f.text !== 'string') throw where('finding', i, 'text is missing');
       if (f.type !== undefined && !FINDING_TYPES.includes(f.type)) throw where('finding', i, `type must be one of ${FINDING_TYPES.join(', ')}`);
       if (!FINDING_STATUSES.includes(f.status)) throw where('finding', i, `status must be one of ${FINDING_STATUSES.join(', ')}`);
-      if (!DATE_PATTERN.test(String(f.created))) throw where('finding', i, 'created must be YYYY-MM-DD');
+      if (typeof f.created !== 'string' || !DATE_PATTERN.test(f.created)) throw where('finding', i, 'created must be YYYY-MM-DD');
+      for (const key of ['reason', 'source', 'project'] as const) {
+        if (f[key] !== undefined && typeof f[key] !== 'string') throw where('finding', i, key + ' must be text');
+      }
+      for (const key of ['pinned', 'review'] as const) {
+        if (f[key] !== undefined && typeof f[key] !== 'boolean') throw where('finding', i, key + ' must be boolean');
+      }
+      if (f.confidence !== undefined && !(typeof f.confidence === 'number' && f.confidence >= 0 && f.confidence <= 1)) throw where('finding', i, 'invalid confidence');
+      const isFindingId = (id: unknown) => typeof id === 'string' && ID_PATTERN.f.test(id);
+      if (f.supersededBy !== undefined && !isFindingId(f.supersededBy)) throw where('finding', i, 'invalid supersededBy');
+      if (f.contradicts !== undefined && !(Array.isArray(f.contradicts) && f.contradicts.every(isFindingId))) throw where('finding', i, 'invalid contradicts');
       const out: Finding = { id: f.id, project, text: cleanText(f.text), status: f.status, created: f.created };
       if (f.type) out.type = f.type;
       for (const k of ['source', 'reason'] as const) if (typeof f[k] === 'string' && f[k]) out[k] = cleanText(f[k], k);
@@ -996,55 +1009,95 @@ export class VerdigrisStore implements Store {
     const tasks = d.tasks.map((raw, i): Task => {
       const t = raw as Task;
       if (!t || typeof t !== 'object') throw where('task', i, 'not an object');
-      if (!ID_PATTERN.t.test(String(t.id))) throw where('task', i, 'id must be t followed by 8 hex digits');
+      if (typeof t.id !== 'string' || !ID_PATTERN.t.test(t.id)) throw where('task', i, 'id must be t followed by 8 hex digits');
       if (typeof t.text !== 'string') throw where('task', i, 'text is missing');
-      if (!DATE_PATTERN.test(String(t.created))) throw where('task', i, 'created must be YYYY-MM-DD');
+      if (typeof t.created !== 'string' || !DATE_PATTERN.test(t.created)) throw where('task', i, 'created must be YYYY-MM-DD');
+      if (t.project !== undefined && typeof t.project !== 'string') throw where('task', i, 'project must be text');
+      if (typeof t.done !== 'boolean') throw where('task', i, 'done must be boolean');
       return { id: t.id, project, text: cleanText(t.text), done: t.done === true, created: t.created };
     });
     const summary = typeof d.summary === 'string' ? d.summary : '';
     checkLength(summary, 'summary');
 
-    const exists = this.hasProject(project);
-    if (exists && !opts.merge) throw new VerdigrisError('CONFLICT', `a project named ${project} already exists; import with merge or under another name`);
-    if (!exists) this.addProject(project, summary.trim() ? summary : undefined);
-    this.createIfMissing(this.tasksPath(project), `# ${project} tasks\n`);
-    const fPath = this.findingsPath(project);
-    let skipped = 0;
-    let fAdded = 0;
-    withLock(fPath, () => {
-      const content = readText(fPath) ?? `# ${project} findings\n`;
-      const have = new Set(parseFindings(project, content, this.today()).map((p) => p.finding.id));
-      const l = splitLines(content);
-      for (const f of [...findings].sort((a, b) => a.created.localeCompare(b.created))) {
-        if (have.has(f.id)) { skipped++; continue; }
-        const meta: Meta = new Map();
-        if (f.contradicts?.length) meta.set('contradicts', f.contradicts.join(','));
-        insertUnderDate(l, f.created, formatFindingLine(f, meta, false));
-        have.add(f.id);
-        fAdded++;
+    this.ensureRoot();
+    const dir = this.projectDir(project);
+    const apply = (fPath: string, tPath: string) => {
+      let skipped = 0;
+      let fAdded = 0;
+      let findingsText: string;
+      const previous = readText(fPath);
+      {
+        const content = previous ?? `# ${project} findings\n`;
+        const have = new Set(parseFindings(project, content, this.today()).map((p) => p.finding.id));
+        const l = splitLines(content);
+        for (const f of [...findings].sort((a, b) => a.created.localeCompare(b.created))) {
+          if (have.has(f.id)) { skipped++; continue; }
+          const meta: Meta = new Map();
+          if (f.contradicts?.length) meta.set('contradicts', f.contradicts.join(','));
+          insertUnderDate(l, f.created, formatFindingLine(f, meta, false));
+          have.add(f.id);
+          fAdded++;
+        }
+        findingsText = joinLines(l);
       }
-      writeFileAtomic(fPath, joinLines(l));
+      let tAdded = 0;
+      const taskContent = readText(tPath) ?? `# ${project} tasks\n`;
+      const parsed = parseTasks(project, taskContent, this.today());
+      const l = splitLines(taskContent);
+      {
+        const have = new Set(parsed.map((p) => p.task.id));
+        let at = parsed.length ? parsed[parsed.length - 1]!.line + 1 : -1;
+        if (at < 0) {
+          while (l.lines.length && !l.lines[l.lines.length - 1]!.trim()) l.lines.pop();
+          l.lines.push('');
+          at = l.lines.length;
+          l.lines.push('');
+        }
+        for (const t of tasks) {
+          if (have.has(t.id)) { skipped++; continue; }
+          const meta: Meta = new Map();
+          if (t.done) meta.set('done', t.created);
+          l.lines.splice(at++, 0, formatTaskLine(t, meta));
+          have.add(t.id);
+          tAdded++;
+        }
+      }
+      const stage = mkdtempSync(join(dirname(fPath), '.import-'));
+      try {
+        const nextFindings = join(stage, FINDINGS_FILE), nextTasks = join(stage, TASKS_FILE);
+        const backup = join(stage, 'original');
+        writeFileSync(nextFindings, findingsText);
+        writeFileSync(nextTasks, joinLines(l));
+        if (previous !== undefined) {
+          chmodSync(nextFindings, statSync(fPath).mode & 0o7777);
+          linkSync(fPath, backup);
+        }
+        if (existsSync(tPath)) chmodSync(nextTasks, statSync(tPath).mode & 0o7777);
+        renameSync(nextFindings, fPath);
+        try { renameSync(nextTasks, tPath); }
+        catch (error) {
+          if (previous !== undefined) renameSync(backup, fPath);
+          else unlinkSync(fPath);
+          throw error;
+        }
+      } finally { rmSync(stage, { recursive: true, force: true }); }
+      return { project, findings: fAdded, tasks: tAdded, skipped };
+    };
+    return withLock(join(this.root, '.import-' + project), () => {
+      if (this.hasProject(project)) {
+        if (!opts.merge) throw new VerdigrisError('CONFLICT', `a project named ${project} already exists; import with merge or under another name`);
+        const f = this.findingsPath(project), t = this.tasksPath(project);
+        return withLock(f, () => withLock(t, () => apply(f, t)));
+      }
+      const stage = mkdtempSync(join(this.root, '.import-'));
+      try {
+        const result = apply(join(stage, FINDINGS_FILE), join(stage, TASKS_FILE));
+        const body = summary.trim() ? summary : '# ' + project;
+        writeFileAtomic(join(stage, SUMMARY_FILE), body.endsWith('\n') ? body : body + '\n');
+        renameSync(stage, dir);
+        return result;
+      } finally { rmSync(stage, { recursive: true, force: true }); }
     });
-    let tAdded = 0;
-    this.editTasks(project, (parsed, l) => {
-      const have = new Set(parsed.map((p) => p.task.id));
-      let at = parsed.length ? parsed[parsed.length - 1]!.line + 1 : -1;
-      if (at < 0) {
-        while (l.lines.length && !l.lines[l.lines.length - 1]!.trim()) l.lines.pop();
-        l.lines.push('');
-        at = l.lines.length;
-        l.lines.push('');
-      }
-      for (const t of tasks) {
-        if (have.has(t.id)) { skipped++; continue; }
-        const meta: Meta = new Map();
-        if (t.done) meta.set('done', t.created);
-        l.lines.splice(at++, 0, formatTaskLine(t, meta));
-        have.add(t.id);
-        tAdded++;
-      }
-    });
-    return { project, findings: fAdded, tasks: tAdded, skipped };
   }
 
   // ---- stats ----

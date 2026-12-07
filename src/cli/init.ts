@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { withLock } from '../core/files.ts';
 import { SurfaceError } from './errors.ts';
 
 type Config = Record<string, unknown>;
@@ -22,6 +23,7 @@ export type Change =
 
 interface Plan {
   path: string; file: string; key: string; original?: string; mode: number;
+  originalVersion?: string; installedVersion?: string;
   data?: Config; text?: string; added?: string; kept?: boolean;
   rendered?: string; tmp?: string; backup?: string; installed?: boolean;
 }
@@ -96,6 +98,17 @@ function target(file: string): string {
   throw new Error('Too many links');
 }
 
+function version(path: string): string | undefined {
+  const st = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+  return st && [st.dev, st.ino, st.mode, st.size, st.mtimeNs].join('/');
+}
+
+function matches(plan: Plan, expected: string | undefined, expectedVersion: string | undefined): boolean {
+  if (target(plan.file) !== plan.path || version(plan.path) !== expectedVersion) return false;
+  const stat = lstatSync(plan.path, { throwIfNoEntry: false });
+  return stat ? stat.isFile() && readFileSync(plan.path, 'utf8') === expected : expected === undefined;
+}
+
 function install(plans: Plan[], beforeRename?: (path: string) => void) {
   let active: Plan | undefined;
   try {
@@ -105,6 +118,7 @@ function install(plans: Plan[], beforeRename?: (path: string) => void) {
       const suffix = randomUUID();
       plan.tmp = plan.path + '.tmp.' + suffix;
       writeFileSync(plan.tmp, plan.rendered!, { flag: 'wx', mode: plan.mode });
+      plan.installedVersion = version(plan.tmp);
       if (plan.original !== undefined) {
         plan.backup = plan.path + '.bak.' + suffix;
         writeFileSync(plan.backup, plan.original, { flag: 'wx', mode: plan.mode });
@@ -113,19 +127,25 @@ function install(plans: Plan[], beforeRename?: (path: string) => void) {
     for (const plan of plans) {
       active = plan;
       beforeRename?.(plan.path);
+      if (!matches(plan, plan.original, plan.originalVersion)) throw problem(plan.file, plan.key, 'configuration changed during install', 5);
       renameSync(plan.tmp!, plan.path);
       plan.installed = true;
     }
-  } catch {
+  } catch (error) {
     let rollbackFailure: Plan | undefined;
     for (const plan of [...plans].reverse()) {
       try {
+        if (plan.installed && !matches(plan, plan.rendered, plan.installedVersion)) {
+          rollbackFailure = plan;
+          continue;
+        }
         if (plan.installed && plan.backup) renameSync(plan.backup, plan.path);
         else if (plan.installed) rmSync(plan.path);
         else if (plan.backup) rmSync(plan.backup, { force: true });
       } catch { rollbackFailure = plan; }
     }
-    if (rollbackFailure) throw problem(rollbackFailure.file, rollbackFailure.key, 'rollback failed; inspect backup', 1);
+    if (rollbackFailure) throw problem(rollbackFailure.file, rollbackFailure.key, 'rollback incomplete; configuration may have changed; inspect backup', 1);
+    if (error instanceof SurfaceError) throw error;
     throw problem(active!.file, active!.key, 'could not install configuration; nothing was changed', 1);
   } finally {
     for (const plan of plans) if (plan.tmp) rmSync(plan.tmp, { force: true });
@@ -137,7 +157,7 @@ function install(plans: Plan[], beforeRename?: (path: string) => void) {
 // one counts as installed; any other mention of the server is left for the user.
 const TOML_HEADER = /^\s*\[\s*(?:mcp_servers|"mcp_servers")\s*\.\s*(?:verdigris|"verdigris")\s*\]\s*(?:#.*)?$/;
 export function tomlTable(): string {
-  return `[mcp_servers.verdigris]\ncommand = ${JSON.stringify(MCP_COMMAND)}\nargs = ${JSON.stringify(MCP_ARGS).replace(/,/g, ', ')}\n`;
+  return `[mcp_servers.verdigris]\ncommand = ${JSON.stringify(MCP_COMMAND)}\nargs = ${JSON.stringify(MCP_ARGS).replace(/,/g, ', ')}\nenv_vars = ["VERDIGRIS_HOME"]\n`;
 }
 function tomlMcp(text: string, file: string, key: string): string | undefined {
   const lines = text.split(/\r?\n/);
@@ -147,6 +167,11 @@ function tomlMcp(text: string, file: string, key: string): string | undefined {
     for (const l of lines.slice(at + 1)) { if (/^\s*\[/.test(l)) break; if (l.trim() && !l.trim().startsWith('#')) body.push(l.replace(/\s+/g, '')); }
     const want = tomlTable().split('\n').slice(1).filter(Boolean).map((l) => l.replace(/\s+/g, ''));
     if (body.length === want.length && body.every((l, i) => l === want[i])) return undefined;
+    if (body.length === 2 && body.every((line, i) => line === want[i])) {
+      const argsLine = lines.findIndex((line, index) => index > at && /^\s*args\s*=/.test(line));
+      lines.splice(argsLine + 1, 0, 'env_vars = ["VERDIGRIS_HOME"]');
+      return lines.join(text.includes('\r\n') ? '\r\n' : '\n');
+    }
     throw problem(file, key, 'conflicting server definition');
   }
   let table = '';
@@ -189,8 +214,9 @@ export function planChanges(changes: Change[], apply: boolean, beforeRename?: (p
       if (known) { if (!known.key.split(', ').includes(key)) known.key += ', ' + key; return known; }
       const stat = lstatSync(path, { throwIfNoEntry: false });
       if (stat && !stat.isFile()) throw problem(file, key, 'expected a regular file');
+      const originalVersion = version(path);
       const original = stat ? readFileSync(path, 'utf8') : undefined;
-      const plan: Plan = { path, file, key, mode: stat ? stat.mode & 0o777 : mode, ...(original !== undefined ? { original } : {}) };
+      const plan: Plan = { path, file, key, originalVersion, mode: stat ? stat.mode & 0o777 : mode, ...(original !== undefined ? { original } : {}) };
       plans.set(path, plan);
       order.push(plan);
       return plan;
@@ -248,7 +274,14 @@ export function planChanges(changes: Change[], apply: boolean, beforeRename?: (p
     plan.rendered = rendered;
     changed.push(plan);
   }
-  if (apply) install(changed, beforeRename);
+  if (apply) {
+    const paths = changed.map(p => p.path).sort();
+    function lockNext(index: number): void {
+      if (index === paths.length) install(changed, beforeRename);
+      else withLock(paths[index]!, () => lockNext(index + 1));
+    }
+    lockNext(0);
+  }
   for (const plan of changed) {
     files.push(apply
       ? { path: plan.path, state: 'written', ...(plan.backup && { backup: plan.backup }) }
@@ -273,11 +306,12 @@ async function prepareStore(store: Store) {
   return { store: root, git: { created: !hadRepo, committed } };
 }
 
-export type InitReport = { store: string; git: { created: boolean; committed: boolean }; applied: boolean; files: InitFile[]; notes?: string[] };
+export type InitReport = { wouldCreateStore?: boolean; store: string; git: { created: boolean; committed: boolean }; applied: boolean; files: InitFile[]; notes?: string[] };
 
-export async function runChanges(store: Store, changes: Change[], apply: boolean): Promise<InitReport> {
+export async function runChanges(store: Store, changes: Change[], apply: boolean, installPreview = true): Promise<InitReport> {
   // Plan first: a refused file stops everything before the store is touched.
   const preview = planChanges(changes, false);
+  if (!apply && installPreview) return { ...preview, store: store.root, wouldCreateStore: !existsSync(store.root), git: { created: false, committed: false } };
   const base = await prepareStore(store);
   return { ...base, ...(apply ? planChanges(changes, true) : preview) };
 }
@@ -295,11 +329,12 @@ export async function initialize(store: Store, apply: boolean, settings?: string
   }
   const changes: Change[] = [{ kind: 'json', file: mcpFile, key: 'mcpServers', edit: mcpEdit(['mcpServers'], { command: MCP_COMMAND, args: MCP_ARGS }, runsVerdigris) }];
   if (settings) changes.push({ kind: 'json', file: settings, key: 'hooks', edit: hooksEdit(['hooks'], { UserPromptSubmit: 'prompt', SessionStart: 'session-start' }) });
-  return runChanges(store, changes, apply);
+  return runChanges(store, changes, apply, false);
 }
 
 export function describeInit(report: InitReport): string {
   const lines: string[] = [];
+  if (report.wouldCreateStore) lines.push('Would create the store: ' + report.store);
   for (const file of report.files) {
     if (file.state === 'unchanged') lines.push('Already configured: ' + file.path + (file.note ? ` (${file.note})` : ''));
     else if (file.state === 'written') {
