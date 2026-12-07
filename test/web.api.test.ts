@@ -156,6 +156,11 @@ test('stats, sessions, config, trash and prune', async () => {
   assert.equal((await api('PATCH', 'config', { bogus: 1 })).status, 400);
   assert.equal((await api('PATCH', 'config', { retentionDays: null })).json.values.retentionDays, 30);
   assert.deepEqual((await api('POST', 'prune')).json, { trash: 0, sessions: 0 });
+  const preview = (await api('POST', 'maintain', { apply: false })).json;
+  assert.equal(preview.applied, false);
+  assert.deepEqual(Object.keys(preview).sort(), ['applied', 'archive', 'expire', 'prune']);
+  assert.equal((await api('POST', 'maintain', { apply: true })).json.applied, true);
+  assert.equal((await api('POST', 'maintain', { apply: 'yes' })).status, 400);
   assert.ok((await api('DELETE', 'trash')).json.deleted >= 1);
   assert.deepEqual((await api('GET', 'trash')).json, []);
   const notAllowed = await api('PUT', 'stats');

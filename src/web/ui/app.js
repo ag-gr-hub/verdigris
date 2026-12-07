@@ -1292,11 +1292,35 @@ $('empty-trash').addEventListener('click', guard(async () => {
   toast('Deleted ' + plural(r.deleted, 'item') + ' for good');
   await refresh();
 }));
+// Tidy up applies retention. The first press previews; the button then says how
+// much would change, and a second press within a few seconds applies it.
 $('prune').addEventListener('click', guard(async () => {
-  const r = await api.json('prune', 'POST', {});
-  toast('Cleared ' + plural(r.trash, 'old trash item') + ' and ' + plural(r.sessions, 'old session'));
+  const button = $('prune');
+  if (!button.dataset.armed) {
+    const plan = await api.json('maintain', 'POST', { apply: false });
+    const count = plan.archive.length + plan.expire.length + plan.prune.trash.length + plan.prune.sessions.length;
+    $('prune-note').textContent = maintenanceSummary(plan);
+    $('prune-note').hidden = false;
+    if (!count) { toast('Nothing to tidy'); return; }
+    confirmInline(button, 'Tidy ' + plural(count, 'item'));
+    return;
+  }
+  delete button.dataset.armed;
+  const plan = await api.json('maintain', 'POST', { apply: true });
+  $('prune-note').hidden = true;
+  toast(maintenanceSummary(plan));
   await refresh();
 }));
+
+function maintenanceSummary(plan) {
+  const [archive, move, drop] = plan.applied ? ['Archived', 'Moved', 'Deleted'] : ['Would archive', 'Would move', 'Would delete'];
+  const parts = [];
+  if (plan.archive.length) parts.push(archive + ' ' + plural(plan.archive.length, 'quiet project') + ': ' + plan.archive.map(a => a.project).join(', '));
+  if (plan.expire.length) parts.push(move + ' ' + plural(plan.expire.length, 'long-withdrawn finding') + ' to the trash');
+  const old = plan.prune.trash.length + plan.prune.sessions.length;
+  if (old) parts.push(drop + ' ' + plural(old, 'item') + ' past the retention window');
+  return parts.length ? parts.join('. ') + '.' : 'Nothing to tidy.';
+}
 
 // A destructive button asks once: the first press relabels it, the second within
 // a few seconds goes ahead.

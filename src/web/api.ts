@@ -273,6 +273,7 @@ const routes: Route[] = [
   { method: 'POST', pattern: ['trash', ':id', 'restore'], handler: (s, [id]) => ok(s.restoreTrash(id!)) },
   { method: 'DELETE', pattern: ['trash'], handler: (s) => ok({ deleted: s.emptyTrash() }) },
   { method: 'POST', pattern: ['prune'], handler: (s) => ok(s.prune()) },
+  { method: 'POST', pattern: ['maintain'], handler: (s, _p, _q, body) => ok(s.maintain({ apply: bool(obj(body), 'apply') ?? false })) },
   { method: 'GET', pattern: ['findings'], handler: (s, _p, q) => ok(listFindings(s, q)) },
   {
     method: 'POST', pattern: ['findings'], handler: (s, _p, _q, body) => {

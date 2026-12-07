@@ -232,9 +232,10 @@
         <section class="panel settings-panel" aria-labelledby="st-trash">
           <div class="panel-head">
             <h2 class="panel-title" id="st-trash">Trash</h2>
-            <button type="button" class="btn btn-small" id="prune">Clear old items</button>
+            <button type="button" class="btn btn-small" id="prune" aria-describedby="prune-note">Tidy up</button>
             <button type="button" class="btn btn-small btn-danger-ghost" id="empty-trash">Empty trash</button>
           </div>
+          <p class="panel-note" id="prune-note" role="status" hidden></p>
           <div id="trash"></div>
         </section>
         <section class="panel settings-panel" aria-labelledby="st-sessions">

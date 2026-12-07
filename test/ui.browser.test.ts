@@ -178,6 +178,18 @@ async function viewerSuite(t: TestContext, engine: string) {
     assert.equal(store.config().retentionDays, 30);
   });
 
+  await t.test('tidy up previews retention before applying it', async () => {
+    await view('settings');
+    await page.click('#prune');
+    await page.waitForSelector('#prune-note:not([hidden])');
+    const note = await page.locator('#prune-note').textContent();
+    const label = await page.locator('#prune').textContent();
+    if (note === 'Nothing to tidy.') return;
+    assert.match(label!, /^Tidy \d+ items?\?$/);
+    await page.click('#prune');
+    await page.waitForSelector('#prune-note', { state: 'hidden' });
+  });
+
   await t.test('theme choice persists and printing is light', async () => {
     await page.click('#theme-seg [data-value="dark"]');
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
