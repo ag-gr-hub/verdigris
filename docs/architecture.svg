@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="330" viewBox="0 0 780 330" role="img" aria-labelledby="title desc">
+<title id="title">Verdigris read and write paths</title><desc id="desc">CLI, MCP and hooks call the store directly. The browser calls its loopback HTTP API. The store reads and writes Markdown and session JSON. Search uses a rebuildable SQLite FTS5 index.</desc>
+<rect width="780" height="330" rx="12" fill="#F7F5EB"/>
+<g fill="none" stroke="#788D80" stroke-width="2"><path d="M95 80v48h212m-42-48v48m180-48v48H307v32m360-80v48h-93m-98 0H307"/><path d="M385 203v31H200v30m185-30h190v30"/></g>
+<g fill="#FFFDF5" stroke="#788D80"><rect x="22" y="32" width="146" height="48" rx="6"/><rect x="192" y="32" width="146" height="48" rx="6"/><rect x="370" y="32" width="150" height="48" rx="6"/><rect x="586" y="32" width="162" height="48" rx="6"/><rect x="476" y="108" width="112" height="38" rx="6"/><rect x="42" y="264" width="315" height="44" rx="6"/><rect x="418" y="264" width="317" height="44" rx="6"/></g>
+<rect x="232" y="157" width="306" height="48" rx="6" fill="#17604F"/>
+<g fill="#172F2B" font-family="system-ui,sans-serif" font-size="17" text-anchor="middle"><text x="95" y="62">CLI</text><text x="265" y="62">MCP stdio</text><text x="445" y="62">Hooks</text><text x="667" y="62">Browser</text><text x="532" y="133">HTTP API</text><text x="385" y="187" fill="#FFFDF5">Store methods</text><text x="200" y="292">Markdown + session JSON</text><text x="576" y="292">SQLite FTS5 index</text></g></svg>

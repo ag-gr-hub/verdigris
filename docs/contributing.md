@@ -1,0 +1,9 @@
+# Development guide
+
+The shared contract lives in `src/core/types.ts`. Start with the contract when changing the shape of a finding, task, session or graph. The CLI, tool server, hooks and HTTP handlers share store methods. Check all affected callers.
+
+Tests live in `test/`. Add source-format cases for parser changes, CLI and MCP round trips for new operations, and HTTP coverage for validation and authentication. For web work, use a temporary store and test both the served assets and keyboard flow. A screenshot in the guide should come from the running viewer with sample records and no real project data.
+
+The build emits JavaScript in `dist/` and copies the static viewer assets. The editable sources are under `src/`. The CSS and JSON token files have matching names and values. Refresh the brand guide’s contrast table if text or background colours change.
+
+[Setup and checks](../CONTRIBUTING.md) · [Architecture](architecture.md)
