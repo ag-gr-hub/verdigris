@@ -6,8 +6,8 @@ import { readFileSync, realpathSync, statSync, watch, type FSWatcher } from 'nod
 import { extname, join, relative, isAbsolute, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
-import { openStore } from '../core/store.js';
-import { handleApi } from './api.js';
+import { openStore } from '../core/store.ts';
+import { handleApi } from './api.ts';
 
 export interface WebOptions {
   port?: number;      // 0 picks a free port

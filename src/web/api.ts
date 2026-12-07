@@ -1,9 +1,9 @@
 // JSON API for the web viewer. Transport-free: the server parses the request
 // and hands method, path, query and body here.
 
-import type { Finding, FindingStatus, FindingType, Store, Task } from '../core/types.js';
-import { CONFIG_KEYS, type VerdigrisStore } from '../core/store.js';
-import { scrubPaths } from '../cli/errors.js';
+import type { Finding, FindingStatus, FindingType, Store, Task } from '../core/types.ts';
+import { CONFIG_KEYS, type VerdigrisStore } from '../core/store.ts';
+import { scrubPaths } from '../cli/errors.ts';
 
 export { scrubPaths };
 

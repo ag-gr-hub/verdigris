@@ -1,5 +1,5 @@
 export async function sync(root: string, json = false) {
-  const { gitCommitAll, gitHasRemote, gitPull, gitPush } = await import('../core/git.js');
+  const { gitCommitAll, gitHasRemote, gitPull, gitPush } = await import('../core/git.ts');
   const result = { committed: gitCommitAll(root, 'sync store'), remote: gitHasRemote(root), pulled: false, pushed: false };
   if (result.remote) {
     result.pulled = gitPull(root);

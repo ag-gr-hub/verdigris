@@ -1,8 +1,7 @@
 // Markdown-backed store with a rebuildable SQLite FTS5 index.
 //
-// Everything lives in this one module on purpose: tests and the CLI run the
-// .ts sources directly under --experimental-strip-types, which cannot resolve
-// relative '.js' specifiers to '.ts' files. Only type imports cross files.
+// Sources import each other with '.ts' specifiers so tests can run them directly
+// under --experimental-strip-types; tsc rewrites them to '.js' when it builds.
 
 import {
   accessSync, chmodSync, closeSync, constants, existsSync, mkdirSync, openSync, readdirSync, readFileSync,
@@ -14,7 +13,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { DatabaseSync } from 'node:sqlite';
 import type {
   Finding, FindingStatus, FindingType, Graph, GraphEdge, GraphNode, SearchHit, SearchOptions, SessionRecord, Store, Task,
-} from './types.js';
+} from './types.ts';
 
 export const FINDING_TYPES: readonly FindingType[] = ['decision', 'pitfall', 'pattern', 'bug', 'workaround', 'context'];
 export const FINDING_STATUSES: readonly FindingStatus[] = ['active', 'superseded', 'retracted', 'contradicted'];

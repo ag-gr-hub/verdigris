@@ -1,5 +1,5 @@
 export async function loadStore() {
-  const { openStore } = await import('../core/store.js');
+  const { openStore } = await import('../core/store.ts');
   return openStore();
 }
 

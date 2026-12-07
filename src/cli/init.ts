@@ -1,10 +1,10 @@
-import type { Store } from '../core/types.js';
+import type { Store } from '../core/types.ts';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { SurfaceError } from './errors.js';
+import { SurfaceError } from './errors.ts';
 
 type Config = Record<string, unknown>;
 interface Plan {
@@ -123,7 +123,7 @@ export async function initialize(store: Store, apply: boolean, settings?: string
     }
   }
   const { root } = store;
-  const { gitInit, gitCommitAll } = await import('../core/git.js');
+  const { gitInit, gitCommitAll } = await import('../core/git.ts');
   mkdirSync(root, { recursive: true });
   const hadRepo = existsSync(join(root, '.git'));
   gitInit(root);

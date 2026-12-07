@@ -1,8 +1,8 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { EXIT, SurfaceError, describeError } from '../cli/errors.js';
+import { EXIT, SurfaceError, describeError } from '../cli/errors.ts';
 import { z } from 'zod';
-import { loadStore, findingTypes } from '../cli/store.js';
+import { loadStore, findingTypes } from '../cli/store.ts';
 
 export async function serve() {
   const store = await loadStore();

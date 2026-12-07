@@ -1,6 +1,6 @@
-import { keywordRoot, topKeywords } from './keywords.js';
+import { keywordRoot, topKeywords } from './keywords.ts';
 import { basename } from 'node:path';
-import { loadStore } from '../cli/store.js';
+import { loadStore } from '../cli/store.ts';
 
 export async function runHook(event: string) {
   if (event === 'stop') return;

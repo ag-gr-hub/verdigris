@@ -1,11 +1,11 @@
 #!/usr/bin/env -S node --no-warnings=ExperimentalWarning
-import { EXIT, SurfaceError, describeError } from './errors.js';
+import { EXIT, SurfaceError, describeError } from './errors.ts';
 import { parseArgs } from 'node:util';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { findingTypes, loadStore } from './store.js';
-import { banner, paint } from './style.js';
-import type { Finding, FindingStatus, FindingType, Task } from '../core/types.js';
+import { findingTypes, loadStore } from './store.ts';
+import { banner, paint } from './style.ts';
+import type { Finding, FindingStatus, FindingType, Task } from '../core/types.ts';
 
 // name, arguments, summary. Help, completions and the docs all read this table.
 export const COMMANDS: [string, string, string][] = [
@@ -180,7 +180,7 @@ async function main() {
   if (command === 'hook') {
     count(1);
     if (!['prompt', 'session-start', 'stop'].includes(args[0]!)) throw new SurfaceError('Unknown hook. Use prompt, session-start or stop.', EXIT.usage);
-    return (await import('../hooks/run.js')).runHook(args[0]!);
+    return (await import('../hooks/run.ts')).runHook(args[0]!);
   }
   if (command === 'web' || command === 'open') {
     count(0);
@@ -188,17 +188,17 @@ async function main() {
     if (port !== undefined && (!/^\d+$/.test(values.port!) || !Number.isInteger(port) || port > 65535)) {
       throw new SurfaceError('Port must be an integer between 0 and 65535.', EXIT.usage);
     }
-    const { startWeb } = await import('../web/server.js');
+    const { startWeb } = await import('../web/server.ts');
     const viewer = await startWeb({ port, open: command === 'open' || !values['no-open'] });
     if (json) console.log(JSON.stringify({ url: viewer.url, port: viewer.port }));
     else console.log(viewer.url);
     process.once('SIGINT', () => { viewer.close().catch(() => { process.exitCode = 1; }); });
     return;
   }
-  if (command === 'mcp') { count(0); return (await import('../mcp/server.js')).serve(); }
+  if (command === 'mcp') { count(0); return (await import('../mcp/server.ts')).serve(); }
   if (command === 'completion') {
     count(1);
-    const { completion } = await import('./completion.js');
+    const { completion } = await import('./completion.ts');
     const script = completion(args[0]!, COMMANDS);
     if (!script) throw new SurfaceError('Unknown shell. Use bash, zsh or fish.', EXIT.usage);
     process.stdout.write(script);
@@ -212,7 +212,7 @@ async function main() {
   switch (command) {
     case 'init': {
       count(0);
-      const { initialize, describeInit } = await import('./init.js');
+      const { initialize, describeInit } = await import('./init.ts');
       const report = await initialize(store, !!values.apply, values.settings, values['mcp-config']);
       console.log(json ? JSON.stringify(report) : describeInit(report));
       return;
@@ -220,8 +220,8 @@ async function main() {
 
     case 'status': {
       count(0);
-      const { checkStore } = await import('./doctor.js');
-      const { gitState } = await import('../core/git.js');
+      const { checkStore } = await import('./doctor.ts');
+      const { gitState } = await import('../core/git.ts');
       const stats = store.stats();
       const checks = checkStore(store.root);
       const git = gitState(store.root);
@@ -423,7 +423,7 @@ async function main() {
     }
     case 'prune': count(0); return show(store.prune(), v => `Removed ${v.trash} trash items and ${v.sessions} ended sessions.`);
     case 'config': {
-      const { CONFIG_KEYS } = await import('../core/store.js');
+      const { CONFIG_KEYS } = await import('../core/store.ts');
       const read = (c: object, key: string) => key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], c);
       if (!first || sub('list')) {
         count(0, 1);
@@ -439,11 +439,11 @@ async function main() {
       if (sub('unset')) { count(2); const c = store.setConfig(second, undefined); return show({ key: second, value: read(c, second) }, v => `${v.key} = ${JSON.stringify(v.value)} (default)`); }
       break;
     }
-    case 'sync': count(0); return (await import('./sync.js')).sync(store.root, json);
+    case 'sync': count(0); return (await import('./sync.ts')).sync(store.root, json);
     case 'reindex': count(0); store.reindex(); return done('Rebuilt the search index.');
     case 'doctor': {
       count(0);
-      const checks = (await import('./doctor.js')).checkStore(store.root);
+      const checks = (await import('./doctor.ts')).checkStore(store.root);
       if (Object.values(checks).includes(false)) process.exitCode = EXIT.failure;
       return show(checks, v => Object.entries(v).map(([k, ok]) => `${ok ? paint('ok ', 'verdigris') : paint('no ', 'danger')} ${k}`).join('\n'));
     }

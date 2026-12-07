@@ -2,7 +2,7 @@
   "compilerOptions": {
     "target": "ES2023", "module": "NodeNext", "moduleResolution": "NodeNext",
     "outDir": "dist", "rootDir": "src", "strict": true, "skipLibCheck": true,
-    "declaration": false, "noUncheckedIndexedAccess": true, "esModuleInterop": true
+    "declaration": false, "rewriteRelativeImportExtensions": true, "verbatimModuleSyntax": true, "noUncheckedIndexedAccess": true, "esModuleInterop": true
   },
   "include": ["src"]
 }
