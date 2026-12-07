@@ -333,3 +333,24 @@ test('a failure part-way through rolls back every file already written', () => {
   } finally { process.chdir(cwd); }
   void home;
 });
+
+test('Claude user rules preserve personal instructions in the user configuration folder', () => {
+  const { home, project } = fresh();
+  const file = join(home, '.claude', 'CLAUDE.md');
+  seed('claude/personal.md', file);
+  const before = readFileSync(file, 'utf8');
+  const result = vg(['install', 'claude', '--scope', 'user', '--rules', '--apply'], project, home, { CLAUDE_CONFIG_DIR: '' });
+  assert.equal(result.status, 0, result.stderr);
+  const after = readFileSync(file, 'utf8');
+  assert.ok(after.startsWith(before));
+  assert.match(after, /<!-- verdigris:start -->/);
+  assert.equal(existsSync(join(project, 'CLAUDE.md')), false);
+});
+
+test('Claude uses CLAUDE_CONFIG_DIR for all user configuration files', () => {
+  const { home, project } = fresh();
+  const config = join(home, 'profile');
+  const r = vg(['install', 'claude', '--scope', 'user', '--rules', '--apply'], project, home, { CLAUDE_CONFIG_DIR: config });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(files(home), ['profile/.claude.json', 'profile/CLAUDE.md', 'profile/settings.json']);
+});

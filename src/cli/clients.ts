@@ -47,9 +47,9 @@ export const CLIENTS: Record<string, ClientSpec> = {
     id: 'claude', name: 'Claude Code', verified: VERIFIED, hooks: PROMPT_AND_START,
     scopes: {
       project: (b) => [standard(join(b, '.mcp.json')), json(join(b, '.claude', 'settings.json'), 'hooks', hooksEdit(['hooks'], { UserPromptSubmit: 'prompt', SessionStart: 'session-start' }))],
-      user: (b) => [standard(join(b, '.claude.json')), json(join(b, '.claude', 'settings.json'), 'hooks', hooksEdit(['hooks'], { UserPromptSubmit: 'prompt', SessionStart: 'session-start' }))],
+      user: (b) => [standard(join(env('CLAUDE_CONFIG_DIR') ?? b, '.claude.json')), json(join(env('CLAUDE_CONFIG_DIR') ?? join(b, '.claude'), 'settings.json'), 'hooks', hooksEdit(['hooks'], { UserPromptSubmit: 'prompt', SessionStart: 'session-start' }))],
     },
-    rules: { project: (b) => block(join(b, 'CLAUDE.md')) },
+    rules: { project: (b) => block(join(b, 'CLAUDE.md')), user: (b) => block(join(env('CLAUDE_CONFIG_DIR') ?? join(b, '.claude'), 'CLAUDE.md')) },
     notes: ['Close the client before installing at user scope, since it rewrites ~/.claude.json itself.'],
   },
   codex: {
