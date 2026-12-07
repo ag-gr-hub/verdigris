@@ -56,4 +56,4 @@ npm test
 
 [Get started](docs/getting-started.md) · [Concepts](docs/concepts.md) · [CLI reference](docs/cli.md) · [MCP tools](docs/mcp.md) · [Agents](docs/agents.md) · [Hook integration](docs/hooks.md) · [Viewer guide](docs/web.md)
 
-[Store and Git](docs/store.md) · [Configuration](docs/configuration.md) · [Security](docs/security.md) · [Troubleshooting](docs/troubleshooting.md) · [Architecture](docs/architecture.md) · [Brand](docs/brand.md) · [Contributing](CONTRIBUTING.md) · [Releasing](RELEASING.md) · [Security policy](SECURITY.md) · [Changes](CHANGELOG.md) · [License](LICENSE)
+[Store and Git](docs/store.md) · [Configuration](docs/configuration.md) · [Security](docs/security.md) · [Troubleshooting](docs/troubleshooting.md) · [Architecture](docs/architecture.md) · [Why Verdigris](docs/about.md) · [Brand](docs/brand.md) · [Contributing](CONTRIBUTING.md) · [Releasing](RELEASING.md) · [Security policy](SECURITY.md) · [Changes](CHANGELOG.md) · [License](LICENSE)
