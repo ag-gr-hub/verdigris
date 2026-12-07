@@ -1,0 +1,18 @@
+/* Printing: the page's text only, dark on white, with link targets written out. */
+@page { margin: 18mm 16mm; }
+:root, :root[data-theme] { --vg-paper: #fff; --vg-surface: #fff; --vg-ink: #000; --vg-muted: #333; --vg-accent: #000; --vg-line: #888; color-scheme: light; }
+body { font-size: 11pt; line-height: 1.45; background: #fff; color: #000; }
+.top, .side, .toc, .pager, .page-meta .edit, .copy, .anchor, .skip, .search, .site-foot, .menu { display: none !important; }
+.layout { display: block; padding: 0; max-width: none; }
+main { padding: 0; }
+.doc { max-width: none; }
+.doc h2 { border-top: 0; margin-top: 1.4em; break-after: avoid; }
+.doc h3, .doc h4 { break-after: avoid; }
+pre, table, .callout, img { break-inside: avoid; }
+.code pre { white-space: pre-wrap; border: 1px solid #888; }
+[class^="tok-"] { color: #000 !important; }
+.tok-c { color: #444 !important; }
+.tabs [role="tablist"] { display: none; }
+.tabs [role="tabpanel"][hidden] { display: block !important; }
+.doc a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 0.85em; color: #333; overflow-wrap: anywhere; }
+.table-wrap { overflow: visible; border: 0; }
