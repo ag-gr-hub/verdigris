@@ -28,9 +28,10 @@ export async function runHook(event: string) {
       const last = store.lastSession(project)?.summary ?? '';
       context = [truths.length ? 'Pinned truths:\n' + truths.join('\n') : '', last].filter(Boolean).join('\n\n');
     } else {
-      // Core joins these terms with OR when building its FTS expression.
+      // Core joins these terms with OR when building its FTS expression. Expansion is
+      // off: the overlap check below wants the prompt's own words.
       const roots = new Set(keywords.map(keywordRoot));
-      const candidates = store.search(keywords.join(' '), { project, limit: 24 }).map(hit => {
+      const candidates = store.search(keywords.join(' '), { project, limit: 24, expand: false }).map(hit => {
         const words = new Set((hit.snippet.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []).map(keywordRoot));
         const overlap = [...roots].filter(root => words.has(root)).length;
         return { hit, overlap };

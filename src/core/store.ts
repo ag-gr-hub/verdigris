@@ -26,6 +26,8 @@ const INDEX_FILE = '.index.db';
 const CONFIG_FILE = 'config.json';
 const TRASH_DIR = '.trash';
 const ARCHIVE_DIR = '.archive';
+import { expandQuery, spelledOut, StemIndex, type Lexicon, type Variant } from './expand.ts';
+
 const SCHEMA_VERSION = '3';
 export const STORE_GITIGNORE_LINES: readonly string[] = ['.index.db', '.index.db-*', '*.lock', '.sessions/*.lock', '*.tmp', '.trash/'];
 
@@ -405,11 +407,18 @@ export function decayFactor(type: FindingType | undefined, created: string | und
 }
 
 // Turns free text into a safe FTS5 expression: quoted terms OR'd together.
-export function sanitizeQuery(query: string): string {
+export function queryWords(query: string): string[] {
   const words = (query.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []).filter((w) => w.length >= 2);
-  const uniq = [...new Set(words)].slice(0, 24);
-  return uniq.map((w) => (w.length >= 3 ? `"${w}"*` : `"${w}"`)).join(' OR ');
+  return [...new Set(words)].slice(0, 24);
 }
+
+const matchTerm = (w: string) => (w.length >= 3 ? `"${w}"*` : `"${w}"`);
+
+export function sanitizeQuery(query: string): string {
+  return queryWords(query).map(matchTerm).join(' OR ');
+}
+
+const variantTerm = (v: Variant) => (v.phrase ? `"${v.text}"` : matchTerm(v.text));
 
 // ---------- graph ----------
 
@@ -578,6 +587,9 @@ export interface StoreStats {
   trash: number;
 }
 
+// Share of the expanded score that comes from bm25; the rest is concept coverage.
+const SEARCH_TEXT_WEIGHT = 0.5;
+
 const ID_PATTERN = { f: /^f[0-9a-f]{8}$/, t: /^t[0-9a-f]{8}$/ };
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -594,6 +606,8 @@ export class VerdigrisStore implements Store {
   readonly root: string;
   private db: DatabaseSync | undefined;
   private memoryIndex = false;
+  private indexGeneration = 0;
+  private stemCache?: { generation: number; stems: StemIndex };
   private readonly now: () => Date;
 
   constructor(root?: string, opts: OpenStoreOptions = {}) {
@@ -1742,6 +1756,7 @@ export class VerdigrisStore implements Store {
     const changed = [...current].filter(([p, sig]) => full || stored.get(p) !== sig).map(([p]) => p);
     const removed = [...stored.keys()].filter((p) => !current.has(p));
     if (!changed.length && !removed.length && !full) return;
+    this.indexGeneration++;
 
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -1786,9 +1801,68 @@ export class VerdigrisStore implements Store {
     this.freshDb(true);
   }
 
-  // Scores are in (0, 1]. Text relevance (bm25) is divided by the best relevance
-  // among the matches for this query, so it is 1 for the strongest match whatever
-  // the size or make-up of the store. It is then multiplied by the age decay
+  // Answers expansion's questions from the index. Only a word that matches nothing
+  // loads the term list, and that is kept until the index changes.
+  private lexicon(db: DatabaseSync): Lexicon {
+    const hit = db.prepare('SELECT 1 FROM entries WHERE entries MATCH ? LIMIT 1');
+    const bodies = db.prepare('SELECT body FROM entries WHERE entries MATCH ? LIMIT 50');
+    const seen = new Map<string, boolean>();
+    return {
+      known: (w) => {
+        if (!seen.has(w)) seen.set(w, hit.get(matchTerm(w)) !== undefined);
+        return seen.get(w)!;
+      },
+      near: (w) => {
+        if (this.stemCache?.generation !== this.indexGeneration) {
+          db.exec('CREATE VIRTUAL TABLE IF NOT EXISTS temp.entry_terms USING fts5vocab(main, entries, row)');
+          const rows = db.prepare('SELECT term, doc FROM temp.entry_terms').all() as { term: string; doc: number }[];
+          this.stemCache = { generation: this.indexGeneration, stems: new StemIndex(rows) };
+        }
+        return this.stemCache.stems.near(w);
+      },
+      abbreviationsOf: (w) => {
+        if (w.length > 10) return [];
+        const out = new Set<string>();
+        for (const { body } of bodies.all(`"${w}"`) as { body: string }[]) for (const long of spelledOut(body, w)) out.add(long);
+        return [...out];
+      },
+    };
+  }
+
+  // How much of the query each candidate answers, from 0 to 1. Every query word is
+  // a concept weighted by how rare it is in the store; a candidate earns the weight
+  // of the best variant of that concept it contains.
+  private coverage(db: DatabaseSync, concepts: ReturnType<typeof expandQuery>, rowids: number[]): Map<number, number> {
+    const total = Math.max(1, (db.prepare('SELECT count(*) AS n FROM entries').get() as { n: number }).n);
+    // One pass per variant over its posting list gives both how common the concept
+    // is and which candidates hold it.
+    const rows = db.prepare('SELECT rowid AS rid FROM entries WHERE entries MATCH ?');
+    const wanted = new Set(rowids);
+    const earned = new Map<number, number>();
+    let possible = 0;
+    for (const c of concepts) {
+      const holders = new Set<number>();
+      const best = new Map<number, number>();
+      for (const v of c.variants) {
+        for (const { rid } of rows.all(variantTerm(v)) as { rid: number }[]) {
+          holders.add(rid);
+          if (wanted.has(rid)) best.set(rid, Math.max(best.get(rid) ?? 0, v.weight));
+        }
+      }
+      const idf = Math.log(1 + total / Math.max(1, holders.size));
+      possible += idf;
+      for (const [rid, w] of best) earned.set(rid, (earned.get(rid) ?? 0) + idf * w);
+    }
+    for (const [rid, e] of earned) earned.set(rid, possible ? e / possible : 0);
+    return earned;
+  }
+
+  // Scores are in (0, 1]. Text relevance is divided by the best relevance among the
+  // matches for this query, so it is 1 for the strongest match whatever the size or
+  // make-up of the store. With expansion (the default) text relevance is half bm25
+  // over the expanded query and half coverage: the share of the query's words, each
+  // weighted by rarity, that a match holds directly or through a variant. With
+  // expand: false it is bm25 over the query's own words alone. It is then multiplied by the age decay
   // (findings only, 0.05..1) and by 0.5 for contradicted findings. The most
   // relevant hit therefore scores exactly its own weight: 1 for docs, tasks and
   // fresh or never-decaying findings, as low as 0.025 for an old contradicted one.
@@ -1797,11 +1871,14 @@ export class VerdigrisStore implements Store {
     if (opts.type !== undefined && !FINDING_TYPES.includes(opts.type)) {
       throw new VerdigrisError('INVALID', `unknown finding type: ${opts.type}`);
     }
-    const match = sanitizeQuery(query);
-    if (!match) return [];
+    const words = queryWords(query);
+    if (!words.length) return [];
     if (!existsSync(this.root)) return [];
     const limit = Math.max(1, Math.min(opts.limit ?? 10, 200));
     const db = this.freshDb();
+    const expand = opts.expand !== false;
+    const concepts = expand ? expandQuery(words, this.lexicon(db)) : [];
+    const match = expand ? [...new Set(concepts.flatMap((c) => c.variants.map(variantTerm)))].slice(0, 48).join(' OR ') : words.map(matchTerm).join(' OR ');
 
     const where = ['entries MATCH ?'];
     const args: (string | number)[] = [match];
@@ -1812,16 +1889,20 @@ export class VerdigrisStore implements Store {
     args.push(Math.max(50, limit * 5));
 
     const rows = db.prepare(
-      `SELECT id, project, kind, type, status, created, pinned, body,
+      `SELECT rowid AS rid, id, project, kind, type, status, created, pinned, body,
               snippet(entries, 0, '', '', '…', 24) AS snip, bm25(entries) AS rank
        FROM entries WHERE ${where.join(' AND ')} ORDER BY rank LIMIT ?`,
-    ).all(...args) as unknown as (IndexRow & { snip: string; rank: number })[];
+    ).all(...args) as unknown as (IndexRow & { rid: number; snip: string; rank: number })[];
     if (!rows.length) return [];
 
     // bm25 is negative, lower is better. A term found in half the rows or more
     // gets a near-zero weight, so only the ratio to the best match is meaningful.
-    const relevance = (r: { rank: number }) => Math.max(-r.rank, 1e-12);
-    const best = Math.max(...rows.map(relevance));
+    const bm25 = (r: { rank: number }) => Math.max(-r.rank, 1e-12);
+    const bestBm25 = Math.max(...rows.map(bm25));
+    const cover = expand ? this.coverage(db, concepts, rows.map((r) => r.rid)) : undefined;
+    const relevance = (r: { rid: number; rank: number }) =>
+      cover ? SEARCH_TEXT_WEIGHT * (bm25(r) / bestBm25) + (1 - SEARCH_TEXT_WEIGHT) * (cover.get(r.rid) ?? 0) : bm25(r);
+    const best = Math.max(...rows.map(relevance), 1e-12);
     const now = this.now();
     const hits = rows.map((r): SearchHit => {
       const type = (r.type || undefined) as FindingType | undefined;

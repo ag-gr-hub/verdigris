@@ -25,7 +25,7 @@ export interface SessionRecord {
   id: string; project?: string; started: string; ended?: string; summary?: string;
 }
 
-export interface SearchOptions { project?: string; type?: FindingType; status?: FindingStatus; limit?: number; includeHistory?: boolean; }
+export interface SearchOptions { project?: string; type?: FindingType; status?: FindingStatus; limit?: number; includeHistory?: boolean; expand?: boolean; }
 export interface SearchHit { id: string; project: string; kind: 'finding' | 'doc' | 'task'; snippet: string; score: number; type?: FindingType; created?: string; pinned?: boolean; }
 
 export interface Store {                       // implemented in src/core/store.ts

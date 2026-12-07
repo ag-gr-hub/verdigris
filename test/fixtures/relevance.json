@@ -1,0 +1,1081 @@
+{
+ "note": "Fixed relevance fixture for the search benchmark. Grades: 2 is the answer, 1 is also useful. Queries alternate between the dev split, used while tuning, and the held-out split, which was not. Findings keyed x are distractors: they share words with the queries but answer none of them.",
+ "findings": [
+  {
+   "key": "b1",
+   "project": "billing",
+   "type": "decision",
+   "text": "Store money as integer cents, never as floating point numbers."
+  },
+  {
+   "key": "b2",
+   "project": "billing",
+   "type": "pitfall",
+   "text": "Stripe retries webhooks for up to three days, so webhook handlers must be idempotent."
+  },
+  {
+   "key": "b3",
+   "project": "billing",
+   "type": "decision",
+   "text": "Reconcile payments nightly at 02:00 UTC, after the bank settlement file arrives."
+  },
+  {
+   "key": "b4",
+   "project": "billing",
+   "type": "bug",
+   "text": "Rounding in the VAT calculation drops a cent on partial refunds."
+  },
+  {
+   "key": "b5",
+   "project": "billing",
+   "type": "context",
+   "text": "Refunds over 500 EUR need a second approver from finance."
+  },
+  {
+   "key": "b6",
+   "project": "billing",
+   "type": "pattern",
+   "text": "Wrap every ledger write in a single database transaction."
+  },
+  {
+   "key": "b7",
+   "project": "billing",
+   "type": "bug",
+   "text": "The invoice PDF renderer runs out of memory on invoices with more than 2000 lines."
+  },
+  {
+   "key": "b8",
+   "project": "billing",
+   "type": "context",
+   "text": "Currency conversion uses the ECB reference rate from the previous business day."
+  },
+  {
+   "key": "b9",
+   "project": "billing",
+   "type": "context",
+   "text": "Customers on annual plans are billed upfront; proration applies only to upgrades."
+  },
+  {
+   "key": "b10",
+   "project": "billing",
+   "type": "workaround",
+   "text": "Re-run the settlement import by hand with --since when the bank file is late."
+  },
+  {
+   "key": "b11",
+   "project": "billing",
+   "type": "context",
+   "text": "Dunning emails stop after the fourth failed charge and the subscription is cancelled."
+  },
+  {
+   "key": "b12",
+   "project": "billing",
+   "type": "pattern",
+   "text": "Tax IDs are validated against VIES before an invoice is issued to EU businesses."
+  },
+  {
+   "key": "b13",
+   "project": "billing",
+   "type": "decision",
+   "text": "Payment provider API keys live in the secrets manager, rotated every 90 days."
+  },
+  {
+   "key": "b14",
+   "project": "billing",
+   "type": "pattern",
+   "text": "Idempotency keys for charge requests are derived from the order id."
+  },
+  {
+   "key": "b15",
+   "project": "billing",
+   "type": "context",
+   "text": "The accounting export to the ERP runs on the third working day of each month."
+  },
+  {
+   "key": "b16",
+   "project": "billing",
+   "type": "decision",
+   "text": "Chargebacks are recorded as negative ledger entries, never by editing the original charge."
+  },
+  {
+   "key": "b17",
+   "project": "billing",
+   "type": "context",
+   "text": "Service level agreement (SLA) for payment confirmation emails is five minutes."
+  },
+  {
+   "key": "b18",
+   "project": "billing",
+   "type": "pitfall",
+   "text": "Discount codes cannot be combined with annual plan pricing."
+  },
+  {
+   "key": "i1",
+   "project": "ingest",
+   "type": "pattern",
+   "text": "Kafka consumers commit offsets only after the database write succeeds."
+  },
+  {
+   "key": "i2",
+   "project": "ingest",
+   "type": "pitfall",
+   "text": "Rebalancing pauses all partitions in the consumer group; keep sessions short."
+  },
+  {
+   "key": "i3",
+   "project": "ingest",
+   "type": "bug",
+   "text": "Duplicate events appear after a broker failover, so deduplicate on event id."
+  },
+  {
+   "key": "i4",
+   "project": "ingest",
+   "type": "decision",
+   "text": "The ingest service reads at most 500 records per poll to bound memory."
+  },
+  {
+   "key": "i5",
+   "project": "ingest",
+   "type": "pitfall",
+   "text": "Schema registry rejects incompatible Avro changes; add fields with defaults only."
+  },
+  {
+   "key": "i6",
+   "project": "ingest",
+   "type": "pattern",
+   "text": "Dead letter queue (DLQ) messages are replayed by the nightly job after a fix ships."
+  },
+  {
+   "key": "i7",
+   "project": "ingest",
+   "type": "context",
+   "text": "Consumer lag above 10,000 messages pages the on-call engineer."
+  },
+  {
+   "key": "i8",
+   "project": "ingest",
+   "type": "pitfall",
+   "text": "Partition count for the events topic is 24 and cannot be lowered later."
+  },
+  {
+   "key": "i9",
+   "project": "ingest",
+   "type": "decision",
+   "text": "Use exactly-once semantics only for the billing topic; elsewhere at-least-once is fine."
+  },
+  {
+   "key": "i10",
+   "project": "ingest",
+   "type": "pattern",
+   "text": "Backfills run with a separate consumer group so live consumers keep their offsets."
+  },
+  {
+   "key": "i11",
+   "project": "ingest",
+   "type": "decision",
+   "text": "Large payloads over 1 MB go to object storage and the message carries a pointer."
+  },
+  {
+   "key": "i12",
+   "project": "ingest",
+   "type": "pitfall",
+   "text": "Timestamps from producers are untrusted; use broker append time for ordering."
+  },
+  {
+   "key": "i13",
+   "project": "ingest",
+   "type": "bug",
+   "text": "The CSV importer chokes on a byte order mark at the start of the file."
+  },
+  {
+   "key": "i14",
+   "project": "ingest",
+   "type": "pattern",
+   "text": "Retry transient errors with exponential backoff capped at 30 seconds."
+  },
+  {
+   "key": "i15",
+   "project": "ingest",
+   "type": "pitfall",
+   "text": "Change data capture (CDC) from Postgres uses logical replication slots; drop unused slots or disk fills up."
+  },
+  {
+   "key": "n1",
+   "project": "infra",
+   "type": "decision",
+   "text": "Terraform state lives in one bucket per environment with object locking."
+  },
+  {
+   "key": "n2",
+   "project": "infra",
+   "type": "pitfall",
+   "text": "Changing the node pool machine type recreates every node; drain first."
+  },
+  {
+   "key": "n3",
+   "project": "infra",
+   "type": "pitfall",
+   "text": "Kubernetes (k8s) pods need memory limits or the node OOM killer picks at random."
+  },
+  {
+   "key": "n4",
+   "project": "infra",
+   "type": "context",
+   "text": "Spot instances cut the staging bill by about 60 percent."
+  },
+  {
+   "key": "n5",
+   "project": "infra",
+   "type": "context",
+   "text": "TLS certificates renew automatically through cert-manager 30 days before expiry."
+  },
+  {
+   "key": "n6",
+   "project": "infra",
+   "type": "context",
+   "text": "The production database has a read replica for reporting queries."
+  },
+  {
+   "key": "n7",
+   "project": "infra",
+   "type": "pattern",
+   "text": "Database backups are restored to a scratch instance every week to prove they work."
+  },
+  {
+   "key": "n8",
+   "project": "infra",
+   "type": "pitfall",
+   "text": "DNS changes take up to an hour because of the 3600 second TTL."
+  },
+  {
+   "key": "n9",
+   "project": "infra",
+   "type": "decision",
+   "text": "Deploys go out through the CI pipeline only; nobody applies manifests by hand."
+  },
+  {
+   "key": "n10",
+   "project": "infra",
+   "type": "decision",
+   "text": "Postgres connection limit is 200; services go through PgBouncer in transaction mode."
+  },
+  {
+   "key": "n11",
+   "project": "infra",
+   "type": "context",
+   "text": "Log retention is 30 days in hot storage and one year in the archive bucket."
+  },
+  {
+   "key": "n12",
+   "project": "infra",
+   "type": "pattern",
+   "text": "Secrets are injected as environment variables from the vault at pod start."
+  },
+  {
+   "key": "n13",
+   "project": "infra",
+   "type": "context",
+   "text": "Autoscaling reacts to CPU only; queue depth based scaling is not set up yet."
+  },
+  {
+   "key": "n14",
+   "project": "infra",
+   "type": "pitfall",
+   "text": "The load balancer idle timeout is 60 seconds, shorter than some report queries."
+  },
+  {
+   "key": "n15",
+   "project": "infra",
+   "type": "pattern",
+   "text": "Blue green deployments keep the previous release warm for 15 minutes for rollback."
+  },
+  {
+   "key": "n16",
+   "project": "infra",
+   "type": "context",
+   "text": "Mean time to recovery (MTTR) target is under one hour for customer facing services."
+  },
+  {
+   "key": "w1",
+   "project": "web",
+   "type": "bug",
+   "text": "Session cookie is dropped by Safari when SameSite is None without Secure."
+  },
+  {
+   "key": "w2",
+   "project": "web",
+   "type": "decision",
+   "text": "Use server components for the dashboard; client components only for interactive charts."
+  },
+  {
+   "key": "w3",
+   "project": "web",
+   "type": "pitfall",
+   "text": "The GraphQL gateway times out after 30 seconds; paginate large lists."
+  },
+  {
+   "key": "w4",
+   "project": "web",
+   "type": "bug",
+   "text": "The chart library leaks memory when the component unmounts during an animation."
+  },
+  {
+   "key": "w5",
+   "project": "web",
+   "type": "context",
+   "text": "Feature flags are read once at page load; changing a flag needs a reload."
+  },
+  {
+   "key": "w6",
+   "project": "web",
+   "type": "decision",
+   "text": "Login uses OAuth with PKCE; refresh tokens are rotated on every use."
+  },
+  {
+   "key": "w7",
+   "project": "web",
+   "type": "pattern",
+   "text": "Images are served from the CDN with a one year cache and hashed file names."
+  },
+  {
+   "key": "w8",
+   "project": "web",
+   "type": "pattern",
+   "text": "Form validation runs on both client and server; never trust the client alone."
+  },
+  {
+   "key": "w9",
+   "project": "web",
+   "type": "context",
+   "text": "Content security policy blocks inline scripts, so analytics loads from a file."
+  },
+  {
+   "key": "w10",
+   "project": "web",
+   "type": "context",
+   "text": "Dark mode follows the system setting unless the user picks a theme."
+  },
+  {
+   "key": "w11",
+   "project": "web",
+   "type": "pattern",
+   "text": "Accessibility: every icon button needs an aria-label for screen readers."
+  },
+  {
+   "key": "w12",
+   "project": "web",
+   "type": "context",
+   "text": "Search results page is cached at the edge for 60 seconds."
+  },
+  {
+   "key": "w13",
+   "project": "web",
+   "type": "decision",
+   "text": "Translations are loaded per route to keep the first bundle small."
+  },
+  {
+   "key": "w14",
+   "project": "web",
+   "type": "pattern",
+   "text": "End to end tests run against a seeded staging database every night."
+  },
+  {
+   "key": "w15",
+   "project": "web",
+   "type": "context",
+   "text": "Rate limiting allows 100 requests per minute per user on the public API."
+  },
+  {
+   "key": "w16",
+   "project": "web",
+   "type": "pitfall",
+   "text": "Single page app (SPA) routes need a server fallback to index.html for deep links."
+  },
+  {
+   "key": "x1",
+   "project": "billing",
+   "type": "context",
+   "text": "Webhook signing secrets are stored per endpoint and checked on every request."
+  },
+  {
+   "key": "x2",
+   "project": "billing",
+   "type": "context",
+   "text": "The webhook dashboard shows the last 100 deliveries."
+  },
+  {
+   "key": "x3",
+   "project": "billing",
+   "type": "context",
+   "text": "Timeouts on the ERP export are retried twice before alerting."
+  },
+  {
+   "key": "x4",
+   "project": "billing",
+   "type": "context",
+   "text": "Renewal reminders for subscriptions go out 14 days before the term ends."
+  },
+  {
+   "key": "x5",
+   "project": "billing",
+   "type": "context",
+   "text": "The transaction log for audits is kept for seven years."
+  },
+  {
+   "key": "x6",
+   "project": "billing",
+   "type": "context",
+   "text": "Plan changes take effect at the next billing cycle."
+  },
+  {
+   "key": "x7",
+   "project": "billing",
+   "type": "context",
+   "text": "Codes for gift cards are 16 characters and case insensitive."
+  },
+  {
+   "key": "x8",
+   "project": "billing",
+   "type": "context",
+   "text": "Duplicate invoices are prevented by a unique constraint on the order id."
+  },
+  {
+   "key": "x9",
+   "project": "billing",
+   "type": "context",
+   "text": "Dead code in the legacy billing module is removed each quarter."
+  },
+  {
+   "key": "x10",
+   "project": "billing",
+   "type": "context",
+   "text": "Letter templates for dunning are kept in the CMS."
+  },
+  {
+   "key": "x11",
+   "project": "billing",
+   "type": "context",
+   "text": "Monthly invoices are generated on the first day of the month."
+  },
+  {
+   "key": "x12",
+   "project": "billing",
+   "type": "context",
+   "text": "Accounting asks for exports in CSV, not Excel."
+  },
+  {
+   "key": "x13",
+   "project": "billing",
+   "type": "context",
+   "text": "Links in emails carry UTM parameters for analytics."
+  },
+  {
+   "key": "x14",
+   "project": "ingest",
+   "type": "context",
+   "text": "Offsets for the analytics topic are reset weekly in staging."
+  },
+  {
+   "key": "x15",
+   "project": "ingest",
+   "type": "context",
+   "text": "Memory usage of the search service grows with the number of open cursors."
+  },
+  {
+   "key": "x16",
+   "project": "ingest",
+   "type": "context",
+   "text": "Export files use UTF-8 without a byte order mark."
+  },
+  {
+   "key": "x17",
+   "project": "ingest",
+   "type": "context",
+   "text": "The exchange for internal events is a fanout on RabbitMQ."
+  },
+  {
+   "key": "x18",
+   "project": "ingest",
+   "type": "context",
+   "text": "Paging through audit logs uses cursors, not offsets."
+  },
+  {
+   "key": "x19",
+   "project": "ingest",
+   "type": "context",
+   "text": "Killed jobs in the batch queue are retried once."
+  },
+  {
+   "key": "x20",
+   "project": "ingest",
+   "type": "context",
+   "text": "Lag in the reporting replica can reach a few minutes at month end."
+  },
+  {
+   "key": "x21",
+   "project": "ingest",
+   "type": "context",
+   "text": "Pages over 2 MB are split before upload to object storage."
+  },
+  {
+   "key": "x22",
+   "project": "ingest",
+   "type": "context",
+   "text": "Search indexing for products runs every ten minutes."
+  },
+  {
+   "key": "x23",
+   "project": "ingest",
+   "type": "context",
+   "text": "Points of contact for each service are listed in the runbook."
+  },
+  {
+   "key": "x24",
+   "project": "ingest",
+   "type": "context",
+   "text": "State machines for orders live in the order service."
+  },
+  {
+   "key": "x25",
+   "project": "infra",
+   "type": "context",
+   "text": "Bucket names include the environment and region."
+  },
+  {
+   "key": "x26",
+   "project": "infra",
+   "type": "context",
+   "text": "Certificate pinning was removed from the mobile app."
+  },
+  {
+   "key": "x27",
+   "project": "infra",
+   "type": "context",
+   "text": "Database migrations run before the new release receives traffic."
+  },
+  {
+   "key": "x28",
+   "project": "infra",
+   "type": "context",
+   "text": "Staging uses smaller database instances than production."
+  },
+  {
+   "key": "x29",
+   "project": "infra",
+   "type": "context",
+   "text": "Secrets scanning runs on every pull request."
+  },
+  {
+   "key": "x30",
+   "project": "infra",
+   "type": "context",
+   "text": "Kubernetes namespaces are named after the team."
+  },
+  {
+   "key": "x31",
+   "project": "infra",
+   "type": "context",
+   "text": "Pods are spread across three zones."
+  },
+  {
+   "key": "x32",
+   "project": "infra",
+   "type": "context",
+   "text": "Failover drills for the database run every quarter."
+  },
+  {
+   "key": "x33",
+   "project": "infra",
+   "type": "context",
+   "text": "Testing restores of the search index is not needed; it rebuilds from source."
+  },
+  {
+   "key": "x34",
+   "project": "infra",
+   "type": "context",
+   "text": "Cost allocation tags are required on every cloud resource."
+  },
+  {
+   "key": "x35",
+   "project": "infra",
+   "type": "context",
+   "text": "Tokens for the internal admin API expire after eight hours."
+  },
+  {
+   "key": "x36",
+   "project": "infra",
+   "type": "context",
+   "text": "Manual QA signs off releases for the mobile app."
+  },
+  {
+   "key": "x37",
+   "project": "web",
+   "type": "context",
+   "text": "Cookie consent banner must appear before analytics loads."
+  },
+  {
+   "key": "x38",
+   "project": "web",
+   "type": "context",
+   "text": "Public API keys are scoped per project."
+  },
+  {
+   "key": "x39",
+   "project": "web",
+   "type": "context",
+   "text": "The routing table for the gateway is generated from the OpenAPI spec."
+  },
+  {
+   "key": "x40",
+   "project": "web",
+   "type": "context",
+   "text": "Icon set is drawn on a 24 pixel grid."
+  },
+  {
+   "key": "x41",
+   "project": "web",
+   "type": "context",
+   "text": "Screen sizes below 360 pixels are not supported."
+  },
+  {
+   "key": "x42",
+   "project": "web",
+   "type": "context",
+   "text": "Rate of failed logins per account is capped at five per minute."
+  },
+  {
+   "key": "x43",
+   "project": "web",
+   "type": "context",
+   "text": "Edge functions run the A/B test assignment."
+  },
+  {
+   "key": "x44",
+   "project": "web",
+   "type": "context",
+   "text": "Translations are reviewed by the localisation team before release."
+  },
+  {
+   "key": "x45",
+   "project": "web",
+   "type": "context",
+   "text": "Bundle size budget for the checkout page is 150 KB."
+  },
+  {
+   "key": "x46",
+   "project": "web",
+   "type": "context",
+   "text": "Deep links in push notifications open the app on the right screen."
+  },
+  {
+   "key": "x47",
+   "project": "web",
+   "type": "context",
+   "text": "Floating labels on forms caused layout shift on Safari."
+  },
+  {
+   "key": "x48",
+   "project": "web",
+   "type": "context",
+   "text": "Refresh of the dashboard data happens every five minutes."
+  }
+ ],
+ "queries": [
+  {
+   "query": "webhook idempotent",
+   "kind": "keyword",
+   "split": "dev",
+   "relevant": {
+    "b2": 2,
+    "b14": 1
+   }
+  },
+  {
+   "query": "consumer offsets",
+   "kind": "keyword",
+   "split": "held-out",
+   "relevant": {
+    "i1": 2,
+    "i10": 2
+   }
+  },
+  {
+   "query": "terraform state",
+   "kind": "keyword",
+   "split": "dev",
+   "relevant": {
+    "n1": 2
+   }
+  },
+  {
+   "query": "safari cookie",
+   "kind": "keyword",
+   "split": "held-out",
+   "relevant": {
+    "w1": 2
+   }
+  },
+  {
+   "query": "floating point money",
+   "kind": "keyword",
+   "split": "dev",
+   "relevant": {
+    "b1": 2
+   }
+  },
+  {
+   "query": "db transaction ledger",
+   "kind": "synonym",
+   "split": "held-out",
+   "relevant": {
+    "b6": 2,
+    "b16": 1
+   }
+  },
+  {
+   "query": "pods getting killed out of memory",
+   "kind": "paraphrase",
+   "split": "dev",
+   "relevant": {
+    "n3": 2
+   }
+  },
+  {
+   "query": "auth token refresh",
+   "kind": "synonym",
+   "split": "held-out",
+   "relevant": {
+    "w6": 2
+   }
+  },
+  {
+   "query": "certificate expiry",
+   "kind": "keyword",
+   "split": "dev",
+   "relevant": {
+    "n5": 2
+   }
+  },
+  {
+   "query": "ssl cert renewal",
+   "kind": "synonym",
+   "split": "held-out",
+   "relevant": {
+    "n5": 2
+   }
+  },
+  {
+   "query": "postgres connection pooling",
+   "kind": "keyword",
+   "split": "dev",
+   "relevant": {
+    "n10": 2
+   }
+  },
+  {
+   "query": "slow reports timeout",
+   "kind": "paraphrase",
+   "split": "held-out",
+   "relevant": {
+    "n14": 2,
+    "w3": 1
+   }
+  },
+  {
+   "query": "cost savings staging",
+   "kind": "synonym",
+   "split": "dev",
+   "relevant": {
+    "n4": 2
+   }
+  },
+  {
+   "query": "dlq replay",
+   "kind": "abbreviation",
+   "split": "held-out",
+   "relevant": {
+    "i6": 2
+   }
+  },
+  {
+   "query": "dead lettered messages",
+   "kind": "paraphrase",
+   "split": "dev",
+   "relevant": {
+    "i6": 2
+   }
+  },
+  {
+   "query": "sla payment emails",
+   "kind": "abbreviation",
+   "split": "held-out",
+   "relevant": {
+    "b17": 2
+   }
+  },
+  {
+   "query": "service level agreement",
+   "kind": "keyword",
+   "split": "dev",
+   "relevant": {
+    "b17": 2
+   }
+  },
+  {
+   "query": "cdc replication",
+   "kind": "abbreviation",
+   "split": "held-out",
+   "relevant": {
+    "i15": 2
+   }
+  },
+  {
+   "query": "mean time to recovery",
+   "kind": "keyword",
+   "split": "dev",
+   "relevant": {
+    "n16": 2
+   }
+  },
+  {
+   "query": "mttr target",
+   "kind": "abbreviation",
+   "split": "held-out",
+   "relevant": {
+    "n16": 2
+   }
+  },
+  {
+   "query": "spa deep links",
+   "kind": "abbreviation",
+   "split": "dev",
+   "relevant": {
+    "w16": 2
+   }
+  },
+  {
+   "query": "single page application routing",
+   "kind": "synonym",
+   "split": "held-out",
+   "relevant": {
+    "w16": 2
+   }
+  },
+  {
+   "query": "idempotnt webhok",
+   "kind": "typo",
+   "split": "dev",
+   "relevant": {
+    "b2": 2,
+    "b14": 1
+   }
+  },
+  {
+   "query": "terrafrom bucket",
+   "kind": "typo",
+   "split": "held-out",
+   "relevant": {
+    "n1": 2
+   }
+  },
+  {
+   "query": "kafak rebalance",
+   "kind": "typo",
+   "split": "dev",
+   "relevant": {
+    "i2": 2
+   }
+  },
+  {
+   "query": "certifcate renew",
+   "kind": "typo",
+   "split": "held-out",
+   "relevant": {
+    "n5": 2
+   }
+  },
+  {
+   "query": "grapql timout",
+   "kind": "typo",
+   "split": "dev",
+   "relevant": {
+    "w3": 2,
+    "n14": 1
+   }
+  },
+  {
+   "query": "chargeback ledgr",
+   "kind": "typo",
+   "split": "held-out",
+   "relevant": {
+    "b16": 2
+   }
+  },
+  {
+   "query": "safary samesite",
+   "kind": "typo",
+   "split": "dev",
+   "relevant": {
+    "w1": 2
+   }
+  },
+  {
+   "query": "transalations bundle",
+   "kind": "typo",
+   "split": "held-out",
+   "relevant": {
+    "w13": 2
+   }
+  },
+  {
+   "query": "database backup restore test",
+   "kind": "paraphrase",
+   "split": "dev",
+   "relevant": {
+    "n7": 2
+   }
+  },
+  {
+   "query": "coupon codes yearly plan",
+   "kind": "synonym",
+   "split": "held-out",
+   "relevant": {
+    "b18": 2,
+    "b9": 1
+   }
+  },
+  {
+   "query": "access token rotation",
+   "kind": "synonym",
+   "split": "dev",
+   "relevant": {
+    "w6": 2,
+    "b13": 1
+   }
+  },
+  {
+   "query": "throttling public api",
+   "kind": "synonym",
+   "split": "held-out",
+   "relevant": {
+    "w15": 2
+   }
+  },
+  {
+   "query": "out of memory crash",
+   "kind": "paraphrase",
+   "split": "dev",
+   "relevant": {
+    "b7": 2,
+    "n3": 2,
+    "w4": 1
+   }
+  },
+  {
+   "query": "env vars secrets",
+   "kind": "synonym",
+   "split": "held-out",
+   "relevant": {
+    "n12": 2,
+    "b13": 1
+   }
+  },
+  {
+   "query": "ci deploy manual",
+   "kind": "synonym",
+   "split": "dev",
+   "relevant": {
+    "n9": 2
+   }
+  },
+  {
+   "query": "eu vat number check",
+   "kind": "synonym",
+   "split": "held-out",
+   "relevant": {
+    "b12": 2
+   }
+  },
+  {
+   "query": "duplicate messages after failover",
+   "kind": "keyword",
+   "split": "dev",
+   "relevant": {
+    "i3": 2
+   }
+  },
+  {
+   "query": "retry backoff",
+   "kind": "keyword",
+   "split": "held-out",
+   "relevant": {
+    "i14": 2,
+    "b2": 1
+   }
+  },
+  {
+   "query": "monthly accounting export",
+   "kind": "paraphrase",
+   "split": "dev",
+   "relevant": {
+    "b15": 2
+   }
+  },
+  {
+   "query": "on call paging lag",
+   "kind": "paraphrase",
+   "split": "held-out",
+   "relevant": {
+    "i7": 2
+   }
+  },
+  {
+   "query": "edge caching search",
+   "kind": "paraphrase",
+   "split": "dev",
+   "relevant": {
+    "w12": 2
+   }
+  },
+  {
+   "query": "screen reader icons",
+   "kind": "paraphrase",
+   "split": "held-out",
+   "relevant": {
+    "w11": 2
+   }
+  },
+  {
+   "query": "currency exchange rate",
+   "kind": "synonym",
+   "split": "dev",
+   "relevant": {
+    "b8": 2
+   }
+  },
+  {
+   "query": "a11y icon buttons",
+   "kind": "abbreviation",
+   "split": "held-out",
+   "relevant": {
+    "w11": 2
+   }
+  },
+  {
+   "query": "i18n first bundle",
+   "kind": "abbreviation",
+   "split": "dev",
+   "relevant": {
+    "w13": 2
+   }
+  },
+  {
+   "query": "oom killer",
+   "kind": "keyword",
+   "split": "held-out",
+   "relevant": {
+    "n3": 2
+   }
+  }
+ ]
+}
