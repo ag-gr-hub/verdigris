@@ -896,8 +896,7 @@ async function renderReview(ticket) {
 
 async function resolveReview(f, decision) {
   const result = await api.json('review/' + enc(f.project) + '/' + enc(f.id), 'POST', { decision });
-  toast(decision === 'approve' ? 'Kept' + (f.contradicts?.length ? '; the conflicting finding is superseded' : '') : 'Rejected', 'ok',
-    decision === 'approve' && !f.contradicts?.length ? { undo: () => api.json(findingPath(f) + '/pin', 'POST', { pinned: !!f.pinned }) } : {});
+  toast(decision === 'approve' ? 'Kept' + (f.contradicts?.length ? '; the conflicting finding is superseded' : '') : 'Rejected');
   await refresh();
   return result;
 }
