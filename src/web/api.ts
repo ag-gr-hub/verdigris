@@ -284,7 +284,8 @@ const routes: Route[] = [
       const project = projectName(str(b, 'project', true), true)!;
       const text = str(b, 'text', true);
       const type = findingType(b.type);
-      return ok(s.addFinding(project, text, { type, source: 'web' }), 201);
+      const supersedes = str(b, 'supersedes', false);
+      return ok(s.addFinding(project, text, { type, source: 'web', force: bool(b, 'force') ?? false, ...(supersedes ? { supersedes } : {}) }), 201);
     },
   },
   {
@@ -366,7 +367,7 @@ function fromError(e: unknown): ApiResult {
     if (code === 'NOT_FOUND') return { status: 404, body: { error: message } };
     if (code === 'INVALID') return { status: 400, body: { error: message } };
     if (code === 'LOCKED') return { status: 409, body: { error: message } };
-    if (code === 'CONFLICT') return { status: 409, body: { error: message } };
+    if (code === 'CONFLICT') return { status: 409, body: { error: message, ...(e as { details?: object }).details } };
   }
   return { status: 500, body: { error: 'internal error' } };
 }

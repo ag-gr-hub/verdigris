@@ -25,7 +25,7 @@ Use `vg` or `verdigris` from a shell. Quote prose containing spaces. Uppercase w
 | [`vg project delete`](#vg-project-delete) | Move a project to the trash. |
 | [`vg project export`](#vg-project-export) | Write the project as JSON. |
 | [`vg project import`](#vg-project-import) | Load a project from an export. |
-| [`vg add-finding`](#vg-add-finding) | Record a finding. |
+| [`vg add-finding`](#vg-add-finding) | Record a finding; refuses one already there and warns of one that reads the same. |
 | [`vg findings`](#vg-findings) | List findings. |
 | [`vg finding show`](#vg-finding-show) | One finding with its supersede history. |
 | [`vg finding edit`](#vg-finding-edit) | Change text or type. |
@@ -106,6 +106,8 @@ Every command accepts `--json` and `--help`. The options a command takes are lis
 | `--rules` | Also add a short instructions snippet to the client's rules file. |
 | `--suggest` | A finding to suggest for review, as TEXT or "[type] TEXT". Repeat it for several. Suggestions stay out of search until approved. |
 | `--capture` | Also add a stop hook that asks the agent, once per session, to suggest findings for review. Claude Code only. |
+| `--force` | Record a finding even though one that reads the same is already there. An identical one is still refused. |
+| `--supersedes` | Record the finding as the replacement for this finding ID, which becomes superseded. |
 <!-- /generated:cli-options -->
 
 ## Importing Markdown notes
@@ -490,7 +492,8 @@ Output of `vg import-md billing notes.md --json`:
     }
   ],
   "duplicates": 0,
-  "withdrawn": 0
+  "withdrawn": 0,
+  "similar": []
 }
 ```
 
@@ -689,23 +692,27 @@ Output of `vg project import billing.json --as billing-copy --json`:
   "project": "billing-copy",
   "findings": 8,
   "tasks": 1,
-  "skipped": 0
+  "skipped": 0,
+  "duplicates": [],
+  "similar": []
 }
 ```
 
 ### vg add-finding
 
 ```text
-vg add-finding PROJECT TEXT [--type TYPE] [--confidence N] [--source LABEL]
+vg add-finding PROJECT TEXT [--type TYPE] [--confidence N] [--source LABEL] [--force] [--supersedes ID]
 ```
 
-Record a finding.
+Record a finding; refuses one already there and warns of one that reads the same.
 
 | Option | Meaning |
 |---|---|
 | `--type TYPE` | Finding type: decision, pitfall, pattern, bug, workaround or context. |
 | `--confidence N` | Confidence from 0 to 1. Below the reviewBelow setting the finding waits for review. |
 | `--source LABEL` | Where the finding came from, stored with it. Defaults to cli. |
+| `--force` | Record a finding even though one that reads the same is already there. An identical one is still refused. |
+| `--supersedes ID` | Record the finding as the replacement for this finding ID, which becomes superseded. |
 
 Output of `vg add-finding billing "Reconcile invoices after settlement" --type decision --json`:
 

@@ -1129,3 +1129,11 @@ button.link:hover { text-decoration-color: currentColor; }
   a { color: inherit; text-decoration: none; }
   .view[hidden] { display: none !important; }
 }
+
+/* A finding that reads the same as one already there, shown in the New finding dialog. */
+.similar-note { border-left: 3px solid var(--copper); padding: var(--s2) var(--s3); background: var(--surface-2); border-radius: var(--r1); display: grid; gap: var(--s2); }
+.similar-note[hidden] { display: none; }
+.similar-title { margin: 0; font-weight: 600; }
+.similar-list { margin: 0; padding-left: var(--s4); display: grid; gap: var(--s1); overflow-wrap: anywhere; }
+.similar-list code { font-size: var(--fs-xs); color: var(--text-3); }
+.similar-actions { display: flex; gap: var(--s2); flex-wrap: wrap; }

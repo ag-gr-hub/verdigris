@@ -405,7 +405,7 @@ const API_HELP = {
   'POST /api/prune': 'Drop trash and ended sessions older than `retentionDays`.',
   'POST /api/maintain': 'Apply retention. Body: `{apply?}`; without `apply: true` it previews.',
   'GET /api/findings': 'Findings, newest first. Query: `project`, `type`, `status`, `history=1` and `limit` (default 500, at most 5000). With `q`, a search: results carry a `score` and `limit` defaults to 50, at most 200.',
-  'POST /api/findings': 'Record a finding. Body: `{project, text, type?}`. Its source is `web`.',
+  'POST /api/findings': 'Record a finding. Body: `{project, text, type?, force?, supersedes?}`. Its source is `web`. The same text as a finding in use is refused with 409 and `duplicate`, its id. A finding that reads the same as one in use is refused with 409 and `similar`, a list of `{id, text, score}`, unless `force` is true or `supersedes` names the finding it replaces.',
   'POST /api/suggestions': 'Suggest findings for review. Body: `{project, suggestions: [{text, type?}]}`, up to 20. They wait in the review queue and stay out of search until approved. 201 with `{suggested, skipped}`; duplicates of existing findings are skipped.',
   'PATCH /api/findings/:project/:id': 'Change text and/or type. Body: `{text?, type?}`; `type: null` removes it.',
   'POST /api/findings/:project/:id/supersede': 'Body: `{byId}`, the newer finding.',

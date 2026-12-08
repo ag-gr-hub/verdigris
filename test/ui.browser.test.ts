@@ -132,6 +132,39 @@ async function viewerSuite(t: TestContext, engine: string) {
     assert.equal(store.reviewQueue('billing').length, 0);
   });
 
+  await t.test('review queue shows a suggestion and approving makes it searchable', async () => {
+    const { suggested: [s] } = store.suggestFindings([{ text: 'Statements close on the 25th of each month.', type: 'context' }], { project: 'billing', source: 'session:s0000abcd' });
+    assert.deepEqual(store.search('statements close', { project: 'billing' }), []);
+    const card = page.locator('.review-card', { hasText: 'Statements close' });
+    await card.waitFor();
+    assert.match(await card.textContent(), /Suggested/);
+    assert.match(await card.textContent(), /from session s0000abcd/);
+    await card.getByRole('button', { name: /Approve/ }).click();
+    await card.waitFor({ state: 'detached' });
+    assert.equal(store.search('statements close', { project: 'billing' })[0]?.id, s.id);
+  });
+
+  await t.test('new finding that reads the same as one there offers to replace it', async () => {
+    const old = store.getFindings('billing').find((f: any) => f.text.startsWith('Webhooks'));
+    await view('findings');
+    await page.click('#new-finding');
+    const form = page.locator('#add-finding');
+    await form.locator('[name="project"]').fill('billing');
+    await form.locator('[name="text"]').fill('Webhooks get retried for three days');
+    await page.click('#finding-submit');
+    const note = page.locator('#new-similar');
+    await note.waitFor();
+    // The refusal is a 409, which Chromium also logs to the console; that one is expected.
+    const expected = problems.findIndex(p => /status of 409/.test(p));
+    if (expected >= 0) problems.splice(expected, 1);
+    assert.match(await note.textContent(), new RegExp(old.id));
+    assert.equal(store.getFindings('billing').filter((f: any) => f.text.startsWith('Webhooks')).length, 1);
+    await note.getByRole('button', { name: 'Replace ' + old.id }).click();
+    await toast(/superseded/);
+    assert.equal(store.getFinding('billing', old.id).status, 'superseded');
+    assert.equal(await page.locator('#finding-dialog').evaluate((d: HTMLDialogElement) => d.open), false);
+  });
+
   await t.test('task board reorders and completes from the keyboard', async () => {
     await view('tasks');
     const first = page.locator('.task-card', { hasText: 'First task' });

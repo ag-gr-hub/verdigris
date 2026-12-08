@@ -184,7 +184,7 @@ test('export and import round-trip a project, merge skips known ids', () => {
 
   assert.throws(() => store.importProject(data), code('CONFLICT'));
   const r = store.importProject(data, { as: 'copy' });
-  assert.deepEqual(r, { project: 'copy', findings: 2, tasks: 1, skipped: 0 });
+  assert.deepEqual(r, { project: 'copy', findings: 2, tasks: 1, skipped: 0, duplicates: [], similar: [] });
   const copied = store.getFinding('copy', a.id)!;
   assert.equal(copied.pinned, true);
   assert.equal(copied.status, 'contradicted');

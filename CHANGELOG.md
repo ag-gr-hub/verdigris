@@ -16,6 +16,9 @@
 
 ### Added
 
+- Duplicate findings are refused. Adding a finding whose text is already in use in the project, through the CLI, MCP, the web API or the viewer, fails with the existing finding's ID. A finding that reads the same as one there, with the same content words apart from filler words, endings, order and spelling slips, is refused with the close findings listed: add it with `--force` (`force` in MCP and the API) if it is different, or with `--supersedes ID` (`supersedes`) to record it as the replacement. The viewer offers both. The check is plain word comparison, tuned on a labelled fixture to have no false positives; numbers, negation and opposite words always keep findings apart.
+- Imports leave out findings whose text is already in use under another ID, pointing links at the one kept, and report the ones that read the same as a finding there. `vg import-md` lists them in its preview.
+
 - Suggested findings. Agents pass `suggestions` to the MCP `session_end` tool, or call the new `suggest_findings` tool, to hand over findings worth keeping. Each waits in the review queue as a suggestion and stays out of search and the hooks until someone approves it; duplicates of existing findings are skipped. The CLI has `vg session end ID SUMMARY --suggest TEXT` and `vg suggest`, the web API `POST /api/suggestions`, and the viewer marks suggestions and their session in Findings and Review. The instructions snippet asks agents to suggest at session end.
 - `vg install claude --capture` registers a Stop hook that asks the agent, once per session, to suggest findings. It never stops the agent twice in a row and records nothing itself.
 

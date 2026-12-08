@@ -28,8 +28,9 @@ import {
 import { GRAPH_MAX_NODES, GRAPH_MAX_TERMS, graphTerms } from './graph.ts';
 import { CONFIG_KEYS, configPut, DEFAULT_CONFIG, normaliseConfig, parseConfigValue, type StoreConfig } from './config.ts';
 import type {
-  FindingHistory, ImportResult, MaintenancePlan, ProjectExport, ReviewItem, SessionEnd, StoreStats, Suggestion, SuggestionResult, TrashEntry, TrashRecord,
+  FindingHistory, ImportResult, MaintenancePlan, ProjectExport, ReviewItem, SessionEnd, SimilarFinding, StoreStats, Suggestion, SuggestionResult, TrashEntry, TrashRecord,
 } from './records.ts';
+import { nearDuplicates } from './similar.ts';
 
 // The store's public surface was once this one file; these keep every name importable from here.
 export { FINDING_STATUSES, FINDING_TYPES, isoDate, MAX_SUGGESTIONS, MAX_TEXT, newId, normalText, sameText, validProjectName, VerdigrisError } from './validate.ts';
@@ -148,7 +149,11 @@ export class VerdigrisStore implements Store {
 
   // A confidence below the configured reviewBelow, or review: true, puts the
   // finding in the review queue.
-  addFinding(project: string, text: string, opts: { type?: FindingType; source?: string; confidence?: number; review?: boolean; suggested?: boolean } = {}): Finding {
+  //
+  // The same text as a finding in use is refused with that finding's id. A near-duplicate
+  // (see similar.ts) is refused with the close findings, unless force is set, or supersedes
+  // names the finding the new one replaces.
+  addFinding(project: string, text: string, opts: { type?: FindingType; source?: string; confidence?: number; review?: boolean; suggested?: boolean; force?: boolean; supersedes?: string } = {}): Finding {
     if (opts.type && !FINDING_TYPES.includes(opts.type)) throw new VerdigrisError('INVALID', `unknown finding type: ${opts.type}`);
     const c = opts.confidence;
     if (c !== undefined && !(typeof c === 'number' && c >= 0 && c <= 1)) throw new VerdigrisError('INVALID', 'confidence must be a number from 0 to 1');
@@ -162,10 +167,24 @@ export class VerdigrisStore implements Store {
     const source = opts.source ? opts.source.replace(/\s+/g, '-').slice(0, 100) : undefined;
     this.ensureProjectDir(project);
     const path = this.findingsPath(project);
-    return withLock(path, () => {
+    const added = withLock(path, () => {
       const content = readText(path) ?? `# ${project} findings\n`;
       const today = this.today();
       const existing = parseFindings(project, content, today);
+      const live = existing.map((p) => p.finding).filter((f) => f.status === 'active' || f.status === 'contradicted');
+      if (opts.supersedes !== undefined && !live.some((f) => f.id === opts.supersedes)) {
+        const old = existing.find((p) => p.finding.id === opts.supersedes);
+        throw new VerdigrisError(old ? 'CONFLICT' : 'NOT_FOUND', old ? `finding ${opts.supersedes} is ${old.finding.status}; only a finding in use can be superseded` : `finding ${opts.supersedes} not found in ${project}`);
+      }
+      const same = live.find((f) => sameText(f.text, clean));
+      if (same) throw new VerdigrisError('CONFLICT', `${project} already has this finding as ${same.id}`, { duplicate: same.id });
+      if (!opts.force) {
+        const close = nearDuplicates(clean, live.filter((f) => f.id !== opts.supersedes));
+        if (close.length) {
+          const similar: SimilarFinding[] = close.map(({ item, score }) => ({ id: item.id, text: item.text, score }));
+          throw new VerdigrisError('CONFLICT', `${project} has a finding that reads the same: ${similar.map((s) => `${s.id} "${s.text}"`).join(', ')}`, { similar });
+        }
+      }
       const finding: Finding = {
         id: newId('f', new Set(existing.map((p) => p.finding.id))),
         project,
@@ -183,6 +202,8 @@ export class VerdigrisStore implements Store {
       writeFileAtomic(path, joinLines(l));
       return finding;
     });
+    if (opts.supersedes) this.supersede(project, opts.supersedes, added.id);
+    return added;
   }
 
   getFindings(project: string, opts: { status?: FindingStatus } = {}): Finding[] {
@@ -516,7 +537,7 @@ export class VerdigrisStore implements Store {
       const same = this.getFindings(s.project).find((f) => sameText(f.text, s.text) && f.status !== 'retracted');
       const queued = suggested.find((f) => f.project === s.project && sameText(f.text, s.text));
       if (same || queued) { skipped.push({ project: s.project, text: s.text, reason: 'duplicate', id: (same ?? queued)!.id }); continue; }
-      suggested.push(this.addFinding(s.project, s.text, { type: s.type, source, suggested: true }));
+      suggested.push(this.addFinding(s.project, s.text, { type: s.type, source, suggested: true, force: true }));
     }
     return { suggested, skipped };
   }
@@ -1069,17 +1090,38 @@ export class VerdigrisStore implements Store {
       let skipped = 0;
       let fAdded = 0;
       let findingsText: string;
+      const duplicates: ImportResult['duplicates'] = [];
+      const similar: ImportResult['similar'] = [];
       const previous = readText(fPath);
       {
         const content = previous ?? `# ${project} findings\n`;
-        const have = new Set(parseFindings(project, content, this.today()).map((p) => p.finding.id));
-        const l = splitLines(content);
+        const present = parseFindings(project, content, this.today()).map((p) => p.finding);
+        const have = new Set(present.map((f) => f.id));
+        const inUse = (f: Finding) => f.status === 'active' || f.status === 'contradicted';
+        // A finding in use whose text is already in use under another id is left out, and
+        // links to it point at the one kept. One that only reads close is kept and reported.
+        const live = present.filter(inUse);
+        const keep: Finding[] = [];
+        const renamed = new Map<string, string>();
         for (const f of [...findings].sort((a, b) => a.created.localeCompare(b.created))) {
           if (have.has(f.id)) { skipped++; continue; }
+          if (inUse(f)) {
+            const same = live.find((o) => sameText(o.text, f.text));
+            if (same) { duplicates.push({ id: f.id, existing: same.id }); renamed.set(f.id, same.id); continue; }
+            const close = nearDuplicates(f.text, live, 1)[0];
+            if (close) similar.push({ id: f.id, existing: close.item.id });
+            live.push(f);
+          }
+          have.add(f.id);
+          keep.push(f);
+        }
+        const l = splitLines(content);
+        for (const f of keep) {
+          if (f.supersededBy && renamed.has(f.supersededBy)) f.supersededBy = renamed.get(f.supersededBy);
+          if (f.contradicts) f.contradicts = [...new Set(f.contradicts.map((id) => renamed.get(id) ?? id))];
           const meta: Meta = new Map();
           if (f.contradicts?.length) meta.set('contradicts', f.contradicts.join(','));
           insertUnderDate(l, f.created, formatFindingLine(f, meta, false));
-          have.add(f.id);
           fAdded++;
         }
         findingsText = joinLines(l);
@@ -1125,7 +1167,7 @@ export class VerdigrisStore implements Store {
           throw error;
         }
       } finally { rmSync(stage, { recursive: true, force: true }); }
-      return { project, findings: fAdded, tasks: tAdded, skipped };
+      return { project, findings: fAdded, tasks: tAdded, skipped, duplicates, similar };
     };
     return withLock(join(this.root, '.import-' + project), () => {
       if (this.hasProject(project)) {

@@ -7,6 +7,7 @@ import { findingTypes, loadStore } from './store.ts';
 import { banner, paint } from './style.ts';
 import { COMMANDS, OPTIONS } from './commands.ts';
 import type { Finding, FindingStatus, FindingType, Task } from '../core/types.ts';
+import type { SimilarFinding } from '../core/records.ts';
 
 // "[pitfall] Text" suggests a typed finding; any other text an untyped one.
 function suggestion(text: string): { text: string; type?: FindingType } {
@@ -277,7 +278,11 @@ async function main() {
         let data: unknown;
         try { data = JSON.parse(raw); } catch { throw new SurfaceError('The import file is not valid JSON.', EXIT.invalid); }
         const r = store.importProject(data, { as: values.as, merge: !!values.merge });
-        return show(r, v => `Imported ${v.findings} findings and ${v.tasks} tasks into ${v.project}${v.skipped ? `, skipped ${v.skipped} already there` : ''}.`);
+        return show(r, v => [
+          `Imported ${v.findings} findings and ${v.tasks} tasks into ${v.project}${v.skipped ? `, skipped ${v.skipped} already there` : ''}.`,
+          ...(v.duplicates.length ? [`Left out ${plural(v.duplicates.length, 'finding')} already there under another id: ${v.duplicates.map(d => `${d.id} (${d.existing})`).join(', ')}.`] : []),
+          ...(v.similar.length ? [`${plural(v.similar.length, 'imported finding')} read the same as one already there: ${v.similar.map(d => `${d.id} (${d.existing})`).join(', ')}. Supersede or remove one of each pair if so.`] : []),
+        ].join('\n'));
       }
       break;
     }
@@ -290,7 +295,17 @@ async function main() {
         confidence = Number(values.confidence);
         if (!values.confidence.trim() || !(confidence >= 0 && confidence <= 1)) throw new SurfaceError('Confidence must be a number from 0 to 1.', EXIT.invalid);
       }
-      return show(store.addFinding(first, second, { type, confidence, source: values.source ?? 'cli' }), findingLine);
+      try {
+        return show(store.addFinding(first, second, { type, confidence, source: values.source ?? 'cli', force: !!values.force, supersedes: values.supersedes }), findingLine);
+      } catch (error) {
+        const similar = (error as { details?: { similar?: SimilarFinding[] } }).details?.similar;
+        if (!similar) throw error;
+        throw Object.assign(new SurfaceError([
+          `${first} has ${similar.length === 1 ? 'a finding that reads' : 'findings that read'} the same:`,
+          ...similar.map(s => `  ${s.id}  ${s.text}`),
+          `Add it anyway with --force, or record it as the replacement with --supersedes ${similar[0]!.id}.`,
+        ].join('\n'), EXIT.conflict), { details: { similar } });
+      }
     }
     case 'findings': {
       count(1);
@@ -442,9 +457,10 @@ async function main() {
 
 main().catch(error => {
   const failure = describeError(error);
+  const details = (error as { details?: Record<string, unknown> } | null)?.details;
   // With --json, errors are an object on stderr too, so scripts can read both streams the same way.
   if (process.argv.slice(2).includes('--json')) {
-    console.error(JSON.stringify({ ok: false, error: { code: ERROR_NAMES[failure.status] ?? 'failure', exit: failure.status, message: failure.message } }));
+    console.error(JSON.stringify({ ok: false, error: { code: ERROR_NAMES[failure.status] ?? 'failure', exit: failure.status, message: failure.message, ...details } }));
   } else console.error('verdigris: ' + failure.message);
   process.exitCode = failure.status;
 });

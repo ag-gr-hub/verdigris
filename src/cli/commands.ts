@@ -21,7 +21,7 @@ export const COMMANDS: [string, string, string][] = [
   ['project delete', 'NAME [--yes]', 'Move a project to the trash'],
   ['project export', 'NAME [--out FILE]', 'Write the project as JSON'],
   ['project import', 'FILE|- [--as NAME] [--merge]', 'Load a project from an export'],
-  ['add-finding', 'PROJECT TEXT [--type TYPE] [--confidence N] [--source LABEL]', 'Record a finding'],
+  ['add-finding', 'PROJECT TEXT [--type TYPE] [--confidence N] [--source LABEL] [--force] [--supersedes ID]', 'Record a finding; refuses one already there and warns of one that reads the same'],
   ['findings', 'PROJECT [--status STATUS] [--type TYPE] [--pinned] [--history]', 'List findings'],
   ['finding show', 'PROJECT ID', 'One finding with its supersede history'],
   ['finding edit', 'PROJECT ID [--text TEXT] [--type TYPE|none]', 'Change text or type'],
@@ -71,7 +71,7 @@ export const OPTIONS = {
   history: { type: 'boolean' }, exact: { type: 'boolean' }, pinned: { type: 'boolean' }, archived: { type: 'boolean' }, confidence: { type: 'string' },
   source: { type: 'string' }, text: { type: 'string' }, as: { type: 'string' }, merge: { type: 'boolean' }, out: { type: 'string' },
   version: { type: 'boolean', short: 'v' }, scope: { type: 'string' }, 'dry-run': { type: 'boolean' },
-  list: { type: 'boolean' }, rules: { type: 'boolean' }, suggest: { type: 'string', multiple: true }, capture: { type: 'boolean' },
+  list: { type: 'boolean' }, rules: { type: 'boolean' }, suggest: { type: 'string', multiple: true }, capture: { type: 'boolean' }, force: { type: 'boolean' }, supersedes: { type: 'string' },
 } as const;
 
 // What each option does, for the generated CLI reference. Every option needs an entry.
@@ -103,6 +103,8 @@ export const OPTION_HELP: Record<keyof typeof OPTIONS, string> = {
   'dry-run': 'Report what would happen without committing, merging or pushing.',
   list: 'List the clients vg install knows.',
   rules: 'Also add a short instructions snippet to the client\'s rules file.',
+  force: 'Record a finding even though one that reads the same is already there. An identical one is still refused.',
+  supersedes: 'Record the finding as the replacement for this finding ID, which becomes superseded.',
   capture: 'Also add a stop hook that asks the agent, once per session, to suggest findings for review. Claude Code only.',
   suggest: 'A finding to suggest for review, as TEXT or "[type] TEXT". Repeat it for several. Suggestions stay out of search until approved.',
 };

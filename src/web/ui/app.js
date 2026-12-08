@@ -725,35 +725,61 @@ function openNewFinding() {
   syncNewType();
   form.elements.namedItem('project').value = state.filters.project || (state.projects.length === 1 ? state.projects[0].name : '');
   $('new-count').textContent = '0 / 8000';
+  clearSimilar();
   $('finding-dialog').showModal();
   (form.elements.namedItem('project').value ? form.elements.namedItem('text') : form.elements.namedItem('project')).focus();
 }
 
 $('add-finding').elements.namedItem('text').addEventListener('input', e => {
   $('new-count').textContent = e.target.value.length + ' / 8000';
+  clearSimilar();
 });
+
+function clearSimilar() {
+  const note = $('new-similar');
+  note.hidden = true;
+  note.replaceChildren();
+}
+
+// The store refused the finding as reading the same as one already there: show those, and
+// let the user add it anyway or record it as the replacement.
+function showSimilar(similar, send) {
+  const note = $('new-similar');
+  note.replaceChildren(
+    el('p', { class: 'similar-title', text: similar.length === 1 ? 'A finding that reads the same is already there:' : 'Findings that read the same are already there:' }),
+    el('ul', { class: 'similar-list' }, ...similar.map(s => el('li', {}, el('code', { text: s.id }), ' ', el('span', { text: s.text })))),
+    el('div', { class: 'similar-actions' },
+      el('button', { type: 'button', class: 'btn', text: 'Add anyway', onclick: () => send({ force: true }) }),
+      el('button', { type: 'button', class: 'btn', text: 'Replace ' + similar[0].id, title: 'Add this finding and mark ' + similar[0].id + ' as superseded by it', onclick: () => send({ supersedes: similar[0].id }) })));
+  note.hidden = false;
+  note.querySelector('button').focus();
+}
 $('add-finding').addEventListener('keydown', e => {
   if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('add-finding').requestSubmit(); }
 });
-$('add-finding').addEventListener('submit', guard(async e => {
-  e.preventDefault();
+$('add-finding').addEventListener('submit', e => { e.preventDefault(); addNewFinding({}); });
+
+const addNewFinding = guard(async extra => {
   const form = $('add-finding');
   const project = form.elements.namedItem('project').value.trim();
   const text = form.elements.namedItem('text').value.trim();
   if (!project || !text) return;
-  const body = { project, text };
+  const body = { project, text, ...extra };
   if (state.newType) body.type = state.newType;
   $('finding-submit').disabled = true;
   try {
     await api.json('findings', 'POST', body);
+  } catch (err) {
+    if (err.status === 409 && Array.isArray(err.body?.similar) && err.body.similar.length) return showSimilar(err.body.similar, addNewFinding);
+    throw err;
   } finally {
     $('finding-submit').disabled = false;
   }
   $('finding-dialog').close();
-  toast('Finding added to ' + project);
+  toast(extra.supersedes ? 'Finding added to ' + project + '; ' + extra.supersedes + ' is superseded' : 'Finding added to ' + project);
   if (state.view === 'projects') await refresh();
   else { state.filters.project = state.filters.project && state.filters.project !== project ? project : state.filters.project; syncFilterControls(); await refresh(); }
-}));
+});
 for (const id of ['finding-cancel', 'finding-close']) $(id).addEventListener('click', () => $('finding-dialog').close());
 $('new-finding').addEventListener('click', openNewFinding);
 

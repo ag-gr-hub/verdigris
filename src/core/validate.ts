@@ -8,10 +8,12 @@ export const FINDING_STATUSES: readonly FindingStatus[] = ['active', 'superseded
 
 export class VerdigrisError extends Error {
   code: 'NOT_FOUND' | 'INVALID' | 'LOCKED' | 'CONFLICT';
-  constructor(code: VerdigrisError['code'], message: string) {
+  details?: Record<string, unknown>;  // safe to show: ids and finding text, never paths
+  constructor(code: VerdigrisError['code'], message: string, details?: Record<string, unknown>) {
     super(message);
     this.name = 'VerdigrisError';
     this.code = code;
+    if (details) this.details = details;
   }
 }
 

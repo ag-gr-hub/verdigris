@@ -30,7 +30,9 @@ These variants count for less than the word itself. Results are then ranked half
 
 ## Finding lifecycle
 
-New findings are active. Supersede one when a newer finding replaces it. Retract one when the statement itself is wrong and you want to preserve the reason. Contradict two when both deserve to be kept under review. Normal search hides superseded and retracted findings. History and status filters let you inspect them. IDs survive edits to tracked findings.
+New findings are active. A project never holds the same finding twice in use: adding text that is already there, ignoring case, spacing and final punctuation, is refused with the existing finding's ID. Text that reads the same as a finding already there is refused too, with the close findings listed. That means the same content words once filler words such as "the" or "is", plural and tense endings, word order and a spelling slip are set aside. If the new one replaces an old one, add it as its replacement (`--supersedes ID`, or `supersedes` in MCP and the API), which supersedes the old one in the same step. If it really is a different finding, add it with `--force`. The check is plain word comparison and deliberately strict: a reworded finding is not caught, and two findings that differ in a number, a negation or an opposite word such as before and after are never treated as the same. On a fixture of 100 labelled pairs it caught 34 of 39 duplicates, missing only true rewordings, with no false positives there or among 15,714 other pairs.
+
+Supersede one when a newer finding replaces it. Retract one when the statement itself is wrong and you want to preserve the reason. Contradict two when both deserve to be kept under review. Normal search hides superseded and retracted findings. History and status filters let you inspect them. IDs survive edits to tracked findings.
 
 ## Tasks and handoffs
 

@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { SimilarFinding } from '../core/records.ts';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { EXIT, SurfaceError, describeError } from '../cli/errors.ts';
 import { z } from 'zod';
@@ -38,7 +39,16 @@ export async function serve() {
 
   // Findings
   server.tool('search_knowledge', 'Search indexed memory', { query: string, project: project.optional(), type, status, limit: z.number().int().positive().optional(), includeHistory: z.boolean().optional(), exact: z.boolean().optional() }, ({ query, exact, ...opts }) => result(() => store.search(query, { ...opts, expand: !exact })));
-  server.tool('add_finding', 'Record a finding. A confidence below the configured threshold sends it to review', { project, text: string, type, source: string.optional(), confidence: z.number().min(0).max(1).optional() }, ({ project, text, ...opts }) => result(() => store.addFinding(project, text, opts)));
+  server.tool('add_finding', 'Record a finding. A confidence below the configured threshold sends it to review. The same text as a finding already there is refused with its id. A finding that reads the same as one already there, apart from wording, is refused with the close ones: if the new one replaces one of them, call again with supersedes set to its id; if it is a different finding after all, call again with force: true',
+    { project, text: string, type, source: string.optional(), confidence: z.number().min(0).max(1).optional(), force: z.boolean().optional(), supersedes: id.optional() },
+    ({ project, text, ...opts }) => result(() => {
+      try { return store.addFinding(project, text, opts); }
+      catch (error) {
+        const similar = (error as { details?: { similar?: SimilarFinding[] } }).details?.similar;
+        if (!similar) throw error;
+        throw new SurfaceError(`Not recorded: ${project} has a finding that reads the same: ${JSON.stringify(similar)}. Call again with supersedes: "${similar[0]!.id}" if the new finding replaces it, or with force: true if it is a different finding.`, EXIT.conflict);
+      }
+    }));
   server.tool('get_findings', 'List findings', { project, status }, ({ project, status }) => result(() => store.getFindings(project, { status })));
   server.tool('get_finding', 'One finding with its supersede history and conflicts', { project, id }, ({ project, id }) => result(() => store.findingHistory(project, id)));
   server.tool('edit_finding', 'Change the text or type of a finding (type "none" removes it)', { project, id, text: string.optional(), type: z.enum([...findingTypes, 'none']).optional() }, ({ project, id, text, type }) => result(() => {

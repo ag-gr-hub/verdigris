@@ -281,7 +281,9 @@ Result:
   "project": "billing-copy",
   "findings": 6,
   "tasks": 3,
-  "skipped": 0
+  "skipped": 0,
+  "duplicates": [],
+  "similar": []
 }
 ```
 
@@ -323,7 +325,7 @@ Result:
 
 ## add_finding
 
-Record a finding. A confidence below the configured threshold sends it to review.
+Record a finding. A confidence below the configured threshold sends it to review. The same text as a finding already there is refused with its id. A finding that reads the same as one already there, apart from wording, is refused with the close ones: if the new one replaces one of them, call again with supersedes set to its id; if it is a different finding after all, call again with force: true.
 
 | Argument | Type | Required |
 |---|---|---|
@@ -332,6 +334,8 @@ Record a finding. A confidence below the configured threshold sends it to review
 | `type` | `decision`, `pitfall`, `pattern`, `bug`, `workaround`, `context` | no |
 | `source` | string, 1–8000 characters | no |
 | `confidence` | number, ≥ 0, ≤ 1 | no |
+| `force` | boolean | no |
+| `supersedes` | string, 1–8000 characters | no |
 
 Example arguments:
 
