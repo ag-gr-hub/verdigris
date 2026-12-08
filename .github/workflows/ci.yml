@@ -32,6 +32,7 @@ jobs:
           git config --global user.name CI
           git config --global user.email ci@example.invalid
       - run: npm test
+      - run: npm run test:package
 
   browser:
     name: Viewer in browsers

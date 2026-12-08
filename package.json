@@ -38,6 +38,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/build-assets.mjs",
     "test": "node --no-warnings --test --experimental-strip-types test/*.test.ts",
+    "test:package": "node scripts/check-package.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "prepack": "npm run build"
   },
