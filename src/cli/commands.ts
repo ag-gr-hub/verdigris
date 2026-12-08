@@ -16,15 +16,16 @@ export const COMMANDS: [string, string, string][] = [
   ['project show', 'NAME', 'Summary and counts for one project'],
   ['project summary', 'NAME [TEXT|-]', 'Print the summary, or replace it (- reads stdin)'],
   ['project rename', 'OLD NEW', 'Rename a project'],
+  ['project repo', 'NAME [FOLDER] [--clear]', 'Show or set the Git repository the project\'s linked findings are checked against'],
   ['project archive', 'NAME', 'Hide a project from search, hooks and the viewer'],
   ['project unarchive', 'NAME', 'Bring an archived project back'],
   ['project delete', 'NAME [--yes]', 'Move a project to the trash'],
   ['project export', 'NAME [--out FILE]', 'Write the project as JSON'],
   ['project import', 'FILE|- [--as NAME] [--merge]', 'Load a project from an export'],
-  ['add-finding', 'PROJECT TEXT [--type TYPE] [--confidence N] [--source LABEL] [--force] [--supersedes ID]', 'Record a finding; refuses one already there and warns of one that reads the same'],
+  ['add-finding', 'PROJECT TEXT [--type TYPE] [--confidence N] [--source LABEL] [--path FILE]... [--commit SHA] [--force] [--supersedes ID]', 'Record a finding; refuses one already there and warns of one that reads the same'],
   ['findings', 'PROJECT [--status STATUS] [--type TYPE] [--pinned] [--history]', 'List findings'],
   ['finding show', 'PROJECT ID', 'One finding with its supersede history'],
-  ['finding edit', 'PROJECT ID [--text TEXT] [--type TYPE|none]', 'Change text or type'],
+  ['finding edit', 'PROJECT ID [--text TEXT] [--type TYPE|none] [--path FILE]... [--commit SHA|HEAD] [--unlink]', 'Change text or type, or the files and commit it is linked to'],
   ['finding pin', 'PROJECT ID', 'Make a finding a truth that never decays'],
   ['finding unpin', 'PROJECT ID', 'Let a pinned finding decay again'],
   ['finding reinstate', 'PROJECT ID', 'Make a superseded, retracted or contradicted finding active'],
@@ -72,6 +73,7 @@ export const OPTIONS = {
   source: { type: 'string' }, text: { type: 'string' }, as: { type: 'string' }, merge: { type: 'boolean' }, out: { type: 'string' },
   version: { type: 'boolean', short: 'v' }, scope: { type: 'string' }, 'dry-run': { type: 'boolean' },
   list: { type: 'boolean' }, rules: { type: 'boolean' }, suggest: { type: 'string', multiple: true }, capture: { type: 'boolean' }, force: { type: 'boolean' }, supersedes: { type: 'string' },
+  path: { type: 'string', multiple: true }, commit: { type: 'string' }, unlink: { type: 'boolean' }, clear: { type: 'boolean' },
 } as const;
 
 // What each option does, for the generated CLI reference. Every option needs an entry.
@@ -105,6 +107,10 @@ export const OPTION_HELP: Record<keyof typeof OPTIONS, string> = {
   rules: 'Also add a short instructions snippet to the client\'s rules file.',
   force: 'Record a finding even though one that reads the same is already there. An identical one is still refused.',
   supersedes: 'Record the finding as the replacement for this finding ID, which becomes superseded.',
+  path: 'A file or folder the finding is about, relative to the current folder inside the project\'s repository, or to the repository\'s top. Repeat it for several.',
+  commit: 'The commit the finding was true at. Defaults to HEAD of the project\'s repository when one is known; HEAD links at the current commit.',
+  unlink: 'Remove the finding\'s links to files and a commit.',
+  clear: 'Forget the project\'s repository on this machine.',
   capture: 'Also add a stop hook that asks the agent, once per session, to suggest findings for review. Claude Code only.',
   suggest: 'A finding to suggest for review, as TEXT or "[type] TEXT". Repeat it for several. Suggestions stay out of search until approved.',
 };

@@ -20,6 +20,7 @@ Use `vg` or `verdigris` from a shell. Quote prose containing spaces. Uppercase w
 | [`vg project show`](#vg-project-show) | Summary and counts for one project. |
 | [`vg project summary`](#vg-project-summary) | Print the summary, or replace it (- reads stdin). |
 | [`vg project rename`](#vg-project-rename) | Rename a project. |
+| [`vg project repo`](#vg-project-repo) | Show or set the Git repository the project's linked findings are checked against. |
 | [`vg project archive`](#vg-project-archive) | Hide a project from search, hooks and the viewer. |
 | [`vg project unarchive`](#vg-project-unarchive) | Bring an archived project back. |
 | [`vg project delete`](#vg-project-delete) | Move a project to the trash. |
@@ -28,7 +29,7 @@ Use `vg` or `verdigris` from a shell. Quote prose containing spaces. Uppercase w
 | [`vg add-finding`](#vg-add-finding) | Record a finding; refuses one already there and warns of one that reads the same. |
 | [`vg findings`](#vg-findings) | List findings. |
 | [`vg finding show`](#vg-finding-show) | One finding with its supersede history. |
-| [`vg finding edit`](#vg-finding-edit) | Change text or type. |
+| [`vg finding edit`](#vg-finding-edit) | Change text or type, or the files and commit it is linked to. |
 | [`vg finding pin`](#vg-finding-pin) | Make a finding a truth that never decays. |
 | [`vg finding unpin`](#vg-finding-unpin) | Let a pinned finding decay again. |
 | [`vg finding reinstate`](#vg-finding-reinstate) | Make a superseded, retracted or contradicted finding active. |
@@ -108,6 +109,10 @@ Every command accepts `--json` and `--help`. The options a command takes are lis
 | `--capture` | Also add a stop hook that asks the agent, once per session, to suggest findings for review. Claude Code only. |
 | `--force` | Record a finding even though one that reads the same is already there. An identical one is still refused. |
 | `--supersedes` | Record the finding as the replacement for this finding ID, which becomes superseded. |
+| `--path` | A file or folder the finding is about, relative to the current folder inside the project's repository, or to the repository's top. Repeat it for several. |
+| `--commit` | The commit the finding was true at. Defaults to HEAD of the project's repository when one is known; HEAD links at the current commit. |
+| `--unlink` | Remove the finding's links to files and a commit. |
+| `--clear` | Forget the project's repository on this machine. |
 <!-- /generated:cli-options -->
 
 ## Importing Markdown notes
@@ -551,6 +556,7 @@ Output of `vg project show billing --json`:
   "findings": 6,
   "pinned": 0,
   "review": 4,
+  "repo": null,
   "openTasks": 1,
   "doneTasks": 0
 }
@@ -589,6 +595,18 @@ Output of `vg project rename billing-copy billing-trial --json`:
   "project": "billing-trial"
 }
 ```
+
+### vg project repo
+
+```text
+vg project repo NAME [FOLDER] [--clear]
+```
+
+Show or set the Git repository the project's linked findings are checked against.
+
+| Option | Meaning |
+|---|---|
+| `--clear` | Forget the project's repository on this machine. |
 
 ### vg project archive
 
@@ -701,7 +719,7 @@ Output of `vg project import billing.json --as billing-copy --json`:
 ### vg add-finding
 
 ```text
-vg add-finding PROJECT TEXT [--type TYPE] [--confidence N] [--source LABEL] [--force] [--supersedes ID]
+vg add-finding PROJECT TEXT [--type TYPE] [--confidence N] [--source LABEL] [--path FILE]... [--commit SHA] [--force] [--supersedes ID]
 ```
 
 Record a finding; refuses one already there and warns of one that reads the same.
@@ -711,6 +729,8 @@ Record a finding; refuses one already there and warns of one that reads the same
 | `--type TYPE` | Finding type: decision, pitfall, pattern, bug, workaround or context. |
 | `--confidence N` | Confidence from 0 to 1. Below the reviewBelow setting the finding waits for review. |
 | `--source LABEL` | Where the finding came from, stored with it. Defaults to cli. |
+| `--path FILE` | A file or folder the finding is about, relative to the current folder inside the project's repository, or to the repository's top. Repeat it for several. |
+| `--commit SHA` | The commit the finding was true at. Defaults to HEAD of the project's repository when one is known; HEAD links at the current commit. |
 | `--force` | Record a finding even though one that reads the same is already there. An identical one is still refused. |
 | `--supersedes ID` | Record the finding as the replacement for this finding ID, which becomes superseded. |
 
@@ -808,15 +828,18 @@ Output of `vg finding show billing fe4ab4e3b --json`:
 ### vg finding edit
 
 ```text
-vg finding edit PROJECT ID [--text TEXT] [--type TYPE|none]
+vg finding edit PROJECT ID [--text TEXT] [--type TYPE|none] [--path FILE]... [--commit SHA|HEAD] [--unlink]
 ```
 
-Change text or type.
+Change text or type, or the files and commit it is linked to.
 
 | Option | Meaning |
 |---|---|
 | `--text TEXT` | New text for the finding. |
 | `--type TYPE\|none` | Finding type: decision, pitfall, pattern, bug, workaround or context. |
+| `--path FILE` | A file or folder the finding is about, relative to the current folder inside the project's repository, or to the repository's top. Repeat it for several. |
+| `--commit SHA\|HEAD` | The commit the finding was true at. Defaults to HEAD of the project's repository when one is known; HEAD links at the current commit. |
+| `--unlink` | Remove the finding's links to files and a commit. |
 
 Output of `vg finding edit billing f3f524cdc --text "Settlement files may arrive on Sundays and bank holidays" --json`:
 

@@ -34,6 +34,12 @@ New findings are active. A project never holds the same finding twice in use: ad
 
 Supersede one when a newer finding replaces it. Retract one when the statement itself is wrong and you want to preserve the reason. Contradict two when both deserve to be kept under review. Normal search hides superseded and retracted findings. History and status filters let you inspect them. IDs survive edits to tracked findings.
 
+## Findings linked to files
+
+A finding can name the files or folders it is about, and the commit it was true at: `vg add-finding billing "Retries back off for an hour" --path src/retry.ts`, or `paths` in MCP and the API. When the store knows where the project's repository is on this machine, Verdigris asks Git whether any of those paths changed or were deleted between that commit and `HEAD`. A finding whose files moved on is marked as possibly out of date in search results, the prompt hook, the review queue and the viewer. Approving it in review, or `vg finding edit PROJECT ID --commit HEAD`, says it still holds and moves the link to the current commit.
+
+The repository is set with `vg project repo PROJECT FOLDER`, or learned by the session-start hook when an agent starts in the top folder of a Git work tree named like the project. It is kept in `.repos.json`, which is local to the machine and never synced. Paths are stored relative to the top of the repository and checked twice: by their spelling (no absolute paths, no `..`, nothing in `.git`) and on disk, following links, so a path cannot lead out of the repository. Output names files by those relative paths and the repository by its folder name only. Without a known repository, paths are kept but never checked. Only committed changes count: an edit not yet committed does not make a finding stale.
+
 ## Tasks and handoffs
 
 A task is a checkbox with an ID. Open tasks can appear in search. Completing a task preserves its record. A session records a start time, an optional project, and an end summary. Starting a session can return the previous completed handoff. The session-start hook reads the handoff without creating another session.

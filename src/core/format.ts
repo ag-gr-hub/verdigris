@@ -33,14 +33,14 @@ export function formatMeta(m: Meta, order: string[]): string {
   const keys = [...order.filter((k) => m.has(k)), ...[...m.keys()].filter((k) => !order.includes(k))];
   return keys
     .filter((k) => m.get(k) !== undefined && m.get(k) !== '')
-    .map((k) => `${k}:${encodeURIComponent(m.get(k)!)}`)
+    .map((k) => `${k}:${encodeURIComponent(m.get(k)!).replace(/%2F/g, '/')}`)
     .join(' ');
 }
 
 
 export const DATE_HEADING = /^##\s+(\d{4}-\d{2}-\d{2})\s*$/;
 export const BULLET = /^- (?:\[([A-Za-z]+)\]\s+)?(.*?)(?:\s*<!--(.*?)-->)?\s*$/;
-export const FINDING_META_ORDER = ['id', 'source', 'status', 'supersededBy', 'contradicts', 'reason', 'changed', 'pinned', 'review', 'suggested', 'confidence', 'date'];
+export const FINDING_META_ORDER = ['id', 'source', 'status', 'supersededBy', 'contradicts', 'reason', 'changed', 'pinned', 'review', 'suggested', 'confidence', 'paths', 'commit', 'date'];
 
 export interface ParsedFinding { finding: Finding; line: number; meta: Meta; tag?: string }
 
@@ -128,6 +128,9 @@ export function parseFindings(project: string, content: string, today = isoDate(
       if (meta.get('suggested') === '1') finding.suggested = true;
       const confidence = meta.has('confidence') ? Number(meta.get('confidence')) : NaN;
       if (confidence >= 0 && confidence <= 1) finding.confidence = confidence;
+      const paths = meta.get('paths')?.split(',').filter(Boolean).map((p) => { try { return decodeURIComponent(p); } catch { return p; } });
+      if (paths?.length) finding.paths = paths;
+      if (/^[0-9a-f]{7,40}$/.test(meta.get('commit') ?? '')) finding.commit = meta.get('commit');
     }
     out.push({ finding, line: i, meta, tag });
   });
@@ -145,6 +148,9 @@ export function formatFindingLine(f: Finding, meta: Meta, needsDate: boolean): s
   if (f.review) m.set('review', 'pending'); else m.delete('review');
   if (f.suggested) m.set('suggested', '1'); else m.delete('suggested');
   if (f.confidence !== undefined) m.set('confidence', String(f.confidence)); else m.delete('confidence');
+  // Each path escapes its own commas, so the list survives one level of decoding.
+  if (f.paths?.length) m.set('paths', f.paths.map((p) => p.replace(/%/g, '%25').replace(/,/g, '%2C')).join(',')); else m.delete('paths');
+  if (f.commit) m.set('commit', f.commit); else m.delete('commit');
   if (needsDate) m.set('date', f.created);
   const tag = f.type ? `[${f.type}] ` : '';
   return `- ${tag}${escapeLead(f.text)} <!-- ${formatMeta(m, FINDING_META_ORDER)} -->`;

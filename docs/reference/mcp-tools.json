@@ -286,6 +286,21 @@
         },
         "supersedes": {
           "$ref": "#/properties/project"
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "maxItems": 20
+        },
+        "commit": {
+          "type": "string",
+          "maxLength": 8000,
+          "minLength": 1,
+          "pattern": "^[0-9a-fA-F]{7,40}$"
         }
       },
       "required": [
@@ -371,6 +386,29 @@
             "workaround",
             "context",
             "none"
+          ]
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "maxItems": 20
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 8000,
+              "minLength": 1,
+              "pattern": "^[0-9a-fA-F]{7,40}$"
+            },
+            {
+              "type": "string",
+              "const": "HEAD"
+            }
           ]
         }
       },

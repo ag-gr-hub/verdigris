@@ -35,7 +35,12 @@ export interface ImportResult {
 // A finding close to one being added, with the share of content words they have in common.
 export interface SimilarFinding { id: string; text: string; score: number }
 
-export interface ReviewItem { finding: Finding; reasons: ('suggested' | 'low-confidence' | 'flagged' | 'contradicted')[]; conflicts: Finding[] }
+export interface ReviewItem {
+  finding: Finding;
+  reasons: ('suggested' | 'low-confidence' | 'flagged' | 'contradicted' | 'stale')[];
+  conflicts: Finding[];
+  stale?: { commit: string; changed: string[]; deleted: string[] };   // linked files changed since its commit
+}
 
 // A finding an agent proposes, usually at the end of a session. It waits in the review
 // queue as a suggestion until someone approves or rejects it.

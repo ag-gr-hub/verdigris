@@ -49,9 +49,9 @@ The route list is generated from the server's own routing table, so it is comple
 | GET | `/api/config` | Settings: `{values, keys}`, where `keys` maps each key to its meaning. |
 | PATCH | `/api/config` | Change settings. Body: an object of keys; `null` resets a key. All keys are checked before any is written. |
 | GET | `/api/findings` | Findings, newest first. Query: `project`, `type`, `status`, `history=1` and `limit` (default 500, at most 5000). With `q`, a search: results carry a `score` and `limit` defaults to 50, at most 200. |
-| POST | `/api/findings` | Record a finding. Body: `{project, text, type?, force?, supersedes?}`. Its source is `web`. The same text as a finding in use is refused with 409 and `duplicate`, its id. A finding that reads the same as one in use is refused with 409 and `similar`, a list of `{id, text, score}`, unless `force` is true or `supersedes` names the finding it replaces. |
+| POST | `/api/findings` | Record a finding. Body: `{project, text, type?, force?, supersedes?, paths?, commit?}`. Its source is `web`. `paths` are relative to the top of the project's repository. Listed findings whose linked files changed since `commit` carry `stale: {commit, changed, deleted}`. The same text as a finding in use is refused with 409 and `duplicate`, its id. A finding that reads the same as one in use is refused with 409 and `similar`, a list of `{id, text, score}`, unless `force` is true or `supersedes` names the finding it replaces. |
 | GET | `/api/findings/:project/:id` | One finding with its supersede history and conflicts. |
-| PATCH | `/api/findings/:project/:id` | Change text and/or type. Body: `{text?, type?}`; `type: null` removes it. |
+| PATCH | `/api/findings/:project/:id` | Change text, type or links. Body: `{text?, type?, paths?, commit?}`; `type: null` removes the type and `paths: null` the links. `commit` alone moves the link, `"HEAD"` to the current commit. |
 | DELETE | `/api/findings/:project/:id` | Move a finding to the trash. Returns the trash entry. |
 | POST | `/api/findings/:project/:id/pin` | Pin, or unpin with `{pinned: false}`. |
 | POST | `/api/findings/:project/:id/retract` | Body: `{reason}`. |

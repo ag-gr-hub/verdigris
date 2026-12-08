@@ -11,6 +11,8 @@ export async function serve() {
   const string = z.string().max(8000).trim().min(1);
   const project = string;
   const id = string;
+  const paths = z.array(z.string().min(1).max(300)).max(20);
+  const commit = string.regex(/^[0-9a-fA-F]{7,40}$/);
   const type = z.enum(findingTypes, { errorMap: () => ({ message: 'Invalid finding type' }) }).optional();
   const status = z.enum(['active','superseded','retracted','contradicted'], { errorMap: () => ({ message: 'Invalid status' }) }).optional();
   const result = (read: () => unknown) => {
@@ -39,8 +41,8 @@ export async function serve() {
 
   // Findings
   server.tool('search_knowledge', 'Search indexed memory', { query: string, project: project.optional(), type, status, limit: z.number().int().positive().optional(), includeHistory: z.boolean().optional(), exact: z.boolean().optional() }, ({ query, exact, ...opts }) => result(() => store.search(query, { ...opts, expand: !exact })));
-  server.tool('add_finding', 'Record a finding. A confidence below the configured threshold sends it to review. The same text as a finding already there is refused with its id. A finding that reads the same as one already there, apart from wording, is refused with the close ones: if the new one replaces one of them, call again with supersedes set to its id; if it is a different finding after all, call again with force: true',
-    { project, text: string, type, source: string.optional(), confidence: z.number().min(0).max(1).optional(), force: z.boolean().optional(), supersedes: id.optional() },
+  server.tool('add_finding', 'Record a finding. paths names the files or folders it is about, relative to the top of the repository (never absolute), so it can be flagged when they change; commit is the commit it was true at, HEAD of the project\'s repository by default. A confidence below the configured threshold sends it to review. The same text as a finding already there is refused with its id. A finding that reads the same as one already there, apart from wording, is refused with the close ones: if the new one replaces one of them, call again with supersedes set to its id; if it is a different finding after all, call again with force: true',
+    { project, text: string, type, source: string.optional(), confidence: z.number().min(0).max(1).optional(), force: z.boolean().optional(), supersedes: id.optional(), paths: paths.optional(), commit: commit.optional() },
     ({ project, text, ...opts }) => result(() => {
       try { return store.addFinding(project, text, opts); }
       catch (error) {
@@ -51,10 +53,15 @@ export async function serve() {
     }));
   server.tool('get_findings', 'List findings', { project, status }, ({ project, status }) => result(() => store.getFindings(project, { status })));
   server.tool('get_finding', 'One finding with its supersede history and conflicts', { project, id }, ({ project, id }) => result(() => store.findingHistory(project, id)));
-  server.tool('edit_finding', 'Change the text or type of a finding (type "none" removes it)', { project, id, text: string.optional(), type: z.enum([...findingTypes, 'none']).optional() }, ({ project, id, text, type }) => result(() => {
-    if (text === undefined && type === undefined) throw new SurfaceError('Nothing to change: give text and/or type.', EXIT.invalid);
-    return store.updateFinding(project, id, { ...(text !== undefined && { text }), ...(type !== undefined && { type: type === 'none' ? null : type }) });
-  }));
+  server.tool('edit_finding', 'Change the text or type of a finding (type "none" removes it), or the files it is linked to: paths replaces them (an empty list unlinks it), and commit alone moves the link to that commit, or to the current one with "HEAD", once you have checked the finding still holds',
+    { project, id, text: string.optional(), type: z.enum([...findingTypes, 'none']).optional(), paths: paths.optional(), commit: z.union([commit, z.literal('HEAD')]).optional() },
+    ({ project, id, text, type, paths, commit }) => result(() => {
+      if (text === undefined && type === undefined && paths === undefined && commit === undefined) throw new SurfaceError('Nothing to change: give text, type, paths or commit.', EXIT.invalid);
+      return store.updateFinding(project, id, {
+        ...(text !== undefined && { text }), ...(type !== undefined && { type: type === 'none' ? null : type }),
+        ...(paths !== undefined && { paths: paths.length ? paths : null }), ...(commit !== undefined && { commit }),
+      });
+    }));
   server.tool('pin_finding', 'Pin a finding as a truth that never decays, or unpin it', { project, id, pinned: z.boolean().optional() }, ({ project, id, pinned }) => result(() => store.setPinned(project, id, pinned ?? true)));
   server.tool('reinstate_finding', 'Make a superseded, retracted or contradicted finding active again', { project, id }, ({ project, id }) => result(() => store.reinstate(project, id)));
   server.tool('remove_finding', 'Move a finding to the trash', { project, id }, ({ project, id }) => result(() => store.removeFinding(project, id)));

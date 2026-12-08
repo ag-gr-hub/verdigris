@@ -18,7 +18,7 @@ import {
   sameText, validProjectName, VerdigrisError,
 } from './validate.ts';
 import {
-  ARCHIVE_DIR, CONFIG_FILE, FINDINGS_FILE, INDEX_FILE, SESSIONS_DIR, STORE_GITIGNORE_LINES, SUMMARY_FILE, TASKS_FILE, TRASH_DIR,
+  ARCHIVE_DIR, CONFIG_FILE, FINDINGS_FILE, INDEX_FILE, REPOS_FILE, SESSIONS_DIR, STORE_GITIGNORE_LINES, SUMMARY_FILE, TASKS_FILE, TRASH_DIR,
 } from './layout.ts';
 import { joinLines, readText, realOrNearest, splitLines, withLock, writeFileAtomic, type Lines } from './files.ts';
 import {
@@ -31,6 +31,7 @@ import type {
   FindingHistory, ImportResult, MaintenancePlan, ProjectExport, ReviewItem, SessionEnd, SimilarFinding, StoreStats, Suggestion, SuggestionResult, TrashEntry, TrashRecord,
 } from './records.ts';
 import { nearDuplicates } from './similar.ts';
+import { checkLinks, cleanCommit, cleanPaths, insideRepo, repoHead, repoTop, resolveCommit, type Staleness } from './links.ts';
 
 // The store's public surface was once this one file; these keep every name importable from here.
 export { FINDING_STATUSES, FINDING_TYPES, isoDate, MAX_SUGGESTIONS, MAX_TEXT, newId, normalText, sameText, validProjectName, VerdigrisError } from './validate.ts';
@@ -153,7 +154,10 @@ export class VerdigrisStore implements Store {
   // The same text as a finding in use is refused with that finding's id. A near-duplicate
   // (see similar.ts) is refused with the close findings, unless force is set, or supersedes
   // names the finding the new one replaces.
-  addFinding(project: string, text: string, opts: { type?: FindingType; source?: string; confidence?: number; review?: boolean; suggested?: boolean; force?: boolean; supersedes?: string } = {}): Finding {
+  //
+  // paths link it to files in the project's repository, at commit (HEAD when the repository
+  // is known and no commit is given); see links.ts.
+  addFinding(project: string, text: string, opts: { type?: FindingType; source?: string; confidence?: number; review?: boolean; suggested?: boolean; force?: boolean; supersedes?: string; paths?: string[]; commit?: string } = {}): Finding {
     if (opts.type && !FINDING_TYPES.includes(opts.type)) throw new VerdigrisError('INVALID', `unknown finding type: ${opts.type}`);
     const c = opts.confidence;
     if (c !== undefined && !(typeof c === 'number' && c >= 0 && c <= 1)) throw new VerdigrisError('INVALID', 'confidence must be a number from 0 to 1');
@@ -165,6 +169,8 @@ export class VerdigrisStore implements Store {
     }
     const clean = cleanText(text);
     const source = opts.source ? opts.source.replace(/\s+/g, '-').slice(0, 100) : undefined;
+    checkProject(project);
+    const link = this.planLink(project, opts.paths, opts.commit);
     this.ensureProjectDir(project);
     const path = this.findingsPath(project);
     const added = withLock(path, () => {
@@ -197,6 +203,7 @@ export class VerdigrisStore implements Store {
       if (review) finding.review = true;
       if (opts.suggested) finding.suggested = true;
       if (c !== undefined) finding.confidence = Math.round(c * 1000) / 1000;
+      Object.assign(finding, link);
       const l = splitLines(content);
       insertUnderDate(l, today, formatFindingLine(finding, new Map(), false));
       writeFileAtomic(path, joinLines(l));
@@ -252,19 +259,111 @@ export class VerdigrisStore implements Store {
 
   // Changes text and/or type; id, date and lifecycle metadata stay as they are.
   // type: null removes the tag.
-  updateFinding(project: string, id: string, patch: { text?: string; type?: FindingType | null }): Finding {
+  // paths: null unlinks the finding. New paths are linked at commit, or at HEAD; a commit
+  // on its own moves the existing link, which is how a finding is marked as checked again.
+  updateFinding(project: string, id: string, patch: { text?: string; type?: FindingType | null; paths?: string[] | null; commit?: string }): Finding {
     if (patch.type !== undefined && patch.type !== null && !FINDING_TYPES.includes(patch.type)) {
       throw new VerdigrisError('INVALID', `unknown finding type: ${String(patch.type)}`);
     }
     const text = patch.text === undefined ? undefined : cleanText(patch.text);
+    let link: { paths?: string[]; commit?: string } | null | undefined;
+    if (patch.paths === null) {
+      if (patch.commit !== undefined) throw new VerdigrisError('INVALID', 'a commit needs paths to link');
+      link = null;
+    } else if (patch.paths !== undefined || patch.commit !== undefined) {
+      const paths = patch.paths ?? this.getFinding(project, id)?.paths;
+      if (!paths?.length) throw new VerdigrisError('INVALID', `finding ${id} links no paths; give paths with the commit`);
+      link = this.planLink(project, paths, patch.commit);
+    }
     let updated: Finding | undefined;
     this.updateFindings(project, [id], (f) => {
       if (text !== undefined) f.text = text;
       if (patch.type === null) delete f.type;
       else if (patch.type !== undefined) f.type = patch.type;
+      if (link !== undefined) { delete f.paths; delete f.commit; if (link) Object.assign(f, link); }
       updated = { ...f };
     });
     return updated!;
+  }
+
+  // ---- links to a repository ----
+
+  private reposFile(): string {
+    return this.inStore(join(this.root, REPOS_FILE));
+  }
+
+  private repos(): Record<string, string> {
+    try {
+      const data = JSON.parse(readText(this.reposFile()) ?? '{}');
+      return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+    } catch { return {}; }
+  }
+
+  private writeRepos(change: (all: Record<string, string>) => void): void {
+    this.ensureRoot();
+    const path = this.reposFile();
+    withLock(path, () => {
+      const all = this.repos();
+      change(all);
+      writeFileAtomic(path, JSON.stringify(all, null, 2) + '\n');
+    });
+  }
+
+  // The project's repository on this machine, while it is still there.
+  repoFor(project: string): string | undefined {
+    const dir = this.repos()[project];
+    return typeof dir === 'string' && existsSync(dir) ? dir : undefined;
+  }
+
+  // Remembers the Git work tree holding dir as the project's repository; null forgets it.
+  // Returns the repository folder's name, never its full path.
+  setRepo(project: string, dir: string | null): { project: string; repo: string | null } {
+    this.requireProject(project);
+    if (dir === null) {
+      this.writeRepos((all) => { delete all[project]; });
+      return { project, repo: null };
+    }
+    const top = repoTop(dir);
+    if (!top) throw new VerdigrisError('INVALID', 'that folder is not in a Git repository');
+    this.writeRepos((all) => { all[project] = top; });
+    return { project, repo: basename(top) };
+  }
+
+  private planLink(project: string, paths: string[] | undefined, commit: string | undefined): { paths?: string[]; commit?: string } {
+    if (paths === undefined) {
+      if (commit !== undefined) throw new VerdigrisError('INVALID', 'a commit needs paths to link');
+      return {};
+    }
+    const clean = cleanPaths(paths);
+    if (!clean.length) {
+      if (commit !== undefined) throw new VerdigrisError('INVALID', 'a commit needs paths to link');
+      return {};
+    }
+    const repo = this.repoFor(project);
+    const head = commit?.trim().toUpperCase() === 'HEAD';
+    let at = commit === undefined || head ? undefined : cleanCommit(commit);
+    if (repo) {
+      clean.forEach((p, i) => { if (!insideRepo(repo, p)) throw new VerdigrisError('INVALID', `path ${i + 1} leads out of the repository through a link`); });
+      if (at) {
+        const full = resolveCommit(repo, at);
+        if (!full) throw new VerdigrisError('INVALID', `commit ${at} is not in ${project}'s repository`);
+        at = full;
+      } else at = repoHead(repo);
+    } else if (head) throw new VerdigrisError('INVALID', `${project} has no repository on this machine to read HEAD from; see vg project repo`);
+    return at ? { paths: clean, commit: at } : { paths: clean };
+  }
+
+  // Which of these findings link files that changed or were deleted since their commit. Only
+  // projects whose repository is known can be checked; the rest are never stale.
+  staleness(findings: Finding[]): Map<string, Staleness> {
+    const out = new Map<string, Staleness>();
+    const byProject = new Map<string, Finding[]>();
+    for (const f of findings) if (f.paths?.length && f.commit) byProject.set(f.project, [...(byProject.get(f.project) ?? []), f]);
+    for (const [project, list] of byProject) {
+      const repo = this.repoFor(project);
+      if (repo) for (const [id, s] of checkLinks(repo, list)) out.set(id, s);
+    }
+    return out;
   }
 
   supersede(project: string, id: string, byId: string): void {
@@ -596,6 +695,7 @@ export class VerdigrisStore implements Store {
     if (this.hasProject(to) || existsSync(join(this.root, to))) throw new VerdigrisError('CONFLICT', `a project named ${to} already exists`);
     renameSync(this.projectDir(from), this.projectDir(to));
     this.retitle(this.projectDir(to), from, to);
+    if (this.repos()[from]) this.writeRepos((all) => { all[to] = all[from]!; delete all[from]; });
     for (const rec of this.listSessions()) {
       if (rec.project !== from) continue;
       const path = this.sessionFile(rec.id);
@@ -634,6 +734,7 @@ export class VerdigrisStore implements Store {
     mkdirSync(dir, { recursive: true });
     renameSync(this.projectDir(name), join(dir, 'files'));
     this.writeTrash({ ...entry });
+    if (this.repos()[name]) this.writeRepos((all) => { delete all[name]; });
     return entry;
   }
 
@@ -685,15 +786,17 @@ export class VerdigrisStore implements Store {
     for (const p of projects) {
       const all = this.getFindings(p);
       const byId = new Map(all.map((f) => [f.id, f]));
-      for (const f of all) {
-        if (f.status === 'superseded' || f.status === 'retracted') continue;
+      const live = all.filter((f) => f.status !== 'superseded' && f.status !== 'retracted');
+      const stale = this.staleness(live.filter((f) => !f.suggested));
+      for (const f of live) {
         const reasons: ReviewItem['reasons'] = [];
         if (f.suggested) reasons.push('suggested');
         else if (f.review) reasons.push(f.confidence !== undefined ? 'low-confidence' : 'flagged');
         if (f.status === 'contradicted') reasons.push('contradicted');
+        if (stale.has(f.id)) reasons.push('stale');
         if (!reasons.length) continue;
         const conflicts = (f.contradicts ?? []).map((x) => byId.get(x)).filter((x): x is Finding => !!x);
-        out.push({ finding: f, reasons, conflicts });
+        out.push({ finding: f, reasons, conflicts, ...(stale.has(f.id) ? { stale: stale.get(f.id) } : {}) });
       }
     }
     return out;
@@ -713,7 +816,11 @@ export class VerdigrisStore implements Store {
     }
     if (decision !== 'approve') throw new VerdigrisError('INVALID', `unknown review decision: ${String(decision)}`);
     const losers = (f.contradicts ?? []).filter((x) => this.getFinding(project, x));
+    // Approving says the finding holds now, so a link to files moves to the current commit.
+    const repo = f.paths?.length ? this.repoFor(project) : undefined;
+    const head = repo ? repoHead(repo) : undefined;
     this.updateFindings(project, [id], (x, meta) => {
+      if (head) x.commit = head;
       delete x.review;
       delete x.suggested;
       if (x.status === 'contradicted') { x.status = 'active'; delete x.reason; }
@@ -1069,6 +1176,11 @@ export class VerdigrisStore implements Store {
       if (f.review === true) out.review = true;
       if (f.suggested === true) out.suggested = true;
       if (typeof f.confidence === 'number' && f.confidence >= 0 && f.confidence <= 1) out.confidence = f.confidence;
+      try {
+        if (f.paths !== undefined) { const paths = cleanPaths(f.paths); if (paths.length) out.paths = paths; }
+        if (f.commit !== undefined) out.commit = cleanCommit(f.commit);
+      } catch (e) { throw where('finding', i, (e as Error).message); }
+      if (out.commit && !out.paths) throw where('finding', i, 'a commit needs paths to link');
       return out;
     });
     const tasks = d.tasks.map((raw, i): Task => {
@@ -1242,7 +1354,21 @@ export class VerdigrisStore implements Store {
     if (opts.type !== undefined && !FINDING_TYPES.includes(opts.type)) {
       throw new VerdigrisError('INVALID', `unknown finding type: ${opts.type}`);
     }
-    return this.index.search(query, opts);
+    const hits = this.index.search(query, opts);
+    if (opts.links === false) return hits;
+    // Linked files, and whether they changed, come from the findings files and Git.
+    const projects = [...new Set(hits.filter((h) => h.kind === 'finding').map((h) => h.project))];
+    for (const project of projects) {
+      const linked = new Map(this.getFindings(project).filter((f) => f.paths?.length).map((f) => [f.id, f]));
+      const mine = hits.filter((h) => h.kind === 'finding' && h.project === project && linked.has(h.id));
+      if (!mine.length) continue;
+      const stale = this.staleness(mine.map((h) => linked.get(h.id)!));
+      for (const h of mine) {
+        h.paths = linked.get(h.id)!.paths;
+        if (stale.has(h.id)) h.stale = stale.get(h.id);
+      }
+    }
+    return hits;
   }
 }
 

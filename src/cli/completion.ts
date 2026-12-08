@@ -2,7 +2,7 @@
 // from `vg projects` at completion time.
 
 const FLAGS = ['--json', '--help', '--type', '--status', '--project', '--limit', '--history', '--pinned', '--archived',
-  '--confidence', '--source', '--text', '--as', '--merge', '--out', '--yes', '--port', '--no-open', '--apply', '--suggest', '--capture', '--force', '--supersedes',
+  '--confidence', '--source', '--text', '--as', '--merge', '--out', '--yes', '--port', '--no-open', '--apply', '--suggest', '--capture', '--force', '--supersedes', '--path', '--commit', '--unlink', '--clear',
   '--settings', '--mcp-config'];
 const TYPES = 'decision pitfall pattern bug workaround context';
 

@@ -2,7 +2,7 @@
 // here, or found through PLAYWRIGHT_MODULE_DIR (a node_modules folder). Skips otherwise.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -163,6 +163,33 @@ async function viewerSuite(t: TestContext, engine: string) {
     await toast(/superseded/);
     assert.equal(store.getFinding('billing', old.id).status, 'superseded');
     assert.equal(await page.locator('#finding-dialog').evaluate((d: HTMLDialogElement) => d.open), false);
+  });
+
+  await t.test('a finding whose linked files changed is flagged and can be marked checked', async () => {
+    const repo = join(dir, 'billing-repo');
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Tester', '-c', 'user.email=tester@example.test', ...args], { cwd: repo, encoding: 'utf8' }).trim();
+    mkdirSync(repo);
+    writeFileSync(join(repo, 'rates.ts'), 'export const rate = 1;\n');
+    git('init', '-q');
+    git('add', '-A');
+    git('commit', '-qm', 'one');
+    store.setRepo('billing', repo);
+    const f = store.addFinding('billing', 'Rates are read from rates.ts at start-up.', { paths: ['rates.ts'] });
+    writeFileSync(join(repo, 'rates.ts'), 'export const rate = 2;\n');
+    git('commit', '-qam', 'two');
+    await view('findings');
+    const row = page.locator('#findings .row', { hasText: 'Rates are read' });
+    await row.locator('.badge.stale').waitFor();
+    assert.match(await row.locator('.badge.stale').getAttribute('title'), /changed since [0-9a-f]{7}: rates\.ts/);
+    await row.locator('.row-text').click();
+    const drawer = page.locator('#drawer');
+    await drawer.locator('.stale-note').waitFor();
+    assert.match(await drawer.textContent(), /rates\.ts at [0-9a-f]{7}/);
+    await drawer.getByRole('button', { name: 'Mark checked' }).click();
+    await toast(/checked at the current commit/);
+    assert.equal(store.getFinding('billing', f.id).commit, git('rev-parse', 'HEAD'));
+    await drawer.locator('.stale-note').waitFor({ state: 'detached' });
+    await page.keyboard.press('Escape');
   });
 
   await t.test('task board reorders and completes from the keyboard', async () => {

@@ -46,9 +46,13 @@ Metadata keys, in the order Verdigris writes them:
 | `review` | `pending` | Waiting for review. |
 | `suggested` | `1` | Suggested by an agent and not yet approved: left out of search and the hooks. Always comes with `review:pending`. |
 | `confidence` | 0 to 1 | The confidence it was recorded with. |
+| `paths` | paths, comma-separated | Files or folders the finding is about, relative to the top of the project's repository, with `/` between folders. Never absolute, never with `..`. A comma or `%` inside a path is escaped before the list is joined. |
+| `commit` | 7 to 40 hex digits | The commit the finding was true at. Linked findings are checked from here to `HEAD`. |
 | `date` | date | Its date, for a finding outside a date heading. |
 
-Unknown keys are kept, after the known ones, when the line is rewritten.
+Unknown keys are kept, after the known ones, when the line is rewritten. A `/` in a value is written as it is rather than as `%2F`, so paths stay readable.
+
+`.repos.json` at the top of the store maps each project to its repository on this machine, as an absolute path. It is listed in the store's `.gitignore`, so it is never synced: each machine has its own.
 
 > [!NOTE]
 > Keep the comment when you edit a line by hand. Without it the line still works, but it gets a new ID derived from its text, and loses its state: a retracted finding would come back as active.

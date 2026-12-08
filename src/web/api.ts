@@ -3,6 +3,7 @@
 
 import type { Finding, FindingStatus, FindingType, Store, Task } from '../core/types.ts';
 import { CONFIG_KEYS, type VerdigrisStore } from '../core/store.ts';
+import { basename } from 'node:path';
 import { scrubPaths } from '../cli/errors.ts';
 
 export { scrubPaths };
@@ -84,6 +85,7 @@ function requireProject(store: FullStore, name: string): void {
 
 export interface ProjectInfo {
   name: string; summary: string; findings: number; openTasks: number; doneTasks: number; pinned: number; review: number; archived?: boolean;
+  repo?: string | null;   // the repository's folder name; its full path stays on the server
 }
 
 function projectInfo(store: FullStore, name: string): ProjectInfo {
@@ -92,10 +94,14 @@ function projectInfo(store: FullStore, name: string): ProjectInfo {
   const done = tasks.filter((t) => t.done).length;
   let summary = '';
   try { summary = store.getSummary(name) ?? ''; } catch { /* unreadable */ }
+  const live = all.filter((f) => !HIDDEN.includes(f.status));
+  const stale = store.staleness(live.filter((f) => !f.suggested));
+  const repo = store.repoFor(name);
   return {
-    name, summary, findings: all.filter((f) => !HIDDEN.includes(f.status)).length, openTasks: tasks.length - done, doneTasks: done,
-    pinned: all.filter((f) => f.pinned && !HIDDEN.includes(f.status)).length,
-    review: all.filter((f) => !HIDDEN.includes(f.status) && (f.review || f.status === 'contradicted')).length,
+    name, summary, findings: live.length, openTasks: tasks.length - done, doneTasks: done,
+    pinned: live.filter((f) => f.pinned).length,
+    review: live.filter((f) => f.review || f.status === 'contradicted' || stale.has(f.id)).length,
+    repo: repo ? basename(repo) : null,
   };
 }
 
@@ -104,11 +110,22 @@ function projects(store: FullStore, archived: boolean): ProjectInfo[] {
   return store.listProjects().map((name) => projectInfo(store, name));
 }
 
+function pathList(v: unknown): string[] {
+  if (!Array.isArray(v) || v.some((p) => typeof p !== 'string')) bad('paths must be a list of text');
+  return v as string[];
+}
+
 function bool(o: Record<string, unknown>, key: string): boolean | undefined {
   const v = o[key];
   if (v === undefined || v === null) return undefined;
   if (typeof v !== 'boolean') bad(`${key} must be true or false`);
   return v;
+}
+
+// Findings whose linked files changed since their commit carry stale.
+function withStale<T extends Finding>(store: FullStore, list: T[]): T[] {
+  const stale = store.staleness(list);
+  return stale.size ? list.map((f) => (stale.has(f.id) ? { ...f, stale: stale.get(f.id) } : f)) : list;
 }
 
 function listFindings(store: FullStore, q: URLSearchParams): Finding[] | (Finding & { score: number })[] {
@@ -133,7 +150,7 @@ function listFindings(store: FullStore, q: URLSearchParams): Finding[] | (Findin
       if (f) out.push({ ...f, score: h.score });
       if (out.length >= limit) break;
     }
-    return out;
+    return withStale(store, out);
   }
 
   const limit = limitParam(q.get('limit'), 500, 5000);
@@ -144,7 +161,7 @@ function listFindings(store: FullStore, q: URLSearchParams): Finding[] | (Findin
   // Newest first, keeping file order within a day.
   const indexed = all.map((f, i) => ({ f, i }));
   indexed.sort((a, b) => b.f.created.localeCompare(a.f.created) || b.i - a.i);
-  return indexed.slice(0, limit).map((x) => x.f);
+  return withStale(store, indexed.slice(0, limit).map((x) => x.f));
 }
 
 function listTasks(store: FullStore, q: URLSearchParams): Task[] {
@@ -212,7 +229,13 @@ const routes: Route[] = [
   { method: 'POST', pattern: ['projects', ':project', 'archive'], handler: (s, [project]) => { s.archiveProject(project!); return ok({ ok: true }); } },
   { method: 'POST', pattern: ['projects', ':project', 'unarchive'], handler: (s, [project]) => { s.unarchiveProject(project!); return ok({ ok: true }); } },
   { method: 'GET', pattern: ['projects', ':project', 'export'], handler: (s, [project]) => ok(s.exportProject(project!)) },
-  { method: 'GET', pattern: ['findings', ':project', ':id'], handler: (s, [project, id]) => ok(s.findingHistory(project!, id!)) },
+  {
+    method: 'GET', pattern: ['findings', ':project', ':id'], handler: (s, [project, id]) => {
+      const h = s.findingHistory(project!, id!);
+      const stale = s.staleness([h.finding]).get(h.finding.id);
+      return ok(stale ? { ...h, stale } : h);
+    },
+  },
   { method: 'DELETE', pattern: ['findings', ':project', ':id'], handler: (s, [project, id]) => ok(s.removeFinding(project!, id!)) },
   {
     method: 'POST', pattern: ['findings', ':project', ':id', 'pin'], handler: (s, [project, id], _q, body) =>
@@ -285,7 +308,8 @@ const routes: Route[] = [
       const text = str(b, 'text', true);
       const type = findingType(b.type);
       const supersedes = str(b, 'supersedes', false);
-      return ok(s.addFinding(project, text, { type, source: 'web', force: bool(b, 'force') ?? false, ...(supersedes ? { supersedes } : {}) }), 201);
+      const commit = str(b, 'commit', false);
+      return ok(s.addFinding(project, text, { type, source: 'web', force: bool(b, 'force') ?? false, ...(supersedes ? { supersedes } : {}), ...(b.paths !== undefined ? { paths: pathList(b.paths) } : {}), ...(commit ? { commit } : {}) }), 201);
     },
   },
   {
@@ -305,10 +329,12 @@ const routes: Route[] = [
   {
     method: 'PATCH', pattern: ['findings', ':project', ':id'], handler: (s, [project, id], _q, body) => {
       const b = obj(body);
-      const patch: { text?: string; type?: FindingType | null } = {};
+      const patch: { text?: string; type?: FindingType | null; paths?: string[] | null; commit?: string } = {};
       if ('text' in b) patch.text = str(b, 'text', true);
       if ('type' in b) patch.type = b.type === null || b.type === '' ? null : findingType(b.type)!;
-      if (!('text' in patch) && !('type' in patch)) bad('nothing to change: give text and/or type');
+      if ('paths' in b) patch.paths = b.paths === null ? null : pathList(b.paths);
+      if ('commit' in b) patch.commit = str(b, 'commit', true);
+      if (!Object.keys(patch).length) bad('nothing to change: give text, type, paths and/or commit');
       return ok(s.updateFinding(project!, id!, patch));
     },
   },

@@ -498,8 +498,15 @@ function statusBadge(status) {
   return status && status !== 'active' ? el('span', { class: 'badge plain s-' + status, text: status }) : null;
 }
 
+// "changed since abc1234: a.ts; deleted since abc1234: b.ts"
+function staleText(s) {
+  const at = ' since ' + s.commit.slice(0, 7) + ': ';
+  return [s.changed.length ? 'changed' + at + s.changed.join(', ') : '', s.deleted.length ? 'deleted' + at + s.deleted.join(', ') : ''].filter(Boolean).join('; ');
+}
+
 function flagBadges(f) {
   return [
+    f.stale ? el('span', { class: 'badge plain stale', title: 'May be out of date: linked files ' + staleText(f.stale), text: 'files changed' }) : null,
     f.pinned ? el('span', { class: 'badge pinned', title: 'Pinned: a truth that never decays' }, icon('pin'), el('span', { text: 'pinned' })) : null,
     f.suggested ? el('span', { class: 'badge plain review', title: 'Suggested by an agent: not searchable until approved in Review', text: 'suggested' })
       : f.review ? el('span', { class: 'badge plain review', title: f.confidence !== undefined ? 'Recorded with confidence ' + f.confidence : 'Flagged for review', text: 'review' }) : null,
@@ -785,6 +792,13 @@ $('new-finding').addEventListener('click', openNewFinding);
 
 // ---------- finding operations ----------
 
+// The finding still holds: link it at the repository's current commit.
+async function markChecked(f) {
+  await api.json(findingPath(f), 'PATCH', { commit: 'HEAD' });
+  toast('Marked as checked at the current commit');
+  await refresh();
+}
+
 const findingPath = f => 'findings/' + enc(f.project) + '/' + enc(f.id);
 
 async function setPinned(list, pinned) {
@@ -875,8 +889,10 @@ async function openDrawer(project, id) {
     el('button', { type: 'button', class: cls, onclick: guard(run) }, iconName && icon(iconName), el('span', { text: label }));
   const facts = [
     ['Project', f.project], ['Recorded', fullDate(f.created) + ' · ' + ageText(daysOld(f.created))],
-    f.source && ['Source', f.source], f.confidence !== undefined && ['Confidence', String(f.confidence)], ['Id', f.id],
+    f.source && ['Source', f.source], f.confidence !== undefined && ['Confidence', String(f.confidence)],
+    f.paths && ['Files', f.paths.join(', ') + (f.commit ? ' at ' + f.commit.slice(0, 7) : '')], ['Id', f.id],
   ].filter(Boolean);
+  if (data.stale) f.stale = data.stale;
   const historyItem = h => el('li', { class: 'chain-item' + (h.id === f.id ? ' current' : '') + (h.status !== 'active' ? ' dim' : '') },
     el('span', { class: 'chain-dot age-' + ageStage(daysOld(h.created)), 'aria-hidden': 'true' }),
     el('div', { class: 'chain-body' },
@@ -887,9 +903,11 @@ async function openDrawer(project, id) {
     el('div', { class: 'row-meta' }, typeBadge(f.type), statusBadge(f.status), ...flagBadges(f), ageEl(f.created)),
     el('p', { class: 'drawer-text', text: f.text }),
     f.reason ? el('p', { class: 'row-note' }, el('b', { text: f.status === 'contradicted' ? 'Conflict: ' : 'Reason: ' }), el('span', { text: f.reason })) : null,
+    data.stale ? el('p', { class: 'row-note stale-note' }, el('b', { text: 'May be out of date: ' }), el('span', { text: 'linked files ' + staleText(data.stale) + '.' })) : null,
     el('dl', { class: 'facts' }, ...facts.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])),
     el('div', { class: 'button-row' },
       action(f.pinned ? 'Unpin' : 'Pin as truth', 'pin', () => setPinned([f], !f.pinned).then(() => openDrawer(project, id))),
+      data.stale ? action('Mark checked', 'check', () => markChecked(f).then(() => openDrawer(project, id))) : null,
       action('Edit in list', 'edit', async () => { $('drawer').close(); await openProject(f.project, f.id); const row = $('findings').querySelector('[data-id="' + CSS.escape(f.id) + '"]'); if (row) startEdit(row, f); }),
       active ? action('Supersede…', null, () => lifecycle('Supersede', f, { closeDrawer: true })) : null,
       f.status !== 'active' ? action('Reinstate', null, () => reinstate(f).then(() => openDrawer(project, id))) : null,
@@ -913,7 +931,7 @@ $('drawer').addEventListener('click', e => { if (e.target === $('drawer')) $('dr
 
 // ---------- review queue ----------
 
-const REASONS = { suggested: 'Suggested', 'low-confidence': 'Low confidence', flagged: 'Flagged', contradicted: 'In conflict' };
+const REASONS = { stale: 'Files changed', suggested: 'Suggested', 'low-confidence': 'Low confidence', flagged: 'Flagged', contradicted: 'In conflict' };
 
 async function renderReview(ticket) {
   const items = await api.json('review?' + query({ project: state.reviewProject }));
@@ -943,6 +961,7 @@ function reviewCard(item) {
       ageEl(f.created), f.confidence !== undefined ? el('span', { class: 'meta-note', text: 'confidence ' + f.confidence }) : null,
       f.suggested && f.source ? el('span', { class: 'meta-note', text: 'from ' + f.source.replace(/^session:/, 'session ') }) : null),
     el('button', { type: 'button', class: 'review-text', text: f.text, onclick: () => openDrawer(f.project, f.id) }),
+    item.stale ? el('p', { class: 'row-note stale-note' }, el('span', { text: 'Linked files ' + staleText(item.stale) + '. Approve if it still holds; the link moves to the current commit.' })) : null,
     item.conflicts.length ? el('div', { class: 'conflicts' },
       el('p', { class: 'conflicts-label', text: 'In conflict with' }),
       ...item.conflicts.map(c => el('button', { type: 'button', class: 'conflict', onclick: () => openDrawer(c.project, c.id) },

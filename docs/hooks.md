@@ -26,8 +26,8 @@ Replace `settings.json` with the workspace settings file read by your hook host.
 
 | Host event | Command | Input and result |
 |---|---|---|
-| UserPromptSubmit | `vg hook prompt` | Reads a JSON object with `prompt` and `cwd` and emits relevant snippets in `hookSpecificOutput.additionalContext`. |
-| SessionStart | `vg hook session-start` | Uses the basename of `cwd` and emits active pinned truths and the most recent ended session summary for a matching project. |
+| UserPromptSubmit | `vg hook prompt` | Reads a JSON object with `prompt` and `cwd` and emits relevant snippets in `hookSpecificOutput.additionalContext`. A snippet whose linked files changed since its commit ends with `[may be out of date; linked files changed since abc1234: src/retry.ts]`. |
+| SessionStart | `vg hook session-start` | Uses the basename of `cwd` and emits active pinned truths and the most recent ended session summary for a matching project, marking stale truths the same way and counting other stale findings. When the project has no repository yet and `cwd` is the top of a Git work tree, it remembers that repository for linked findings. |
 | Stop | `vg hook stop` | Registered only by `vg install claude --capture`. Once per host session, in a folder that matches a project, it replies with `decision: block` and a reason asking the agent to suggest findings with `suggest_findings`. It stays quiet when `stop_hook_active` is set, so it never stops the agent twice in a row. It records nothing itself. |
 
 For a smoke test from any directory:

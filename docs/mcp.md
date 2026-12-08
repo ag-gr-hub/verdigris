@@ -325,7 +325,7 @@ Result:
 
 ## add_finding
 
-Record a finding. A confidence below the configured threshold sends it to review. The same text as a finding already there is refused with its id. A finding that reads the same as one already there, apart from wording, is refused with the close ones: if the new one replaces one of them, call again with supersedes set to its id; if it is a different finding after all, call again with force: true.
+Record a finding. paths names the files or folders it is about, relative to the top of the repository (never absolute), so it can be flagged when they change; commit is the commit it was true at, HEAD of the project's repository by default. A confidence below the configured threshold sends it to review. The same text as a finding already there is refused with its id. A finding that reads the same as one already there, apart from wording, is refused with the close ones: if the new one replaces one of them, call again with supersedes set to its id; if it is a different finding after all, call again with force: true.
 
 | Argument | Type | Required |
 |---|---|---|
@@ -336,6 +336,8 @@ Record a finding. A confidence below the configured threshold sends it to review
 | `confidence` | number, ≥ 0, ≤ 1 | no |
 | `force` | boolean | no |
 | `supersedes` | string, 1–8000 characters | no |
+| `paths` | list of string, 1–300 characters, at most 20 | no |
+| `commit` | string, 1–8000 characters | no |
 
 Example arguments:
 
@@ -447,7 +449,7 @@ Result:
 
 ## edit_finding
 
-Change the text or type of a finding (type "none" removes it).
+Change the text or type of a finding (type "none" removes it), or the files it is linked to: paths replaces them (an empty list unlinks it), and commit alone moves the link to that commit, or to the current one with "HEAD", once you have checked the finding still holds.
 
 | Argument | Type | Required |
 |---|---|---|
@@ -455,6 +457,8 @@ Change the text or type of a finding (type "none" removes it).
 | `id` | string, 1–8000 characters | yes |
 | `text` | string, 1–8000 characters | no |
 | `type` | `decision`, `pitfall`, `pattern`, `bug`, `workaround`, `context`, `none` | no |
+| `paths` | list of string, 1–300 characters, at most 20 | no |
+| `commit` | any | no |
 
 Example arguments:
 
