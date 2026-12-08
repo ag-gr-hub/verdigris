@@ -8,6 +8,10 @@ Record why a project works the way it does. Verdigris keeps decisions, pitfalls,
 
 ![Projects view of the web viewer with five sample projects](docs/screenshots/projects.png)
 
+![A terminal: one session records a pitfall about card retries and closes with a summary; in a later session the session-start hook returns that summary and the prompt hook returns the pitfall](docs/screenshots/demo.gif)
+
+*A scripted replay, not a screen recording. [`docs/brand/record-demo.mjs`](docs/brand/record-demo.mjs) runs these commands against a throwaway store and types out exactly what they printed. In the later session, the hooks bring back the summary and the finding from the first one.*
+
 ## Why "Verdigris"
 
 Verdigris is the green patina that forms as copper ages. Project memory ages the same way: a new finding is drawn in copper, an old one in green, and the colour tells you how long it has been there. Decisions and pinned truths do not fade in search, and nothing is overwritten when it goes out of date. [Read more](docs/about.md).

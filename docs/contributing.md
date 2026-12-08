@@ -93,7 +93,7 @@ The viewer is plain HTML, CSS and JavaScript in `src/web/ui/`, with no framework
 
 ## Screenshots and the replay
 
-Screenshots in `docs/screenshots/` come from the running viewer at 1280 by 800 in the light theme, with a store of sample records and no real project data. They are taken with the faint background noise switched off, by setting the `--noise` custom property on the root element, which keeps the four files under 1 MB together. Retake them when a view they show changes. The replay GIF, `patina.gif`, is recorded by `docs/brand/record-patina.mjs` at 900 by 640; see [CONTRIBUTING](../CONTRIBUTING.md).
+Screenshots in `docs/screenshots/` come from the running viewer at 1280 by 800 in the light theme, with a store of sample records and no real project data. They are taken with the faint background noise switched off, by setting the `--noise` custom property on the root element, which keeps the four files under 1 MB together. Retake them when a view they show changes. The replay GIF, `patina.gif`, is recorded by `docs/brand/record-patina.mjs` at 900 by 640, and the terminal replay, `demo.gif`, by `docs/brand/record-demo.mjs`; see [CONTRIBUTING](../CONTRIBUTING.md).
 
 The build copies the brand's `tokens.css` into the viewer. The CSS and JSON token files have matching names and values. Refresh the brand guide's contrast table if text or background colours change.
 

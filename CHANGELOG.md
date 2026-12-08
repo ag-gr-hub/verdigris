@@ -16,6 +16,8 @@
 
 ### Added
 
+- A short terminal replay on the home page shows a finding recorded in one session and brought back by the hooks in the next. It is a scripted replay of real CLI output from a throwaway store, recorded by `docs/brand/record-demo.mjs`, and says so.
+
 - Findings can link to files and a commit: `--path` and `--commit` on `vg add-finding` and `vg finding edit`, `paths` and `commit` in MCP and the web API. With the project's repository known, set by `vg project repo` or learned by the session-start hook, a finding whose linked files changed or were deleted since its commit is marked as possibly out of date in search results, both hooks, the review queue (as `stale`) and the viewer. Approving it, `--commit HEAD`, or Mark checked in the viewer moves the link to the current commit. Paths are stored relative to the repository, and neither stored nor printed paths are ever absolute; the repository's location stays in a local, unsynced `.repos.json`.
 
 - Duplicate findings are refused. Adding a finding whose text is already in use in the project, through the CLI, MCP, the web API or the viewer, fails with the existing finding's ID. A finding that reads the same as one there, with the same content words apart from filler words, endings, order and spelling slips, is refused with the close findings listed: add it with `--force` (`force` in MCP and the API) if it is different, or with `--supersedes ID` (`supersedes`) to record it as the replacement. The viewer offers both. The check is plain word comparison, tuned on a labelled fixture to have no false positives; numbers, negation and opposite words always keep findings apart.
