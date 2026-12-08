@@ -89,3 +89,18 @@ test('invalid dates fall back and keys ignore case, spacing and closing punctuat
   assert.deepEqual(pick(r), [{ kind: 'finding', text: '2026-13-01: not a date prefix', created: '2026-01-01' }]);
   assert.equal(noteKey('  Use   Cents. '), noteKey('use cents'));
 });
+
+test('a scoped tag such as [context: billing] sets the type and drops the scope', () => {
+  const r = parseNotes([
+    '## 2026-11-27',
+    '',
+    '- [context: billing] Draft lines keep no link to their work entries. <!-- fid:a4f5f35c --> <!-- phren:status "active" -->',
+    '- [pitfall: billing] Connections must be closed. <!-- fid:a281f959 -->',
+    '- [idea: billing] Not a type, so the tag stays. <!-- fid:a281f95a -->',
+  ].join('\n'), '2026-01-01');
+  assert.deepEqual(r.items.map(i => [i.type, i.text]), [
+    ['context', 'Draft lines keep no link to their work entries.'],
+    ['pitfall', 'Connections must be closed.'],
+    [undefined, '[idea: billing] Not a type, so the tag stays.'],
+  ]);
+});

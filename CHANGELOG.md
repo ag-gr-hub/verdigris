@@ -46,6 +46,8 @@
 
 ### Fixed
 
+- `vg import-md` reads type tags with a scope, such as `[context: billing]`, as written by other memory tools, instead of keeping them in the text.
+
 - Sync no longer commits an empty file when a findings or task file larger than 1 MiB changed on both sides. Git versions are read without a size limit, an unreadable version stops the sync, and a combined result that is empty or far smaller than both sides is reported as a conflict.
 - The installer no longer overwrites a settings file that another program changed while the install ran; it stops and leaves the change in place.
 - A project import validates every field before it creates anything and is all-or-nothing, so a rejected import leaves no empty project behind.
