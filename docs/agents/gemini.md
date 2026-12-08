@@ -68,6 +68,7 @@ This project's findings, decisions and tasks are kept in Verdigris, available as
 - Before starting on a topic, call `search_knowledge` with a few words about it.
 - When you learn something non-obvious (a decision, pitfall, pattern or bug), record it with `add_finding`.
 - Check open work with `get_tasks` and mark it done with `complete_task`.
+- At the end of a session, call `session_end` with a short summary and pass `suggestions`: findings from this session worth keeping. They wait for the user's approval.
 <!-- verdigris:end -->
 ```
 
@@ -127,5 +128,6 @@ This project's findings, decisions and tasks are kept in Verdigris, available as
 - Before starting on a topic, call `search_knowledge` with a few words about it.
 - When you learn something non-obvious (a decision, pitfall, pattern or bug), record it with `add_finding`.
 - Check open work with `get_tasks` and mark it done with `complete_task`.
+- At the end of a session, call `session_end` with a short summary and pass `suggestions`: findings from this session worth keeping. They wait for the user's approval.
 <!-- verdigris:end -->
 ```

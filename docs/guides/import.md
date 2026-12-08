@@ -46,7 +46,7 @@ The project is created if it does not exist.
 
 ## Running it again
 
-Items whose text is already in the project, as a finding or a task, are skipped, so a second run adds only what is new. That makes it safe to import a notes folder you keep editing:
+Items whose text is already in the project, as a finding or a task, are skipped, so a second run adds only what is new. A finding that only reads the same as one already there is still imported; the report lists it next to the old one so you can supersede or remove one of them. That makes it safe to import a notes folder you keep editing:
 
 ```sh runnable expect="Nothing new"
 mkdir -p notes

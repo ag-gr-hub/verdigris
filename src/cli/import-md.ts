@@ -1,6 +1,7 @@
 // vg import-md: read Markdown notes from files or folders into a project. It
 // previews by default; --apply writes through the project import, which merges.
 
+import { nearDuplicates } from '../core/similar.ts';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join, relative, sep } from 'node:path';
@@ -23,6 +24,7 @@ export interface MarkdownImport {
   tasks: { text: string; done: boolean; file: string; line: number }[];
   duplicates: number;
   withdrawn: number;
+  similar: { text: string; existing: string; existingText: string }[];   // kept, but close to a finding already there
 }
 
 // Files are named relative to the argument that found them, so output never holds a full path.
@@ -63,7 +65,8 @@ export function importMarkdown(store: VerdigrisStore, project: string, paths: st
     for (const t of store.getTasks(project)) seen.task.add(noteKey(t.text));
   }
   const today = new Date().toISOString().slice(0, 10);
-  const result: MarkdownImport = { project, applied: false, created: !exists, files: [], findings: [], tasks: [], duplicates: 0, withdrawn: 0 };
+  const result: MarkdownImport = { project, applied: false, created: !exists, files: [], findings: [], tasks: [], duplicates: 0, withdrawn: 0, similar: [] };
+  const live = exists ? store.getFindings(project).filter((f) => f.status === 'active' || f.status === 'contradicted') : [];
 
   for (const { path, name } of files) {
     const st = statSync(path);
@@ -82,6 +85,8 @@ export function importMarkdown(store: VerdigrisStore, project: string, paths: st
       else {
         const type = item.type ?? opts.type;
         result.findings.push({ text: item.text, ...(type ? { type } : {}), created: item.created > today ? today : item.created, file: name, line: item.line });
+        const close = nearDuplicates(item.text, live, 1)[0];
+        if (close) result.similar.push({ text: item.text, existing: close.item.id, existingText: close.item.text });
         row.findings++;
       }
     }
@@ -100,6 +105,8 @@ export function importMarkdown(store: VerdigrisStore, project: string, paths: st
   return { ...result, applied: true };
 }
 
+const clip = (text: string) => text.length > 90 ? text.slice(0, 89) + '…' : text;
+
 export function describeMarkdownImport(r: MarkdownImport): string {
   const n = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
   const lines: string[] = [];
@@ -114,6 +121,11 @@ export function describeMarkdownImport(r: MarkdownImport): string {
     if (sample.length) lines.push('', ...sample);
     const more = r.findings.length + r.tasks.length - sample.length;
     if (more > 0) lines.push(`  and ${more} more`);
+  }
+  if (r.similar.length) {
+    lines.push('', `${n(r.similar.length, 'finding')} read the same as one already in ${r.project}; ${r.applied ? 'they were imported' : 'they will be imported'} anyway. Supersede or remove the older one if so:`);
+    for (const s of r.similar.slice(0, 5)) lines.push(`  ${s.existing} ${clip(s.existingText)}`, `    new: ${clip(s.text)}`);
+    if (r.similar.length > 5) lines.push(`  and ${r.similar.length - 5} more`);
   }
   const total = `${n(r.findings.length, 'finding')} and ${n(r.tasks.length, 'task')}`;
   lines.push('', r.applied ? `Imported ${total} into ${r.project}${r.created ? ', a new project' : ''}.`

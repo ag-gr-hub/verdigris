@@ -498,10 +498,18 @@ function statusBadge(status) {
   return status && status !== 'active' ? el('span', { class: 'badge plain s-' + status, text: status }) : null;
 }
 
+// "changed since abc1234: a.ts; deleted since abc1234: b.ts"
+function staleText(s) {
+  const at = ' since ' + s.commit.slice(0, 7) + ': ';
+  return [s.changed.length ? 'changed' + at + s.changed.join(', ') : '', s.deleted.length ? 'deleted' + at + s.deleted.join(', ') : ''].filter(Boolean).join('; ');
+}
+
 function flagBadges(f) {
   return [
+    f.stale ? el('span', { class: 'badge plain stale', title: 'May be out of date: linked files ' + staleText(f.stale), text: 'files changed' }) : null,
     f.pinned ? el('span', { class: 'badge pinned', title: 'Pinned: a truth that never decays' }, icon('pin'), el('span', { text: 'pinned' })) : null,
-    f.review ? el('span', { class: 'badge plain review', title: f.confidence !== undefined ? 'Recorded with confidence ' + f.confidence : 'Flagged for review', text: 'review' }) : null,
+    f.suggested ? el('span', { class: 'badge plain review', title: 'Suggested by an agent: not searchable until approved in Review', text: 'suggested' })
+      : f.review ? el('span', { class: 'badge plain review', title: f.confidence !== undefined ? 'Recorded with confidence ' + f.confidence : 'Flagged for review', text: 'review' }) : null,
   ];
 }
 
@@ -724,39 +732,72 @@ function openNewFinding() {
   syncNewType();
   form.elements.namedItem('project').value = state.filters.project || (state.projects.length === 1 ? state.projects[0].name : '');
   $('new-count').textContent = '0 / 8000';
+  clearSimilar();
   $('finding-dialog').showModal();
   (form.elements.namedItem('project').value ? form.elements.namedItem('text') : form.elements.namedItem('project')).focus();
 }
 
 $('add-finding').elements.namedItem('text').addEventListener('input', e => {
   $('new-count').textContent = e.target.value.length + ' / 8000';
+  clearSimilar();
 });
+
+function clearSimilar() {
+  const note = $('new-similar');
+  note.hidden = true;
+  note.replaceChildren();
+}
+
+// The store refused the finding as reading the same as one already there: show those, and
+// let the user add it anyway or record it as the replacement.
+function showSimilar(similar, send) {
+  const note = $('new-similar');
+  note.replaceChildren(
+    el('p', { class: 'similar-title', text: similar.length === 1 ? 'A finding that reads the same is already there:' : 'Findings that read the same are already there:' }),
+    el('ul', { class: 'similar-list' }, ...similar.map(s => el('li', {}, el('code', { text: s.id }), ' ', el('span', { text: s.text })))),
+    el('div', { class: 'similar-actions' },
+      el('button', { type: 'button', class: 'btn', text: 'Add anyway', onclick: () => send({ force: true }) }),
+      el('button', { type: 'button', class: 'btn', text: 'Replace ' + similar[0].id, title: 'Add this finding and mark ' + similar[0].id + ' as superseded by it', onclick: () => send({ supersedes: similar[0].id }) })));
+  note.hidden = false;
+  note.querySelector('button').focus();
+}
 $('add-finding').addEventListener('keydown', e => {
   if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $('add-finding').requestSubmit(); }
 });
-$('add-finding').addEventListener('submit', guard(async e => {
-  e.preventDefault();
+$('add-finding').addEventListener('submit', e => { e.preventDefault(); addNewFinding({}); });
+
+const addNewFinding = guard(async extra => {
   const form = $('add-finding');
   const project = form.elements.namedItem('project').value.trim();
   const text = form.elements.namedItem('text').value.trim();
   if (!project || !text) return;
-  const body = { project, text };
+  const body = { project, text, ...extra };
   if (state.newType) body.type = state.newType;
   $('finding-submit').disabled = true;
   try {
     await api.json('findings', 'POST', body);
+  } catch (err) {
+    if (err.status === 409 && Array.isArray(err.body?.similar) && err.body.similar.length) return showSimilar(err.body.similar, addNewFinding);
+    throw err;
   } finally {
     $('finding-submit').disabled = false;
   }
   $('finding-dialog').close();
-  toast('Finding added to ' + project);
+  toast(extra.supersedes ? 'Finding added to ' + project + '; ' + extra.supersedes + ' is superseded' : 'Finding added to ' + project);
   if (state.view === 'projects') await refresh();
   else { state.filters.project = state.filters.project && state.filters.project !== project ? project : state.filters.project; syncFilterControls(); await refresh(); }
-}));
+});
 for (const id of ['finding-cancel', 'finding-close']) $(id).addEventListener('click', () => $('finding-dialog').close());
 $('new-finding').addEventListener('click', openNewFinding);
 
 // ---------- finding operations ----------
+
+// The finding still holds: link it at the repository's current commit.
+async function markChecked(f) {
+  await api.json(findingPath(f), 'PATCH', { commit: 'HEAD' });
+  toast('Marked as checked at the current commit');
+  await refresh();
+}
 
 const findingPath = f => 'findings/' + enc(f.project) + '/' + enc(f.id);
 
@@ -848,8 +889,10 @@ async function openDrawer(project, id) {
     el('button', { type: 'button', class: cls, onclick: guard(run) }, iconName && icon(iconName), el('span', { text: label }));
   const facts = [
     ['Project', f.project], ['Recorded', fullDate(f.created) + ' · ' + ageText(daysOld(f.created))],
-    f.source && ['Source', f.source], f.confidence !== undefined && ['Confidence', String(f.confidence)], ['Id', f.id],
+    f.source && ['Source', f.source], f.confidence !== undefined && ['Confidence', String(f.confidence)],
+    f.paths && ['Files', f.paths.join(', ') + (f.commit ? ' at ' + f.commit.slice(0, 7) : '')], ['Id', f.id],
   ].filter(Boolean);
+  if (data.stale) f.stale = data.stale;
   const historyItem = h => el('li', { class: 'chain-item' + (h.id === f.id ? ' current' : '') + (h.status !== 'active' ? ' dim' : '') },
     el('span', { class: 'chain-dot age-' + ageStage(daysOld(h.created)), 'aria-hidden': 'true' }),
     el('div', { class: 'chain-body' },
@@ -860,9 +903,11 @@ async function openDrawer(project, id) {
     el('div', { class: 'row-meta' }, typeBadge(f.type), statusBadge(f.status), ...flagBadges(f), ageEl(f.created)),
     el('p', { class: 'drawer-text', text: f.text }),
     f.reason ? el('p', { class: 'row-note' }, el('b', { text: f.status === 'contradicted' ? 'Conflict: ' : 'Reason: ' }), el('span', { text: f.reason })) : null,
+    data.stale ? el('p', { class: 'row-note stale-note' }, el('b', { text: 'May be out of date: ' }), el('span', { text: 'linked files ' + staleText(data.stale) + '.' })) : null,
     el('dl', { class: 'facts' }, ...facts.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])),
     el('div', { class: 'button-row' },
       action(f.pinned ? 'Unpin' : 'Pin as truth', 'pin', () => setPinned([f], !f.pinned).then(() => openDrawer(project, id))),
+      data.stale ? action('Mark checked', 'check', () => markChecked(f).then(() => openDrawer(project, id))) : null,
       action('Edit in list', 'edit', async () => { $('drawer').close(); await openProject(f.project, f.id); const row = $('findings').querySelector('[data-id="' + CSS.escape(f.id) + '"]'); if (row) startEdit(row, f); }),
       active ? action('Supersede…', null, () => lifecycle('Supersede', f, { closeDrawer: true })) : null,
       f.status !== 'active' ? action('Reinstate', null, () => reinstate(f).then(() => openDrawer(project, id))) : null,
@@ -886,14 +931,14 @@ $('drawer').addEventListener('click', e => { if (e.target === $('drawer')) $('dr
 
 // ---------- review queue ----------
 
-const REASONS = { 'low-confidence': 'Low confidence', flagged: 'Flagged', contradicted: 'In conflict' };
+const REASONS = { stale: 'Files changed', suggested: 'Suggested', 'low-confidence': 'Low confidence', flagged: 'Flagged', contradicted: 'In conflict' };
 
 async function renderReview(ticket) {
   const items = await api.json('review?' + query({ project: state.reviewProject }));
   if (ticket !== state.revision) return;
   if (!items.length) {
     $('review').replaceChildren(emptyState('review', 'Nothing waiting for review',
-      'Findings recorded with low confidence, or that contradict another, collect here until someone keeps or rejects them.'));
+      'Findings agents suggest, findings recorded with low confidence, and findings that contradict another collect here until someone keeps or rejects them.'));
     return;
   }
   $('review').replaceChildren(...items.map(reviewCard));
@@ -913,8 +958,10 @@ function reviewCard(item) {
     el('div', { class: 'row-meta' },
       ...item.reasons.map(r => el('span', { class: 'badge plain reason-' + r, text: REASONS[r] || r })),
       typeBadge(f.type), el('button', { type: 'button', class: 'tag', text: f.project, onclick: () => openProject(f.project, f.id) }),
-      ageEl(f.created), f.confidence !== undefined ? el('span', { class: 'meta-note', text: 'confidence ' + f.confidence }) : null),
+      ageEl(f.created), f.confidence !== undefined ? el('span', { class: 'meta-note', text: 'confidence ' + f.confidence }) : null,
+      f.suggested && f.source ? el('span', { class: 'meta-note', text: 'from ' + f.source.replace(/^session:/, 'session ') }) : null),
     el('button', { type: 'button', class: 'review-text', text: f.text, onclick: () => openDrawer(f.project, f.id) }),
+    item.stale ? el('p', { class: 'row-note stale-note' }, el('span', { text: 'Linked files ' + staleText(item.stale) + '. Approve if it still holds; the link moves to the current commit.' })) : null,
     item.conflicts.length ? el('div', { class: 'conflicts' },
       el('p', { class: 'conflicts-label', text: 'In conflict with' }),
       ...item.conflicts.map(c => el('button', { type: 'button', class: 'conflict', onclick: () => openDrawer(c.project, c.id) },

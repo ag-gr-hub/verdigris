@@ -16,7 +16,10 @@ export interface Finding {
   contradicts?: string[]; // ids of findings this one conflicts with
   pinned?: boolean;      // a truth: never decays
   review?: boolean;      // waiting in the review queue
+  suggested?: boolean;   // proposed by an agent; kept out of search and hooks until approved
   confidence?: number;   // 0..1 as given when recorded
+  paths?: string[];      // files or folders it is about, relative to the project's repository
+  commit?: string;       // the commit it was true at
 }
 
 export interface Task { id: string; project: string; text: string; done: boolean; created: string; }
@@ -25,8 +28,12 @@ export interface SessionRecord {
   id: string; project?: string; started: string; ended?: string; summary?: string;
 }
 
-export interface SearchOptions { project?: string; type?: FindingType; status?: FindingStatus; limit?: number; includeHistory?: boolean; expand?: boolean; }
-export interface SearchHit { id: string; project: string; kind: 'finding' | 'doc' | 'task'; snippet: string; score: number; type?: FindingType; created?: string; pinned?: boolean; }
+export interface SearchOptions { project?: string; type?: FindingType; status?: FindingStatus; limit?: number; includeHistory?: boolean; expand?: boolean; links?: boolean; }
+export interface SearchHit {
+  id: string; project: string; kind: 'finding' | 'doc' | 'task'; snippet: string; score: number; type?: FindingType; created?: string; pinned?: boolean;
+  paths?: string[];
+  stale?: { commit: string; changed: string[]; deleted: string[] };   // linked files changed since the finding's commit
+}
 
 export interface Store {                       // implemented in src/core/store.ts
   root: string;                                // default ~/.verdigris, override with VERDIGRIS_HOME

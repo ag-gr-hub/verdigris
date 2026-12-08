@@ -25,7 +25,7 @@ vg project import billing.json --as billing-copy
 vg project show billing-copy
 ```
 
-Importing into an existing project needs `--merge`. Merging keeps the destination's summary and skips records whose IDs it already has, so importing the same export twice adds nothing.
+Importing into an existing project needs `--merge`. Merging keeps the destination's summary and skips records whose IDs it already has, so importing the same export twice adds nothing. A finding in use whose text is already in use there under another ID is left out too, and links to it point at the one kept. One that only reads the same as a finding there is imported and reported, so you can supersede one of the two.
 
 ## Restore a whole store
 

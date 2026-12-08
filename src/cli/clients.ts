@@ -15,7 +15,8 @@ export interface ClientSpec {
   name: string;
   verified: string;           // date the docs were checked
   hooks: string;              // what automatic context the client gets, for --list
-  scopes: Partial<Record<Scope, (base: string) => Change[]>>;
+  scopes: Partial<Record<Scope, (base: string, capture: boolean) => Change[]>>;
+  capture?: boolean;          // has a stop hook that can ask the agent to suggest findings
   rules?: Partial<Record<Scope, (base: string) => Change>>;
   notes?: string[];           // shown with every preview
 }
@@ -32,6 +33,7 @@ This project's findings, decisions and tasks are kept in Verdigris, available as
 - Before starting on a topic, call \`search_knowledge\` with a few words about it.
 - When you learn something non-obvious (a decision, pitfall, pattern or bug), record it with \`add_finding\`.
 - Check open work with \`get_tasks\` and mark it done with \`complete_task\`.
+- At the end of a session, call \`session_end\` with a short summary and pass \`suggestions\`: findings from this session worth keeping. They wait for the user's approval.
 `;
 
 type Edit = Extract<Change, { kind: 'json' }>['edit'];
@@ -42,12 +44,16 @@ const block = (file: string): Change => ({ kind: 'block', file, key: 'instructio
 const create = (file: string, content: string): Change => ({ kind: 'create', file, key: 'instructions', content, existing: 'keep' });
 const env = (name: string) => process.env[name] || undefined;
 
+// With --capture, the Stop hook asks the agent once per session to suggest findings.
+const claudeEvents = (capture: boolean): Record<string, string> =>
+  ({ UserPromptSubmit: 'prompt', SessionStart: 'session-start', ...(capture ? { Stop: 'stop' } : {}) });
+
 export const CLIENTS: Record<string, ClientSpec> = {
   claude: {
-    id: 'claude', name: 'Claude Code', verified: VERIFIED, hooks: PROMPT_AND_START,
+    id: 'claude', name: 'Claude Code', verified: VERIFIED, hooks: PROMPT_AND_START, capture: true,
     scopes: {
-      project: (b) => [standard(join(b, '.mcp.json')), json(join(b, '.claude', 'settings.json'), 'hooks', hooksEdit(['hooks'], { UserPromptSubmit: 'prompt', SessionStart: 'session-start' }))],
-      user: (b) => [standard(join(env('CLAUDE_CONFIG_DIR') ?? b, '.claude.json')), json(join(env('CLAUDE_CONFIG_DIR') ?? join(b, '.claude'), 'settings.json'), 'hooks', hooksEdit(['hooks'], { UserPromptSubmit: 'prompt', SessionStart: 'session-start' }))],
+      project: (b, capture) => [standard(join(b, '.mcp.json')), json(join(b, '.claude', 'settings.json'), 'hooks', hooksEdit(['hooks'], claudeEvents(capture)))],
+      user: (b, capture) => [standard(join(env('CLAUDE_CONFIG_DIR') ?? b, '.claude.json')), json(join(env('CLAUDE_CONFIG_DIR') ?? join(b, '.claude'), 'settings.json'), 'hooks', hooksEdit(['hooks'], claudeEvents(capture)))],
     },
     rules: { project: (b) => block(join(b, 'CLAUDE.md')), user: (b) => block(join(env('CLAUDE_CONFIG_DIR') ?? join(b, '.claude'), 'CLAUDE.md')) },
     notes: ['Close the client before installing at user scope, since it rewrites ~/.claude.json itself.'],
@@ -174,7 +180,7 @@ function base(client: string, scope: Scope): string {
 
 export interface InstallPlan { client: ClientSpec; scope: Scope; changes: Change[]; notes: string[] }
 
-export function planInstall(client: string, scope: string | undefined, rules: boolean): InstallPlan {
+export function planInstall(client: string, scope: string | undefined, rules: boolean, capture = false): InstallPlan {
   const spec = CLIENTS[client];
   if (!spec) throw new SurfaceError(`Unknown client "${client}". Known clients: ${Object.keys(CLIENTS).join(', ')}. See vg install --list.`, 2);
   const scopes = Object.keys(spec.scopes) as Scope[];
@@ -185,8 +191,9 @@ export function planInstall(client: string, scope: string | undefined, rules: bo
     throw new SurfaceError('Run this from a project folder, or use --scope user to configure every project.', 2);
   }
   const at = base(client, chosen);
-  const changes = spec.scopes[chosen]!(at);
+  const changes = spec.scopes[chosen]!(at, capture && !!spec.capture);
   const notes = [...(spec.notes ?? [])];
+  if (capture && !spec.capture) notes.push(`${spec.name} has no documented stop hook that can ask the agent to continue, so --capture adds nothing. The agent can still suggest findings with session_end or suggest_findings.`);
   if (rules) {
     const rule = spec.rules?.[chosen];
     if (rule) changes.push(rule(at));

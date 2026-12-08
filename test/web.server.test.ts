@@ -128,7 +128,7 @@ test('mutations need JSON and a matching origin when one is sent', async () => {
   assert.equal((await call('POST', '/api/findings', { body, headers: { Origin: `http://127.0.0.1:${port + 1}` } })).status, 403);
   assert.equal((await call('POST', '/api/findings', { body, headers: { Origin: 'null' } })).status, 403);
   assert.equal((await call('POST', '/api/findings', { body, headers: { Origin: `http://localhost:${port}` } })).status, 201);
-  assert.equal((await call('POST', '/api/findings', { body })).status, 201, 'no Origin header is fine');
+  assert.equal((await call('POST', '/api/findings', { body: { ...body, text: 'origin check without a header' } })).status, 201, 'no Origin header is fine');
   assert.equal((await call('POST', '/api/findings', { raw: '{not json', headers: { 'Content-Type': 'application/json' } })).status, 400);
 });
 
@@ -210,7 +210,7 @@ test('projects and graph endpoints', async () => {
   await call('POST', '/api/findings', { body: { project: 'other', text: 'kafka topic retention' } });
   const projects = (await call('GET', '/api/projects')).json;
   const graphy = projects.find((p: any) => p.name === 'graphy');
-  assert.deepEqual(Object.keys(graphy).sort(), ['doneTasks', 'findings', 'name', 'openTasks', 'pinned', 'review', 'summary']);
+  assert.deepEqual(Object.keys(graphy).sort(), ['doneTasks', 'findings', 'name', 'openTasks', 'pinned', 'repo', 'review', 'summary']);
   assert.equal(graphy.findings, 1);
   const g = (await call('GET', '/api/graph')).json;
   assert.ok(g.nodes.some((n: any) => n.id === 'term:kafka'));

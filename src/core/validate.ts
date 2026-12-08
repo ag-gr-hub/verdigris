@@ -8,10 +8,12 @@ export const FINDING_STATUSES: readonly FindingStatus[] = ['active', 'superseded
 
 export class VerdigrisError extends Error {
   code: 'NOT_FOUND' | 'INVALID' | 'LOCKED' | 'CONFLICT';
-  constructor(code: VerdigrisError['code'], message: string) {
+  details?: Record<string, unknown>;  // safe to show: ids and finding text, never paths
+  constructor(code: VerdigrisError['code'], message: string, details?: Record<string, unknown>) {
     super(message);
     this.name = 'VerdigrisError';
     this.code = code;
+    if (details) this.details = details;
   }
 }
 
@@ -41,6 +43,15 @@ export function checkProject(name: string): void {
 }
 
 export const MAX_TEXT = 8000;
+export const MAX_SUGGESTIONS = 20;
+
+// Two texts that differ only in case, spacing or closing punctuation say the same thing.
+export function normalText(text: string): string {
+  return text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim().replace(/[\s.!;:,]+$/, '');
+}
+export function sameText(a: string, b: string): boolean {
+  return normalText(a) === normalText(b);
+}
 
 export function checkLength(text: string, what: string): void {
   if (text.length > MAX_TEXT) {

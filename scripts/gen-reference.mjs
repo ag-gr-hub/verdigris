@@ -136,7 +136,8 @@ function runCliScenario() {
   json('tasks done', ['tasks', 'done', 'billing', ids.task]);
   json('tasks reopen', ['tasks', 'reopen', 'billing', ids.task]);
   ids.session = json('session start', ['session', 'start', 'billing']).session.id;
-  json('session end', ['session', 'end', ids.session, 'Reconciliation schedule settled; runbook next.']);
+  json('session end', ['session', 'end', ids.session, 'Reconciliation schedule settled; runbook next.', '--suggest', '[pitfall] Settlement files can arrive twice at month end']);
+  json('suggest', ['suggest', 'billing', 'Statements close on the 25th', '--type', 'context']);
   json('session list', ['session', 'list', '--project', 'billing']);
   json('findings:history', ['findings', 'billing', '--history']);
   json('project show', ['project', 'show', 'billing']);
@@ -278,7 +279,8 @@ const MCP_EXAMPLES = [
   ['remove_task', { project: 'billing', id: '$temp' }, r => ({ trashed: r.id })],
   ['restore_trash', { id: '$trashed' }],
   ['session_start', { project: 'billing' }, r => ({ session: r.session.id })],
-  ['session_end', { id: '$session', summary: 'Reconciliation schedule settled; runbook next.' }],
+  ['session_end', { id: '$session', summary: 'Reconciliation schedule settled; runbook next.', suggestions: [{ text: 'Settlement files can arrive twice at month end', type: 'pitfall' }] }],
+  ['suggest_findings', { project: 'billing', suggestions: [{ text: 'Statements close on the 25th', type: 'context' }, { text: 'Reconcile invoices after settlement' }] }],
   ['list_sessions', { project: 'billing', limit: 5 }],
   ['export_project', { project: 'billing' }, r => ({ exported: JSON.stringify(r) })],
   ['import_project', { data: '$exported', as: 'billing-copy' }],
@@ -317,8 +319,22 @@ async function runMcp() {
   } finally { client.close(); }
 }
 
-function schemaType(p) {
+// A JSON Pointer reference such as #/properties/id, as zod writes for a reused schema.
+function deref(p, root) {
+  for (let i = 0; p?.$ref && i < 10; i++) p = p.$ref.replace(/^#\/?/, '').split('/').filter(Boolean).reduce((o, k) => o?.[decodeURIComponent(k)], root);
+  return p ?? {};
+}
+
+function schemaType(p, root = {}) {
+  p = deref(p, root);
   if (p.enum) return p.enum.map(v => `\`${v}\``).join(', ');
+  if (p.type === 'array') {
+    const item = deref(p.items, root);
+    const of = item.type === 'object'
+      ? `{${Object.keys(item.properties ?? {}).map(k => k + ((item.required ?? []).includes(k) ? '' : '?')).join(', ')}}`
+      : schemaType(item, root);
+    return `list of ${of}` + (p.maxItems !== undefined ? `, at most ${p.maxItems}` : '');
+  }
   let t = p.type === 'integer' ? 'integer' : p.type ?? 'any';
   const limits = [];
   if (p.minimum !== undefined) limits.push(`≥ ${p.minimum}`);
@@ -340,7 +356,7 @@ function mcpReference({ tools, examples, error }) {
     const req = new Set(t.inputSchema?.required ?? []);
     const ex = examples.get(t.name);
     return [`## ${t.name}`, '', t.description.replace(/([^.])$/, '$1.'), '',
-      props.length ? ['| Argument | Type | Required |', '|---|---|---|', ...props.map(([k, p]) => `| \`${k}\` | ${schemaType(p)} | ${req.has(k) ? 'yes' : 'no'} |`)].join('\n') : 'No arguments.', '',
+      props.length ? ['| Argument | Type | Required |', '|---|---|---|', ...props.map(([k, p]) => `| \`${k}\` | ${schemaType(p, t.inputSchema)} | ${req.has(k) ? 'yes' : 'no'} |`)].join('\n') : 'No arguments.', '',
       'Example arguments:', '', '```json', ex.args, '```', '', 'Result:', '', '```json', trim(ex.result, 30), '```', ''].join('\n');
   });
   const schema = tools.map(t => ({ name: t.name, inputSchema: t.inputSchema }));
@@ -394,8 +410,9 @@ const API_HELP = {
   'POST /api/prune': 'Drop trash and ended sessions older than `retentionDays`.',
   'POST /api/maintain': 'Apply retention. Body: `{apply?}`; without `apply: true` it previews.',
   'GET /api/findings': 'Findings, newest first. Query: `project`, `type`, `status`, `history=1` and `limit` (default 500, at most 5000). With `q`, a search: results carry a `score` and `limit` defaults to 50, at most 200.',
-  'POST /api/findings': 'Record a finding. Body: `{project, text, type?}`. Its source is `web`.',
-  'PATCH /api/findings/:project/:id': 'Change text and/or type. Body: `{text?, type?}`; `type: null` removes it.',
+  'POST /api/findings': 'Record a finding. Body: `{project, text, type?, force?, supersedes?, paths?, commit?}`. Its source is `web`. `paths` are relative to the top of the project\'s repository. Listed findings whose linked files changed since `commit` carry `stale: {commit, changed, deleted}`. The same text as a finding in use is refused with 409 and `duplicate`, its id. A finding that reads the same as one in use is refused with 409 and `similar`, a list of `{id, text, score}`, unless `force` is true or `supersedes` names the finding it replaces.',
+  'POST /api/suggestions': 'Suggest findings for review. Body: `{project, suggestions: [{text, type?}]}`, up to 20. They wait in the review queue and stay out of search until approved. 201 with `{suggested, skipped}`; duplicates of existing findings are skipped.',
+  'PATCH /api/findings/:project/:id': 'Change text, type or links. Body: `{text?, type?, paths?, commit?}`; `type: null` removes the type and `paths: null` the links. `commit` alone moves the link, `"HEAD"` to the current commit.',
   'POST /api/findings/:project/:id/supersede': 'Body: `{byId}`, the newer finding.',
   'POST /api/findings/:project/:id/retract': 'Body: `{reason}`.',
   'POST /api/findings/:project/:id/contradict': 'Body: `{otherId, reason}`.',

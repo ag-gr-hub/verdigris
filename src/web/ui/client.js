@@ -10,7 +10,7 @@ export function storeClient(token, unauthorized, request = fetch) {
     if (response.status === 401) { unauthorized(); throw new Error(reconnectMessage); }
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
-      throw new Error(body.error || 'Request failed (' + response.status + ').');
+      throw Object.assign(new Error(body.error || 'Request failed (' + response.status + ').'), { status: response.status, body });
     }
     return response;
   }

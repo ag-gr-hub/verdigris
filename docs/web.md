@@ -27,7 +27,7 @@ Tick the box at the start of rows to select several, or the box above the list t
 
 ![Findings with three rows selected and the bulk action bar](screenshots/findings.png)
 
-**Review** lists findings recorded below the confidence threshold, flagged findings and active conflicts, with the reason for each. **Approve** keeps a finding; for a conflict, the approved side wins and its opponents are superseded. **Reject** retracts it with an optional reason. The count beside Review in the navigation shows how many are waiting.
+**Review** lists findings agents suggested, findings recorded below the confidence threshold, flagged findings and active conflicts, with the reason for each. **Approve** keeps a finding; for a conflict, the approved side wins and its opponents are superseded. **Reject** retracts it with an optional reason. The count beside Review in the navigation shows how many are waiting.
 
 **Tasks** is a board with an Open and a Done column per project. Add a task with the bar at the top. Drag a card to reorder it or to move it between columns. Each card also has edit and remove buttons.
 

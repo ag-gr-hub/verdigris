@@ -3,7 +3,7 @@
 Launch `verdigris mcp` as a stdio server. In a workspace MCP configuration, use `{"mcpServers":{"verdigris":{"command":"verdigris","args":["mcp"]}}}`. Pass the same store environment as the terminal. The client discovers tools with `tools/list` and calls them with `tools/call`. Successful results carry text content containing JSON. Project imports take the serialized export as a string. Task positions in this protocol count from zero. Check `isError` before reading results.
 
 <!-- generated:mcp-count -->
-The server offers 36 tools.
+The server offers 37 tools.
 <!-- /generated:mcp-count -->
 
 The sections from [list_projects](#list_projects) on are generated from the server's own `tools/list` answer and from real calls against a throwaway store, so the schemas and results match the code. IDs, dates and paths in the examples are stand-ins; use the IDs from your own store. The input schemas are also in [mcp-tools.json](reference/mcp-tools.json).
@@ -13,7 +13,7 @@ The sections from [list_projects](#list_projects) on are generated from the serv
 | Projects | [list_projects](#list_projects), [add_project](#add_project), [get_project_summary](#get_project_summary), [set_project_summary](#set_project_summary), [rename_project](#rename_project), [archive_project](#archive_project), [unarchive_project](#unarchive_project), [delete_project](#delete_project), [export_project](#export_project), [import_project](#import_project) |
 | Findings | [search_knowledge](#search_knowledge), [add_finding](#add_finding), [get_findings](#get_findings), [get_finding](#get_finding), [edit_finding](#edit_finding), [pin_finding](#pin_finding), [reinstate_finding](#reinstate_finding), [remove_finding](#remove_finding), [supersede_finding](#supersede_finding), [contradict_finding](#contradict_finding), [retract_finding](#retract_finding), [review_queue](#review_queue), [review_finding](#review_finding) |
 | Tasks | [add_task](#add_task), [complete_task](#complete_task), [get_tasks](#get_tasks), [edit_task](#edit_task), [move_task](#move_task), [remove_task](#remove_task) |
-| Sessions | [session_start](#session_start), [session_end](#session_end), [list_sessions](#list_sessions) |
+| Sessions | [session_start](#session_start), [session_end](#session_end), [list_sessions](#list_sessions), [suggest_findings](#suggest_findings) |
 | Store | [store_stats](#store_stats), [get_config](#get_config), [list_trash](#list_trash), [restore_trash](#restore_trash) |
 
 ## Errors and limits
@@ -121,7 +121,7 @@ Rename a project.
 | Argument | Type | Required |
 |---|---|---|
 | `project` | string, 1–8000 characters | yes |
-| `to` | any | yes |
+| `to` | string, 1–8000 characters | yes |
 
 Example arguments:
 
@@ -188,7 +188,7 @@ Move a project to the trash. confirm must repeat the project name.
 | Argument | Type | Required |
 |---|---|---|
 | `project` | string, 1–8000 characters | yes |
-| `confirm` | any | yes |
+| `confirm` | string, 1–8000 characters | yes |
 
 Example arguments:
 
@@ -200,10 +200,10 @@ Result:
 
 ```json
 {
-  "id": "xfe372293",
+  "id": "x39057a82",
   "kind": "project",
   "project": "billing-trial",
-  "label": "billing-trial (4 findings)",
+  "label": "billing-trial (6 findings)",
   "removed": "2026-03-04T09:30:00.000Z"
 }
 ```
@@ -279,9 +279,11 @@ Result:
 ```json
 {
   "project": "billing-copy",
-  "findings": 4,
+  "findings": 6,
   "tasks": 3,
-  "skipped": 0
+  "skipped": 0,
+  "duplicates": [],
+  "similar": []
 }
 ```
 
@@ -292,7 +294,7 @@ Search indexed memory.
 | Argument | Type | Required |
 |---|---|---|
 | `query` | string, 1–8000 characters | yes |
-| `project` | any | no |
+| `project` | string, 1–8000 characters | no |
 | `type` | `decision`, `pitfall`, `pattern`, `bug`, `workaround`, `context` | no |
 | `status` | `active`, `superseded`, `retracted`, `contradicted` | no |
 | `limit` | integer, > 0 | no |
@@ -323,15 +325,19 @@ Result:
 
 ## add_finding
 
-Record a finding. A confidence below the configured threshold sends it to review.
+Record a finding. paths names the files or folders it is about, relative to the top of the repository (never absolute), so it can be flagged when they change; commit is the commit it was true at, HEAD of the project's repository by default. A confidence below the configured threshold sends it to review. The same text as a finding already there is refused with its id. A finding that reads the same as one already there, apart from wording, is refused with the close ones: if the new one replaces one of them, call again with supersedes set to its id; if it is a different finding after all, call again with force: true.
 
 | Argument | Type | Required |
 |---|---|---|
 | `project` | string, 1–8000 characters | yes |
-| `text` | any | yes |
+| `text` | string, 1–8000 characters | yes |
 | `type` | `decision`, `pitfall`, `pattern`, `bug`, `workaround`, `context` | no |
-| `source` | any | no |
+| `source` | string, 1–8000 characters | no |
 | `confidence` | number, ≥ 0, ≤ 1 | no |
+| `force` | boolean | no |
+| `supersedes` | string, 1–8000 characters | no |
+| `paths` | list of string, 1–300 characters, at most 20 | no |
+| `commit` | string, 1–8000 characters | no |
 
 Example arguments:
 
@@ -398,7 +404,7 @@ One finding with its supersede history and conflicts.
 | Argument | Type | Required |
 |---|---|---|
 | `project` | string, 1–8000 characters | yes |
-| `id` | any | yes |
+| `id` | string, 1–8000 characters | yes |
 
 Example arguments:
 
@@ -443,14 +449,16 @@ Result:
 
 ## edit_finding
 
-Change the text or type of a finding (type "none" removes it).
+Change the text or type of a finding (type "none" removes it), or the files it is linked to: paths replaces them (an empty list unlinks it), and commit alone moves the link to that commit, or to the current one with "HEAD", once you have checked the finding still holds.
 
 | Argument | Type | Required |
 |---|---|---|
 | `project` | string, 1–8000 characters | yes |
-| `id` | any | yes |
-| `text` | any | no |
+| `id` | string, 1–8000 characters | yes |
+| `text` | string, 1–8000 characters | no |
 | `type` | `decision`, `pitfall`, `pattern`, `bug`, `workaround`, `context`, `none` | no |
+| `paths` | list of string, 1–300 characters, at most 20 | no |
+| `commit` | any | no |
 
 Example arguments:
 
@@ -479,7 +487,7 @@ Pin a finding as a truth that never decays, or unpin it.
 | Argument | Type | Required |
 |---|---|---|
 | `project` | string, 1–8000 characters | yes |
-| `id` | any | yes |
+| `id` | string, 1–8000 characters | yes |
 | `pinned` | boolean | no |
 
 Example arguments:
@@ -510,7 +518,7 @@ Make a superseded, retracted or contradicted finding active again.
 | Argument | Type | Required |
 |---|---|---|
 | `project` | string, 1–8000 characters | yes |
-| `id` | any | yes |
+| `id` | string, 1–8000 characters | yes |
 
 Example arguments:
 
@@ -538,7 +546,7 @@ Move a finding to the trash.
 | Argument | Type | Required |
 |---|---|---|
 | `project` | string, 1–8000 characters | yes |
-| `id` | any | yes |
+| `id` | string, 1–8000 characters | yes |
 
 Example arguments:
 
@@ -565,8 +573,8 @@ Replace a finding.
 | Argument | Type | Required |
 |---|---|---|
 | `project` | string, 1–8000 characters | yes |
-| `id` | any | yes |
-| `byId` | any | yes |
+| `id` | string, 1–8000 characters | yes |
+| `byId` | string, 1–8000 characters | yes |
 
 Example arguments:
 
@@ -589,9 +597,9 @@ Record a conflicting finding.
 | Argument | Type | Required |
 |---|---|---|
 | `project` | string, 1–8000 characters | yes |
-| `id` | any | yes |
-| `otherId` | any | yes |
-| `reason` | any | yes |
+| `id` | string, 1–8000 characters | yes |
+| `otherId` | string, 1–8000 characters | yes |
+| `reason` | string, 1–8000 characters | yes |
 
 Example arguments:
 
@@ -614,8 +622,8 @@ Retract a finding.
 | Argument | Type | Required |
 |---|---|---|
 | `project` | string, 1–8000 characters | yes |
-| `id` | any | yes |
-| `reason` | any | yes |
+| `id` | string, 1–8000 characters | yes |
+| `reason` | string, 1–8000 characters | yes |
 
 Example arguments:
 
@@ -633,7 +641,7 @@ Result:
 
 ## review_queue
 
-Findings waiting for review: low confidence, flagged or contradicted.
+Findings waiting for review: suggestions, low confidence, flagged or contradicted.
 
 | Argument | Type | Required |
 |---|---|---|
@@ -670,14 +678,14 @@ Result:
 
 ## review_finding
 
-Approve (keep; wins its conflicts) or reject (retract) a finding in review.
+Approve (keep; a suggestion becomes active and searchable; wins its conflicts) or reject (retract) a finding in review.
 
 | Argument | Type | Required |
 |---|---|---|
 | `project` | string, 1–8000 characters | yes |
-| `id` | any | yes |
+| `id` | string, 1–8000 characters | yes |
 | `decision` | `approve`, `reject` | yes |
-| `reason` | any | no |
+| `reason` | string, 1–8000 characters | no |
 
 Example arguments:
 
@@ -706,7 +714,7 @@ Record a task.
 | Argument | Type | Required |
 |---|---|---|
 | `project` | string, 1–8000 characters | yes |
-| `text` | any | yes |
+| `text` | string, 1–8000 characters | yes |
 
 Example arguments:
 
@@ -733,7 +741,7 @@ Mark a task done.
 | Argument | Type | Required |
 |---|---|---|
 | `project` | string, 1–8000 characters | yes |
-| `id` | any | yes |
+| `id` | string, 1–8000 characters | yes |
 
 Example arguments:
 
@@ -791,8 +799,8 @@ Change task text, or reopen it with done: false.
 | Argument | Type | Required |
 |---|---|---|
 | `project` | string, 1–8000 characters | yes |
-| `id` | any | yes |
-| `text` | any | no |
+| `id` | string, 1–8000 characters | yes |
+| `text` | string, 1–8000 characters | no |
 | `done` | boolean | no |
 
 Example arguments:
@@ -820,7 +828,7 @@ Move a task to a position, counting from 0.
 | Argument | Type | Required |
 |---|---|---|
 | `project` | string, 1–8000 characters | yes |
-| `id` | any | yes |
+| `id` | string, 1–8000 characters | yes |
 | `position` | integer, ≥ 0 | yes |
 
 Example arguments:
@@ -857,7 +865,7 @@ Move a task to the trash.
 | Argument | Type | Required |
 |---|---|---|
 | `project` | string, 1–8000 characters | yes |
-| `id` | any | yes |
+| `id` | string, 1–8000 characters | yes |
 
 Example arguments:
 
@@ -905,24 +913,82 @@ Result:
 
 ## session_end
 
-Close a session.
+Close a session with a handoff summary for next time. Also pass suggestions: up to 20 findings worth keeping from this session (decisions made, pitfalls hit, patterns found), each one self-contained sentence. They go to the review queue for the user to approve; they are not searchable until approved. Leave out anything already recorded or only true for this session.
 
 | Argument | Type | Required |
 |---|---|---|
 | `id` | string, 1–8000 characters | yes |
-| `summary` | any | yes |
+| `summary` | string, 1–8000 characters | yes |
+| `suggestions` | list of {text, type?, project?}, at most 20 | no |
 
 Example arguments:
 
 ```json
-{"id":"sd34beeb7","summary":"Reconciliation schedule settled; runbook next."}
+{"id":"sd34beeb7","summary":"Reconciliation schedule settled; runbook next.","suggestions":[{"text":"Settlement files can arrive twice at month end","type":"pitfall"}]}
 ```
 
 Result:
 
 ```json
 {
-  "id": "sd34beeb7"
+  "id": "sd34beeb7",
+  "suggested": [
+    {
+      "id": "f839104bf",
+      "project": "billing",
+      "text": "Settlement files can arrive twice at month end",
+      "status": "active",
+      "created": "2026-03-04",
+      "type": "pitfall",
+      "source": "session:sd34beeb7",
+      "review": true,
+      "suggested": true
+    }
+  ],
+  "skipped": []
+}
+```
+
+## suggest_findings
+
+Suggest findings for the user to review, without making them active: use this instead of add_finding when you are not sure a finding is right or worth keeping, or when the user should decide. Each suggestion is one self-contained sentence with an optional type. Duplicates of existing findings are skipped.
+
+| Argument | Type | Required |
+|---|---|---|
+| `project` | string, 1–8000 characters | yes |
+| `suggestions` | list of {text, type?, project?}, at most 20 | yes |
+| `source` | string, 1–8000 characters | no |
+
+Example arguments:
+
+```json
+{"project":"billing","suggestions":[{"text":"Statements close on the 25th","type":"context"},{"text":"Reconcile invoices after settlement"}]}
+```
+
+Result:
+
+```json
+{
+  "suggested": [
+    {
+      "id": "f92aaf17d",
+      "project": "billing",
+      "text": "Statements close on the 25th",
+      "status": "active",
+      "created": "2026-03-04",
+      "type": "context",
+      "review": true,
+      "suggested": true
+    }
+  ],
+  "skipped": [
+    {
+      "project": "billing",
+      "text": "Reconcile invoices after settlement",
+      "reason": "duplicate",
+      "id": "f865ab0d3"
+    }
+  ]
 }
 ```
 
@@ -974,26 +1040,26 @@ Result:
   "projects": 2,
   "archived": 0,
   "findings": {
-    "total": 4,
+    "total": 6,
     "byStatus": {
-      "active": 2,
+      "active": 4,
       "superseded": 0,
       "retracted": 1,
       "contradicted": 1
     },
     "byType": {
       "decision": 3,
-      "pitfall": 0,
+      "pitfall": 1,
       "pattern": 0,
       "bug": 0,
       "workaround": 0,
-      "context": 1,
+      "context": 2,
       "untyped": 0
     },
     "pinned": 1,
-    "review": 0,
+    "review": 2,
     "byAge": {
-      "fresh": 4,
+      "fresh": 6,
       "recent": 0,
       "weathering": 0,
       "settled": 0
@@ -1097,7 +1163,7 @@ A failed call sets `isError`. For example, `get_finding` with an unknown ID retu
   "content": [
     {
       "type": "text",
-      "text": "Finding f92aaf17d not found in billing."
+      "text": "Finding fb5c9bc6d not found in billing."
     }
   ],
   "isError": true

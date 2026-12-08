@@ -20,15 +20,16 @@ Use `vg` or `verdigris` from a shell. Quote prose containing spaces. Uppercase w
 | [`vg project show`](#vg-project-show) | Summary and counts for one project. |
 | [`vg project summary`](#vg-project-summary) | Print the summary, or replace it (- reads stdin). |
 | [`vg project rename`](#vg-project-rename) | Rename a project. |
+| [`vg project repo`](#vg-project-repo) | Show or set the Git repository the project's linked findings are checked against. |
 | [`vg project archive`](#vg-project-archive) | Hide a project from search, hooks and the viewer. |
 | [`vg project unarchive`](#vg-project-unarchive) | Bring an archived project back. |
 | [`vg project delete`](#vg-project-delete) | Move a project to the trash. |
 | [`vg project export`](#vg-project-export) | Write the project as JSON. |
 | [`vg project import`](#vg-project-import) | Load a project from an export. |
-| [`vg add-finding`](#vg-add-finding) | Record a finding. |
+| [`vg add-finding`](#vg-add-finding) | Record a finding; refuses one already there and warns of one that reads the same. |
 | [`vg findings`](#vg-findings) | List findings. |
 | [`vg finding show`](#vg-finding-show) | One finding with its supersede history. |
-| [`vg finding edit`](#vg-finding-edit) | Change text or type. |
+| [`vg finding edit`](#vg-finding-edit) | Change text or type, or the files and commit it is linked to. |
 | [`vg finding pin`](#vg-finding-pin) | Make a finding a truth that never decays. |
 | [`vg finding unpin`](#vg-finding-unpin) | Let a pinned finding decay again. |
 | [`vg finding reinstate`](#vg-finding-reinstate) | Make a superseded, retracted or contradicted finding active. |
@@ -36,6 +37,7 @@ Use `vg` or `verdigris` from a shell. Quote prose containing spaces. Uppercase w
 | [`vg supersede`](#vg-supersede) | Mark a finding replaced by a newer one. |
 | [`vg retract`](#vg-retract) | Withdraw a finding. |
 | [`vg contradict`](#vg-contradict) | Mark two findings in conflict. |
+| [`vg suggest`](#vg-suggest) | Suggest a finding: it waits in the review queue until approved. |
 | [`vg review`](#vg-review) | List findings waiting for review. |
 | [`vg review approve`](#vg-review-approve) | Keep it; a contradicted finding wins its conflict. |
 | [`vg review reject`](#vg-review-reject) | Retract it. |
@@ -48,7 +50,7 @@ Use `vg` or `verdigris` from a shell. Quote prose containing spaces. Uppercase w
 | [`vg tasks move`](#vg-tasks-move) | Move a task to a position, counting from 1. |
 | [`vg tasks remove`](#vg-tasks-remove) | Move a task to the trash. |
 | [`vg session start`](#vg-session-start) | Start a session and print the prior summary. |
-| [`vg session end`](#vg-session-end) | Close a session with a summary. |
+| [`vg session end`](#vg-session-end) | Close a session with a summary, optionally suggesting findings for review. |
 | [`vg session list`](#vg-session-list) | List sessions, newest first. |
 | [`vg trash`](#vg-trash) | List removed items. |
 | [`vg trash restore`](#vg-trash-restore) | Put a removed item back. |
@@ -103,6 +105,14 @@ Every command accepts `--json` and `--help`. The options a command takes are lis
 | `--dry-run` | Report what would happen without committing, merging or pushing. |
 | `--list` | List the clients vg install knows. |
 | `--rules` | Also add a short instructions snippet to the client's rules file. |
+| `--suggest` | A finding to suggest for review, as TEXT or "[type] TEXT". Repeat it for several. Suggestions stay out of search until approved. |
+| `--capture` | Also add a stop hook that asks the agent, once per session, to suggest findings for review. Claude Code only. |
+| `--force` | Record a finding even though one that reads the same is already there. An identical one is still refused. |
+| `--supersedes` | Record the finding as the replacement for this finding ID, which becomes superseded. |
+| `--path` | A file or folder the finding is about, relative to the current folder inside the project's repository, or to the repository's top. Repeat it for several. |
+| `--commit` | The commit the finding was true at. Defaults to HEAD of the project's repository when one is known; HEAD links at the current commit. |
+| `--unlink` | Remove the finding's links to files and a commit. |
+| `--clear` | Forget the project's repository on this machine. |
 <!-- /generated:cli-options -->
 
 ## Importing Markdown notes
@@ -178,7 +188,7 @@ With `--json`, a failure prints one object on standard error. For example, `vg f
   "error": {
     "code": "not_found",
     "exit": 3,
-    "message": "Finding fa6285653 not found in billing."
+    "message": "Finding fa2a3d5fe not found in billing."
   }
 }
 ```
@@ -233,7 +243,7 @@ Output of `vg init --json`:
 ### vg install
 
 ```text
-vg install CLIENT [--scope project|user] [--rules] [--apply] | --list
+vg install CLIENT [--scope project|user] [--rules] [--capture] [--apply] | --list
 ```
 
 Add the MCP server, and hooks where supported, to an agent; previews unless --apply.
@@ -242,6 +252,7 @@ Add the MCP server, and hooks where supported, to an agent; previews unless --ap
 |---|---|
 | `--scope project\|user` | Where to install: project (the current folder) or user (your home folder). |
 | `--rules` | Also add a short instructions snippet to the client's rules file. |
+| `--capture` | Also add a stop hook that asks the agent, once per session, to suggest findings for review. Claude Code only. |
 | `--apply` | Write the previewed changes. Without it the command only reports what it would do. |
 | `--list` | List the clients vg install knows. |
 
@@ -307,26 +318,26 @@ Output of `vg status --json`:
   "projects": 1,
   "archived": 0,
   "findings": {
-    "total": 6,
+    "total": 8,
     "byStatus": {
-      "active": 2,
+      "active": 4,
       "superseded": 0,
       "retracted": 2,
       "contradicted": 2
     },
     "byType": {
       "decision": 3,
-      "pitfall": 0,
+      "pitfall": 1,
       "pattern": 1,
       "bug": 0,
       "workaround": 0,
-      "context": 1,
+      "context": 2,
       "untyped": 1
     },
     "pinned": 0,
-    "review": 0,
+    "review": 2,
     "byAge": {
-      "fresh": 6,
+      "fresh": 8,
       "recent": 0,
       "weathering": 0,
       "settled": 0
@@ -360,26 +371,26 @@ Output of `vg stats --json`:
   "projects": 1,
   "archived": 0,
   "findings": {
-    "total": 6,
+    "total": 8,
     "byStatus": {
-      "active": 2,
+      "active": 4,
       "superseded": 0,
       "retracted": 2,
       "contradicted": 2
     },
     "byType": {
       "decision": 3,
-      "pitfall": 0,
+      "pitfall": 1,
       "pattern": 1,
       "bug": 0,
       "workaround": 0,
-      "context": 1,
+      "context": 2,
       "untyped": 1
     },
     "pinned": 0,
-    "review": 0,
+    "review": 2,
     "byAge": {
-      "fresh": 6,
+      "fresh": 8,
       "recent": 0,
       "weathering": 0,
       "settled": 0
@@ -486,7 +497,8 @@ Output of `vg import-md billing notes.md --json`:
     }
   ],
   "duplicates": 0,
-  "withdrawn": 0
+  "withdrawn": 0,
+  "similar": []
 }
 ```
 
@@ -541,9 +553,10 @@ Output of `vg project show billing --json`:
 {
   "name": "billing",
   "summary": "Invoice reconciliation\n",
-  "findings": 4,
+  "findings": 6,
   "pinned": 0,
-  "review": 2,
+  "review": 4,
+  "repo": null,
   "openTasks": 1,
   "doneTasks": 0
 }
@@ -582,6 +595,18 @@ Output of `vg project rename billing-copy billing-trial --json`:
   "project": "billing-trial"
 }
 ```
+
+### vg project repo
+
+```text
+vg project repo NAME [FOLDER] [--clear]
+```
+
+Show or set the Git repository the project's linked findings are checked against.
+
+| Option | Meaning |
+|---|---|
+| `--clear` | Forget the project's repository on this machine. |
 
 ### vg project archive
 
@@ -635,11 +660,11 @@ Output of `vg project delete billing-trial --yes --json`:
 {
   "ok": true,
   "trash": {
-    "id": "x240a4237",
+    "id": "x96a610ae",
     "kind": "project",
     "project": "billing-trial",
-    "label": "billing-trial (6 findings)",
-    "removed": "2026-03-04T09:30:41.000Z"
+    "label": "billing-trial (8 findings)",
+    "removed": "2026-03-04T09:30:42.000Z"
   }
 }
 ```
@@ -683,25 +708,31 @@ Output of `vg project import billing.json --as billing-copy --json`:
 ```json
 {
   "project": "billing-copy",
-  "findings": 6,
+  "findings": 8,
   "tasks": 1,
-  "skipped": 0
+  "skipped": 0,
+  "duplicates": [],
+  "similar": []
 }
 ```
 
 ### vg add-finding
 
 ```text
-vg add-finding PROJECT TEXT [--type TYPE] [--confidence N] [--source LABEL]
+vg add-finding PROJECT TEXT [--type TYPE] [--confidence N] [--source LABEL] [--path FILE]... [--commit SHA] [--force] [--supersedes ID]
 ```
 
-Record a finding.
+Record a finding; refuses one already there and warns of one that reads the same.
 
 | Option | Meaning |
 |---|---|
 | `--type TYPE` | Finding type: decision, pitfall, pattern, bug, workaround or context. |
 | `--confidence N` | Confidence from 0 to 1. Below the reviewBelow setting the finding waits for review. |
 | `--source LABEL` | Where the finding came from, stored with it. Defaults to cli. |
+| `--path FILE` | A file or folder the finding is about, relative to the current folder inside the project's repository, or to the repository's top. Repeat it for several. |
+| `--commit SHA` | The commit the finding was true at. Defaults to HEAD of the project's repository when one is known; HEAD links at the current commit. |
+| `--force` | Record a finding even though one that reads the same is already there. An identical one is still refused. |
+| `--supersedes ID` | Record the finding as the replacement for this finding ID, which becomes superseded. |
 
 Output of `vg add-finding billing "Reconcile invoices after settlement" --type decision --json`:
 
@@ -797,15 +828,18 @@ Output of `vg finding show billing fe4ab4e3b --json`:
 ### vg finding edit
 
 ```text
-vg finding edit PROJECT ID [--text TEXT] [--type TYPE|none]
+vg finding edit PROJECT ID [--text TEXT] [--type TYPE|none] [--path FILE]... [--commit SHA|HEAD] [--unlink]
 ```
 
-Change text or type.
+Change text or type, or the files and commit it is linked to.
 
 | Option | Meaning |
 |---|---|
 | `--text TEXT` | New text for the finding. |
 | `--type TYPE\|none` | Finding type: decision, pitfall, pattern, bug, workaround or context. |
+| `--path FILE` | A file or folder the finding is about, relative to the current folder inside the project's repository, or to the repository's top. Repeat it for several. |
+| `--commit SHA\|HEAD` | The commit the finding was true at. Defaults to HEAD of the project's repository when one is known; HEAD links at the current commit. |
+| `--unlink` | Remove the finding's links to files and a commit. |
 
 Output of `vg finding edit billing f3f524cdc --text "Settlement files may arrive on Sundays and bank holidays" --json`:
 
@@ -899,17 +933,17 @@ vg finding remove PROJECT ID
 
 Move a finding to the trash.
 
-Output of `vg finding remove billing f839104bf --json`:
+Output of `vg finding remove billing fa6285653 --json`:
 
 ```json
 {
   "ok": true,
   "trash": {
-    "id": "x5e4a4501",
+    "id": "xae010e6f",
     "kind": "finding",
     "project": "billing",
     "label": "Draft note to discard",
-    "removed": "2026-03-04T09:30:47.000Z"
+    "removed": "2026-03-04T09:30:48.000Z"
   }
 }
 ```
@@ -962,6 +996,40 @@ Output of `vg contradict billing f625e0f64 fe4ab4e3b "Two schedules cannot both 
 {
   "ok": true,
   "id": "f625e0f64"
+}
+```
+
+### vg suggest
+
+```text
+vg suggest PROJECT TEXT [--type TYPE] [--source LABEL]
+```
+
+Suggest a finding: it waits in the review queue until approved.
+
+| Option | Meaning |
+|---|---|
+| `--type TYPE` | Finding type: decision, pitfall, pattern, bug, workaround or context. |
+| `--source LABEL` | Where the finding came from, stored with it. Defaults to cli. |
+
+Output of `vg suggest billing "Statements close on the 25th" --type context --json`:
+
+```json
+{
+  "suggested": [
+    {
+      "id": "f07de662a",
+      "project": "billing",
+      "text": "Statements close on the 25th",
+      "status": "active",
+      "created": "2026-03-04",
+      "type": "context",
+      "source": "cli",
+      "review": true,
+      "suggested": true
+    }
+  ],
+  "skipped": []
 }
 ```
 
@@ -1205,17 +1273,17 @@ vg tasks remove PROJECT ID
 
 Move a task to the trash.
 
-Output of `vg tasks remove billing tef46a230 --json`:
+Output of `vg tasks remove billing t7f7ef9c9 --json`:
 
 ```json
 {
   "ok": true,
   "trash": {
-    "id": "x96a610ae",
+    "id": "x5e4a4501",
     "kind": "task",
     "project": "billing",
     "label": "Temporary task",
-    "removed": "2026-03-04T09:30:43.000Z"
+    "removed": "2026-03-04T09:30:44.000Z"
   }
 }
 ```
@@ -1243,17 +1311,34 @@ Output of `vg session start billing --json`:
 ### vg session end
 
 ```text
-vg session end ID SUMMARY
+vg session end ID SUMMARY [--suggest TEXT]...
 ```
 
-Close a session with a summary.
+Close a session with a summary, optionally suggesting findings for review.
 
-Output of `vg session end s13d28fed "Reconciliation schedule settled; runbook next." --json`:
+| Option | Meaning |
+|---|---|
+| `--suggest TEXT` | A finding to suggest for review, as TEXT or "[type] TEXT". Repeat it for several. Suggestions stay out of search until approved. |
+
+Output of `vg session end s13d28fed "Reconciliation schedule settled; runbook next." --suggest "[pitfall] Settlement files can arrive twice at month end" --json`:
 
 ```json
 {
-  "ok": true,
-  "id": "s13d28fed"
+  "id": "s13d28fed",
+  "suggested": [
+    {
+      "id": "f0c079a15",
+      "project": "billing",
+      "text": "Settlement files can arrive twice at month end",
+      "status": "active",
+      "created": "2026-03-04",
+      "type": "pitfall",
+      "source": "session:s13d28fed",
+      "review": true,
+      "suggested": true
+    }
+  ],
+  "skipped": []
 }
 ```
 
@@ -1296,18 +1381,18 @@ Output of `vg trash --json`:
 ```json
 [
   {
-    "id": "x96a610ae",
+    "id": "x5e4a4501",
     "kind": "task",
     "project": "billing",
     "label": "Temporary task",
-    "removed": "2026-03-04T09:30:43.000Z"
+    "removed": "2026-03-04T09:30:44.000Z"
   },
   {
-    "id": "x240a4237",
+    "id": "x96a610ae",
     "kind": "project",
     "project": "billing-trial",
-    "label": "billing-trial (6 findings)",
-    "removed": "2026-03-04T09:30:41.000Z"
+    "label": "billing-trial (8 findings)",
+    "removed": "2026-03-04T09:30:42.000Z"
   }
 ]
 ```
@@ -1320,17 +1405,17 @@ vg trash restore ID
 
 Put a removed item back.
 
-Output of `vg trash restore x96a610ae --json`:
+Output of `vg trash restore x5e4a4501 --json`:
 
 ```json
 {
   "ok": true,
   "restored": {
-    "id": "x96a610ae",
+    "id": "x5e4a4501",
     "kind": "task",
     "project": "billing",
     "label": "Temporary task",
-    "removed": "2026-03-04T09:30:43.000Z"
+    "removed": "2026-03-04T09:30:44.000Z"
   }
 }
 ```

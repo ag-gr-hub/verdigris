@@ -10,7 +10,7 @@ import { expandQuery, spelledOut, StemIndex, type Lexicon } from './expand.ts';
 import { FINDINGS_FILE, SUMMARY_FILE, TASKS_FILE } from './layout.ts';
 import { decayFactor, matchTerm, queryWords, SEARCH_TEXT_WEIGHT, variantTerm } from './scoring.ts';
 
-const SCHEMA_VERSION = '3';
+const SCHEMA_VERSION = '4';
 
 interface IndexRow {
   body: string; project: string; kind: SearchHit['kind']; id: string;
@@ -144,7 +144,7 @@ export class SearchIndex {
       rows.push({ body: summary, project, kind: 'doc', id: `${project}/${SUMMARY_FILE}`, type: '', status: '', created: '', pinned: '' });
     }
     for (const f of findings) {
-      rows.push({ body: f.text, project, kind: 'finding', id: f.id, type: f.type ?? '', status: f.status, created: f.created, pinned: f.pinned ? '1' : '' });
+      rows.push({ body: f.text, project, kind: 'finding', id: f.id, type: f.type ?? '', status: f.suggested ? 'suggested' : f.status, created: f.created, pinned: f.pinned ? '1' : '' });
     }
     for (const t of tasks) {
       if (t.done) continue;
@@ -286,6 +286,8 @@ export class SearchIndex {
     const where = ['entries MATCH ?'];
     const args: (string | number)[] = [match];
     if (opts.project) { where.push('project = ?'); args.push(opts.project); }
+    // Suggestions wait for someone to approve them before search, and so the hooks, see them.
+    where.push("status != 'suggested'");
     if (opts.type) { where.push("kind = 'finding' AND type = ?"); args.push(opts.type); }
     if (opts.status) { where.push("kind = 'finding' AND status = ?"); args.push(opts.status); }
     else if (!opts.includeHistory) where.push("status NOT IN ('superseded', 'retracted')");

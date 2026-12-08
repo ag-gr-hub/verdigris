@@ -51,6 +51,12 @@ Paths are relative to the project folder for project scope. The table is generat
 
 `claude` and `copilot` share the project's `.mcp.json`. Whichever is installed second finds the server already there and leaves it as it is.
 
+## Suggestions at the end of a session
+
+Agents can hand over what they learned as **suggestions**: `session_end` takes a list of findings next to the summary, and `suggest_findings` takes them at any time. Suggestions wait in the review queue and stay out of search and the hooks until you approve them; see [concepts](concepts.md#truths-and-review). The `--rules` snippet asks agents to do this.
+
+`vg install claude --capture` also registers a Stop hook. Once per session, when the agent is about to finish in a folder that matches a project, the hook asks it to suggest any findings worth keeping. The agent decides what to suggest; Verdigris makes no network or model calls. Other agents get `--capture` as a no-op with a note, since none documents a stop hook that can ask the agent to continue.
+
 ## How install behaves
 
 - **Preview first.** Without `--apply`, `vg install` prints what it would add and writes nothing, including no store: if there is none yet, the preview says it would be created. Add `--json` for the report as data.
@@ -79,6 +85,7 @@ This project's findings, decisions and tasks are kept in Verdigris, available as
 - Before starting on a topic, call `search_knowledge` with a few words about it.
 - When you learn something non-obvious (a decision, pitfall, pattern or bug), record it with `add_finding`.
 - Check open work with `get_tasks` and mark it done with `complete_task`.
+- At the end of a session, call `session_end` with a short summary and pass `suggestions`: findings from this session worth keeping. They wait for the user's approval.
 ```
 <!-- /generated:agents-rules -->
 

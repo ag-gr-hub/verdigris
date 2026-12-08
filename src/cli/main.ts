@@ -1,13 +1,28 @@
 #!/usr/bin/env -S node --no-warnings=ExperimentalWarning
 import { ERROR_NAMES, EXIT, SurfaceError, describeError } from './errors.ts';
 import { parseArgs } from 'node:util';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { sep } from 'node:path';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { findingTypes, loadStore } from './store.ts';
 import { banner, paint } from './style.ts';
 import { COMMANDS, OPTIONS } from './commands.ts';
 import type { Finding, FindingStatus, FindingType, Task } from '../core/types.ts';
+import type { SimilarFinding } from '../core/records.ts';
+
+// "[pitfall] Text" suggests a typed finding; any other text an untyped one.
+function suggestion(text: string): { text: string; type?: FindingType } {
+  const m = /^\[(\w+)\]\s+([\s\S]+)$/.exec(text.trim());
+  const type = m ? findingTypes.find(t => t === m[1]!.toLowerCase()) : undefined;
+  return type ? { text: m![2]!, type } : { text };
+}
+
+function suggestedLines(v: { suggested: Finding[]; skipped: { id: string; text: string }[] }): string[] {
+  return [
+    ...(v.suggested.length ? [`Suggested ${plural(v.suggested.length, 'finding')} for review (vg review):`, ...v.suggested.map(f => '  ' + findingLine(f))] : []),
+    ...v.skipped.map(s => `Skipped, already recorded as ${s.id}: ${s.text}`),
+  ];
+}
 
 const STATUSES: FindingStatus[] = ['active', 'superseded', 'retracted', 'contradicted'];
 
@@ -34,9 +49,39 @@ function version(): string {
 const tilde = (p: string) => (p === homedir() || p.startsWith(homedir() + sep) ? '~' + p.slice(homedir().length) : p);
 
 function findingLine(f: Finding): string {
-  const marks = [f.type ?? 'untyped', f.status !== 'active' ? f.status : '', f.pinned ? 'pinned' : '', f.review ? 'review' : ''].filter(Boolean);
+  const marks = [f.type ?? 'untyped', f.status !== 'active' ? f.status : '', f.pinned ? 'pinned' : '', f.suggested ? 'suggested' : f.review ? 'review' : ''].filter(Boolean);
   const tone = f.status === 'active' ? (f.pinned ? 'verdigris' : 'muted') : f.status === 'contradicted' ? 'danger' : 'muted';
   return `${paint(f.id, 'muted')}  ${f.created}  ${paint(marks.join(', '), tone)}  ${f.text}`;
+}
+
+// "changed since abc1234: a.ts; deleted since abc1234: b.ts"
+function staleText(s: { commit: string; changed: string[]; deleted: string[] }): string {
+  return [s.changed.length ? `changed since ${s.commit.slice(0, 7)}: ${s.changed.join(', ')}` : '', s.deleted.length ? `deleted since ${s.commit.slice(0, 7)}: ${s.deleted.join(', ')}` : ''].filter(Boolean).join('; ');
+}
+
+function linkText(f: Finding): string {
+  return f.paths?.length ? `  files: ${f.paths.join(', ')}${f.commit ? ` at ${f.commit.slice(0, 7)}` : ''}` : '';
+}
+
+// --path and --commit, with paths made relative to the project's repository: to the current
+// folder when it is inside the repository, otherwise to the repository's top. Without a known
+// repository they are passed on as typed, and the store checks their spelling.
+function linkOptions(values: { path?: string[]; commit?: string }, store: { repoFor(project: string): string | undefined }, project: string): { paths?: string[]; commit?: string } {
+  const out: { paths?: string[]; commit?: string } = {};
+  if (values.commit !== undefined) out.commit = values.commit;
+  if (!values.path?.length) return out;
+  const repo = store.repoFor(project);
+  if (!repo) { out.paths = values.path; return out; }
+  const top = realpathSync.native(repo);
+  const here = realpathSync.native(process.cwd());
+  const outside = (path: string) => path === '..' || path.startsWith('..' + sep) || isAbsolute(path);
+  const base = outside(relative(top, here)) ? top : here;
+  out.paths = values.path.map(p => {
+    const rel = relative(top, resolve(base, p));
+    if (!rel || outside(rel)) throw new SurfaceError(`A --path is outside ${project}'s repository, or is the repository itself.`, EXIT.invalid);
+    return rel.split(sep).join('/');
+  });
+  return out;
 }
 
 function taskLine(t: Task, i: number): string {
@@ -171,7 +216,7 @@ async function main() {
       if (values.list) { count(0); return show(listClients(), describeClients); }
       count(1);
       const { runChanges, describeInit } = await import('./init.ts');
-      const plan = planInstall(first!, values.scope, !!values.rules);
+      const plan = planInstall(first!, values.scope, !!values.rules, !!values.capture);
       const report = { ...(await runChanges(store, plan.changes, !!values.apply)), notes: plan.notes };
       const result = { client: plan.client.id, scope: plan.scope, ...report };
       console.log(json ? JSON.stringify(result) : `${plan.client.name}, ${plan.scope} scope\n` + describeInit(report));
@@ -218,9 +263,18 @@ async function main() {
           findings: findings.filter(f => f.status === 'active' || f.status === 'contradicted').length,
           pinned: findings.filter(f => f.pinned).length,
           review: store.reviewQueue(name).length,
+          repo: store.repoFor(name) ? basename(store.repoFor(name)!) : null,
           openTasks: tasks.filter(t => !t.done).length, doneTasks: tasks.filter(t => t.done).length,
         };
         return show(value, v => `${paint(v.name, 'bold')}\n${v.summary.trim()}\n\n${plural(v.findings, 'finding')}, ${v.pinned} pinned, ${v.review} to review, ${plural(v.openTasks, 'open task')}`);
+      }
+      if (sub('repo')) {
+        count(2, 3);
+        if (values.clear) { if (args[2]) throw new SurfaceError('Give a folder or --clear, not both.', EXIT.usage); return show(store.setRepo(name, null), v => `${v.project} has no repository on this machine now.`); }
+        if (args[2]) return show(store.setRepo(name, resolve(args[2])), v => `${v.project}'s linked findings are checked against the repository ${v.repo}.`);
+        if (!store.listProjects().includes(name)) throw new SurfaceError(`Project not found: ${name}.`, EXIT.notFound);
+        const repo = store.repoFor(name);
+        return show({ project: name, repo: repo ? basename(repo) : null }, v => v.repo ? `${v.project}: repository ${v.repo}` : `${v.project} has no repository on this machine. Set one with vg project repo ${v.project} FOLDER.`);
       }
       if (sub('summary')) {
         count(2, 3);
@@ -264,7 +318,11 @@ async function main() {
         let data: unknown;
         try { data = JSON.parse(raw); } catch { throw new SurfaceError('The import file is not valid JSON.', EXIT.invalid); }
         const r = store.importProject(data, { as: values.as, merge: !!values.merge });
-        return show(r, v => `Imported ${v.findings} findings and ${v.tasks} tasks into ${v.project}${v.skipped ? `, skipped ${v.skipped} already there` : ''}.`);
+        return show(r, v => [
+          `Imported ${v.findings} findings and ${v.tasks} tasks into ${v.project}${v.skipped ? `, skipped ${v.skipped} already there` : ''}.`,
+          ...(v.duplicates.length ? [`Left out ${plural(v.duplicates.length, 'finding')} already there under another id: ${v.duplicates.map(d => `${d.id} (${d.existing})`).join(', ')}.`] : []),
+          ...(v.similar.length ? [`${plural(v.similar.length, 'imported finding')} read the same as one already there: ${v.similar.map(d => `${d.id} (${d.existing})`).join(', ')}. Supersede or remove one of each pair if so.`] : []),
+        ].join('\n'));
       }
       break;
     }
@@ -277,7 +335,18 @@ async function main() {
         confidence = Number(values.confidence);
         if (!values.confidence.trim() || !(confidence >= 0 && confidence <= 1)) throw new SurfaceError('Confidence must be a number from 0 to 1.', EXIT.invalid);
       }
-      return show(store.addFinding(first, second, { type, confidence, source: values.source ?? 'cli' }), findingLine);
+      try {
+        return show(store.addFinding(first, second, { type, confidence, source: values.source ?? 'cli', force: !!values.force, supersedes: values.supersedes, ...linkOptions(values, store, first) }),
+          v => [findingLine(v), linkText(v)].filter(Boolean).join('\n'));
+      } catch (error) {
+        const similar = (error as { details?: { similar?: SimilarFinding[] } }).details?.similar;
+        if (!similar) throw error;
+        throw Object.assign(new SurfaceError([
+          `${first} has ${similar.length === 1 ? 'a finding that reads' : 'findings that read'} the same:`,
+          ...similar.map(s => `  ${s.id}  ${s.text}`),
+          `Add it anyway with --force, or record it as the replacement with --supersedes ${similar[0]!.id}.`,
+        ].join('\n'), EXIT.conflict), { details: { similar } });
+      }
     }
     case 'findings': {
       count(1);
@@ -294,18 +363,23 @@ async function main() {
       if (sub('show')) {
         count(3);
         const h = store.findingHistory(project, id);
-        return show(h, v => [findingLine(v.finding), v.finding.reason ? `  reason: ${v.finding.reason}` : '',
+        const stale = store.staleness([h.finding]).get(id);
+        return show({ ...h, ...(stale ? { stale } : {}) }, v => [findingLine(v.finding), linkText(v.finding), stale ? `  ${paint('may be out of date', 'danger')}: linked files ${staleText(stale)}` : '', v.finding.reason ? `  reason: ${v.finding.reason}` : '',
           v.history.length > 1 ? '\nHistory, oldest first:\n' + v.history.map(f => (f.id === id ? '> ' : '  ') + findingLine(f)).join('\n') : '',
           v.contradicts.length ? '\nIn conflict with:\n' + v.contradicts.map(f => '  ' + findingLine(f)).join('\n') : ''].filter(Boolean).join('\n'));
       }
       if (sub('edit')) {
         count(3);
-        const patch: { text?: string; type?: FindingType | null } = {};
+        const patch: { text?: string; type?: FindingType | null; paths?: string[] | null; commit?: string } = {};
         if (values.text !== undefined) patch.text = values.text;
         const type = findingType(values.type, true);
         if (type !== undefined) patch.type = type;
-        if (!('text' in patch) && !('type' in patch)) throw new SurfaceError('Nothing to change. Give --text and/or --type.', EXIT.usage);
-        return show(store.updateFinding(project, id, patch), findingLine);
+        if (values.unlink) {
+          if (values.path || values.commit) throw new SurfaceError('--unlink cannot go with --path or --commit.', EXIT.usage);
+          patch.paths = null;
+        } else Object.assign(patch, linkOptions(values, store, project));
+        if (!Object.keys(patch).length) throw new SurfaceError('Nothing to change. Give --text, --type, --path, --commit or --unlink.', EXIT.usage);
+        return show(store.updateFinding(project, id, patch), v => [findingLine(v), linkText(v)].filter(Boolean).join('\n'));
       }
       if (sub('pin') || sub('unpin')) { count(3); return show(store.setPinned(project, id, sub('pin')), findingLine); }
       if (sub('reinstate')) { count(3); return show(store.reinstate(project, id), findingLine); }
@@ -320,6 +394,11 @@ async function main() {
     case 'retract': count(3); store.retract(first, second, third); return done(`Retracted ${second}.`, { id: second });
     case 'contradict': count(4); store.contradict(first, second, third, args[3]!); return done(`${second} and ${third} are marked in conflict.`, { id: second });
 
+    case 'suggest': {
+      count(2);
+      const result = store.suggestFindings([{ ...suggestion(second), ...(values.type ? { type: findingType(values.type) ?? undefined } : {}), project: first }], { source: values.source ?? 'cli' });
+      return show(result, v => suggestedLines(v).join('\n'));
+    }
     case 'review': {
       if (sub('approve') || sub('reject')) {
         count(3, sub('reject') ? 4 : 3);
@@ -329,6 +408,7 @@ async function main() {
       count(0, 1);
       const items = store.reviewQueue(first || undefined);
       return show(items, v => v.length ? v.map(i => `${findingLine(i.finding)}\n  ${paint(i.reasons.join(', '), 'copper')}` +
+        (i.stale ? `\n  linked files ${staleText(i.stale)}. Approve to mark it checked at the current commit.` : '') +
         i.conflicts.map(c => `\n  conflicts with ${c.id}: ${c.text}`).join('')).join('\n') : 'Nothing waiting for review.');
     }
     case 'search': {
@@ -337,7 +417,8 @@ async function main() {
         project: values.project, type: findingType(values.type) ?? undefined, status: status(values.status),
         limit: positiveInt(values.limit, 'Limit'), includeHistory: !!values.history, expand: !values.exact,
       });
-      return show(hits, v => v.map(h => `${paint(h.id, 'muted')}  ${h.project}  ${paint(h.score.toFixed(2), 'verdigris')}  ${h.snippet}`).join('\n'));
+      return show(hits, v => v.map(h => `${paint(h.id, 'muted')}  ${h.project}  ${paint(h.score.toFixed(2), 'verdigris')}  ${h.snippet}` +
+        (h.stale ? `\n  ${paint('may be out of date', 'danger')}: linked files ${staleText(h.stale)}` : '')).join('\n'));
     }
     case 'tasks': {
       const project = second, id = third;
@@ -360,7 +441,11 @@ async function main() {
     }
     case 'session':
       if (sub('start')) { count(1, 2); return show(store.startSession(args[1]), v => `Started ${v.session.id}.` + (v.prior?.summary ? `\nLast time: ${v.prior.summary}` : '')); }
-      if (sub('end')) { count(3); store.endSession(second, third); return done(`Closed ${second}.`, { id: second }); }
+      if (sub('end')) {
+        count(3);
+        const result = store.endSession(second, third, (values.suggest ?? []).map(suggestion));
+        return show(result, v => [`Closed ${second}.`, ...suggestedLines(v)].join('\n'));
+      }
       if (sub('list')) {
         count(1);
         const rows = store.listSessions().filter(s => !values.project || s.project === values.project);
@@ -420,9 +505,10 @@ async function main() {
 
 main().catch(error => {
   const failure = describeError(error);
+  const details = (error as { details?: Record<string, unknown> } | null)?.details;
   // With --json, errors are an object on stderr too, so scripts can read both streams the same way.
   if (process.argv.slice(2).includes('--json')) {
-    console.error(JSON.stringify({ ok: false, error: { code: ERROR_NAMES[failure.status] ?? 'failure', exit: failure.status, message: failure.message } }));
+    console.error(JSON.stringify({ ok: false, error: { code: ERROR_NAMES[failure.status] ?? 'failure', exit: failure.status, message: failure.message, ...details } }));
   } else console.error('verdigris: ' + failure.message);
   process.exitCode = failure.status;
 });

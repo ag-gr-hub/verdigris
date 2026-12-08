@@ -16,6 +16,16 @@
 
 ### Added
 
+- A short terminal replay on the home page shows a finding recorded in one session and brought back by the hooks in the next. It is a scripted replay of real CLI output from a throwaway store, recorded by `docs/brand/record-demo.mjs`, and says so.
+
+- Findings can link to files and a commit: `--path` and `--commit` on `vg add-finding` and `vg finding edit`, `paths` and `commit` in MCP and the web API. With the project's repository known, set by `vg project repo` or learned by the session-start hook, a finding whose linked files changed or were deleted since its commit is marked as possibly out of date in search results, both hooks, the review queue (as `stale`) and the viewer. Approving it, `--commit HEAD`, or Mark checked in the viewer moves the link to the current commit. Paths are stored relative to the repository, and neither stored nor printed paths are ever absolute; the repository's location stays in a local, unsynced `.repos.json`.
+
+- Duplicate findings are refused. Adding a finding whose text is already in use in the project, through the CLI, MCP, the web API or the viewer, fails with the existing finding's ID. A finding that reads the same as one there, with the same content words apart from filler words, endings, order and spelling slips, is refused with the close findings listed: add it with `--force` (`force` in MCP and the API) if it is different, or with `--supersedes ID` (`supersedes`) to record it as the replacement. The viewer offers both. The check is plain word comparison, tuned on a labelled fixture to have no false positives; numbers, negation and opposite words always keep findings apart.
+- Imports leave out findings whose text is already in use under another ID, pointing links at the one kept, and report the ones that read the same as a finding there. `vg import-md` lists them in its preview.
+
+- Suggested findings. Agents pass `suggestions` to the MCP `session_end` tool, or call the new `suggest_findings` tool, to hand over findings worth keeping. Each waits in the review queue as a suggestion and stays out of search and the hooks until someone approves it; duplicates of existing findings are skipped. The CLI has `vg session end ID SUMMARY --suggest TEXT` and `vg suggest`, the web API `POST /api/suggestions`, and the viewer marks suggestions and their session in Findings and Review. The instructions snippet asks agents to suggest at session end.
+- `vg install claude --capture` registers a Stop hook that asks the agent, once per session, to suggest findings. It never stops the agent twice in a row and records nothing itself.
+
 - An animated replay of the graph in the readme and the name page, showing findings turn from copper to green, with `docs/brand/record-patina.mjs` to record it again.
 - The replay GIF plays more slowly over a flat background, opens with copper findings already on screen and shows the age legend, so the change from copper to green is easier to follow.
 - The brand tokens add `--vg-azurite`, `--vg-brass` and `--vg-pewter` for finding types, and follow a `data-theme` attribute on the root element as well as the system setting.

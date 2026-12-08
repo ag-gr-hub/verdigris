@@ -2,7 +2,7 @@
 // here, or found through PLAYWRIGHT_MODULE_DIR (a node_modules folder). Skips otherwise.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -131,6 +131,66 @@ async function viewerSuite(t: TestContext, engine: string) {
     await card.getByRole('button', { name: /Approve/ }).click();
     await card.waitFor({ state: 'detached' });
     assert.equal(store.reviewQueue('billing').length, 0);
+  });
+
+  await t.test('review queue shows a suggestion and approving makes it searchable', async () => {
+    const { suggested: [s] } = store.suggestFindings([{ text: 'Statements close on the 25th of each month.', type: 'context' }], { project: 'billing', source: 'session:s0000abcd' });
+    assert.deepEqual(store.search('statements close', { project: 'billing' }), []);
+    const card = page.locator('.review-card', { hasText: 'Statements close' });
+    await card.waitFor();
+    assert.match(await card.textContent(), /Suggested/);
+    assert.match(await card.textContent(), /from session s0000abcd/);
+    await card.getByRole('button', { name: /Approve/ }).click();
+    await card.waitFor({ state: 'detached' });
+    assert.equal(store.search('statements close', { project: 'billing' })[0]?.id, s.id);
+  });
+
+  await t.test('new finding that reads the same as one there offers to replace it', async () => {
+    const old = store.getFindings('billing').find((f: any) => f.text.startsWith('Webhooks'));
+    await view('findings');
+    await page.click('#new-finding');
+    const form = page.locator('#add-finding');
+    await form.locator('[name="project"]').fill('billing');
+    await form.locator('[name="text"]').fill('Webhooks get retried for three days');
+    await page.click('#finding-submit');
+    const note = page.locator('#new-similar');
+    await note.waitFor();
+    // The refusal is a 409, which Chromium also logs to the console; that one is expected.
+    const expected = problems.findIndex(p => /status of 409/.test(p));
+    if (expected >= 0) problems.splice(expected, 1);
+    assert.match(await note.textContent(), new RegExp(old.id));
+    assert.equal(store.getFindings('billing').filter((f: any) => f.text.startsWith('Webhooks')).length, 1);
+    await note.getByRole('button', { name: 'Replace ' + old.id }).click();
+    await toast(/superseded/);
+    assert.equal(store.getFinding('billing', old.id).status, 'superseded');
+    assert.equal(await page.locator('#finding-dialog').evaluate((d: HTMLDialogElement) => d.open), false);
+  });
+
+  await t.test('a finding whose linked files changed is flagged and can be marked checked', async () => {
+    const repo = join(dir, 'billing-repo');
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Tester', '-c', 'user.email=tester@example.test', ...args], { cwd: repo, encoding: 'utf8' }).trim();
+    mkdirSync(repo);
+    writeFileSync(join(repo, 'rates.ts'), 'export const rate = 1;\n');
+    git('init', '-q');
+    git('add', '-A');
+    git('commit', '-qm', 'one');
+    store.setRepo('billing', repo);
+    const f = store.addFinding('billing', 'Rates are read from rates.ts at start-up.', { paths: ['rates.ts'] });
+    writeFileSync(join(repo, 'rates.ts'), 'export const rate = 2;\n');
+    git('commit', '-qam', 'two');
+    await view('findings');
+    const row = page.locator('#findings .row', { hasText: 'Rates are read' });
+    await row.locator('.badge.stale').waitFor();
+    assert.match(await row.locator('.badge.stale').getAttribute('title'), /changed since [0-9a-f]{7}: rates\.ts/);
+    await row.locator('.row-text').click();
+    const drawer = page.locator('#drawer');
+    await drawer.locator('.stale-note').waitFor();
+    assert.match(await drawer.textContent(), /rates\.ts at [0-9a-f]{7}/);
+    await drawer.getByRole('button', { name: 'Mark checked' }).click();
+    await toast(/checked at the current commit/);
+    assert.equal(store.getFinding('billing', f.id).commit, git('rev-parse', 'HEAD'));
+    await drawer.locator('.stale-note').waitFor({ state: 'detached' });
+    await page.keyboard.press('Escape');
   });
 
   await t.test('task board reorders and completes from the keyboard', async () => {
