@@ -4,7 +4,7 @@
 // name, arguments, summary. Help, completions and the docs all read this table.
 export const COMMANDS: [string, string, string][] = [
   ['init', '[--apply] [--mcp-config FILE] [--settings FILE]', 'Create the store and wire up the MCP server and hooks'],
-  ['install', 'CLIENT [--scope project|user] [--rules] [--apply] | --list', 'Add the MCP server, and hooks where supported, to an agent; previews unless --apply'],
+  ['install', 'CLIENT [--scope project|user] [--rules] [--capture] [--apply] | --list', 'Add the MCP server, and hooks where supported, to an agent; previews unless --apply'],
   ['status', '', 'Store overview: projects, findings, review queue, index and git'],
   ['stats', '', 'Counts by status, type and age'],
   ['open', '[--port N]', 'Start the web viewer and open it in a browser'],
@@ -32,6 +32,7 @@ export const COMMANDS: [string, string, string][] = [
   ['supersede', 'PROJECT ID BY_ID', 'Mark a finding replaced by a newer one'],
   ['retract', 'PROJECT ID REASON', 'Withdraw a finding'],
   ['contradict', 'PROJECT ID OTHER_ID REASON', 'Mark two findings in conflict'],
+  ['suggest', 'PROJECT TEXT [--type TYPE] [--source LABEL]', 'Suggest a finding: it waits in the review queue until approved'],
   ['review', '[PROJECT]', 'List findings waiting for review'],
   ['review approve', 'PROJECT ID', 'Keep it; a contradicted finding wins its conflict'],
   ['review reject', 'PROJECT ID [REASON]', 'Retract it'],
@@ -44,7 +45,7 @@ export const COMMANDS: [string, string, string][] = [
   ['tasks move', 'PROJECT ID POSITION', 'Move a task to a position, counting from 1'],
   ['tasks remove', 'PROJECT ID', 'Move a task to the trash'],
   ['session start', '[PROJECT]', 'Start a session and print the prior summary'],
-  ['session end', 'ID SUMMARY', 'Close a session with a summary'],
+  ['session end', 'ID SUMMARY [--suggest TEXT]...', 'Close a session with a summary, optionally suggesting findings for review'],
   ['session list', '[--project P]', 'List sessions, newest first'],
   ['trash', '', 'List removed items'],
   ['trash restore', 'ID', 'Put a removed item back'],
@@ -70,7 +71,7 @@ export const OPTIONS = {
   history: { type: 'boolean' }, exact: { type: 'boolean' }, pinned: { type: 'boolean' }, archived: { type: 'boolean' }, confidence: { type: 'string' },
   source: { type: 'string' }, text: { type: 'string' }, as: { type: 'string' }, merge: { type: 'boolean' }, out: { type: 'string' },
   version: { type: 'boolean', short: 'v' }, scope: { type: 'string' }, 'dry-run': { type: 'boolean' },
-  list: { type: 'boolean' }, rules: { type: 'boolean' },
+  list: { type: 'boolean' }, rules: { type: 'boolean' }, suggest: { type: 'string', multiple: true }, capture: { type: 'boolean' },
 } as const;
 
 // What each option does, for the generated CLI reference. Every option needs an entry.
@@ -102,4 +103,6 @@ export const OPTION_HELP: Record<keyof typeof OPTIONS, string> = {
   'dry-run': 'Report what would happen without committing, merging or pushing.',
   list: 'List the clients vg install knows.',
   rules: 'Also add a short instructions snippet to the client\'s rules file.',
+  capture: 'Also add a stop hook that asks the agent, once per session, to suggest findings for review. Claude Code only.',
+  suggest: 'A finding to suggest for review, as TEXT or "[type] TEXT". Repeat it for several. Suggestions stay out of search until approved.',
 };

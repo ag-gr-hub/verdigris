@@ -8,6 +8,7 @@
 vg install claude                  # preview the changes for this project
 vg install claude --apply          # write .mcp.json and .claude/settings.json here
 vg install claude --scope user --apply   # or ~/.claude.json and ~/.claude/settings.json for every project
+vg install claude --capture --apply      # also ask the agent to suggest findings before it stops
 ```
 
 `vg install` uses the same merge as `vg init` below: it keeps every other setting, adds the server and the two hooks only if they are missing, and backs up each file it changes. Project scope refuses to run in your home directory, where its files would be the user-wide ones. Close the client before installing at user scope, since it rewrites `~/.claude.json` itself. Add `--json` for the report as data.
@@ -27,7 +28,7 @@ Replace `settings.json` with the workspace settings file read by your hook host.
 |---|---|---|
 | UserPromptSubmit | `vg hook prompt` | Reads a JSON object with `prompt` and `cwd` and emits relevant snippets in `hookSpecificOutput.additionalContext`. |
 | SessionStart | `vg hook session-start` | Uses the basename of `cwd` and emits active pinned truths and the most recent ended session summary for a matching project. |
-| Stop (legacy) | `vg hook stop` | Exits quietly. New registrations omit this event. |
+| Stop | `vg hook stop` | Registered only by `vg install claude --capture`. Once per host session, in a folder that matches a project, it replies with `decision: block` and a reason asking the agent to suggest findings with `suggest_findings`. It stays quiet when `stop_hook_active` is set, so it never stops the agent twice in a row. It records nothing itself. |
 
 For a smoke test from any directory:
 

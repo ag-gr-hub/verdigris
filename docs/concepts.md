@@ -42,6 +42,8 @@ Pin a finding as a **truth** when its importance should survive normal ageing. P
 
 Confidence is a number from 0 to 1 supplied when recording a finding. A finding recorded below the review threshold is flagged. The review queue includes flagged findings and active conflicts. Check the linked records before approving a side: approval clears the flag and supersedes unresolved opponents. Rejection retracts the finding and records a reason. Reinstating a finding restores active status and releases its contradiction links.
 
+Agents can also **suggest** findings instead of recording them: at the end of a session, through `session_end`, or at any time through `suggest_findings`. A suggestion waits in the review queue and is left out of search and the hooks until someone approves it, so nothing an agent proposes becomes part of the memory without a person agreeing. Approval makes it an ordinary active finding; rejection retracts it. A suggestion that repeats an existing finding is skipped.
+
 History follows replacement links in both directions. Use it to answer “what changed?” before editing a statement in place. A correction to wording can keep the same ID. A changed decision is usually better represented as a new finding that supersedes the old one.
 
 ## Projects over time

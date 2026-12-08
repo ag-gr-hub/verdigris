@@ -28,7 +28,16 @@ export interface ProjectExport {
 
 export interface ImportResult { project: string; findings: number; tasks: number; skipped: number }
 
-export interface ReviewItem { finding: Finding; reasons: ('low-confidence' | 'flagged' | 'contradicted')[]; conflicts: Finding[] }
+export interface ReviewItem { finding: Finding; reasons: ('suggested' | 'low-confidence' | 'flagged' | 'contradicted')[]; conflicts: Finding[] }
+
+// A finding an agent proposes, usually at the end of a session. It waits in the review
+// queue as a suggestion until someone approves or rejects it.
+export interface Suggestion { text: string; type?: FindingType; project?: string }
+export interface SuggestionResult {
+  suggested: Finding[];
+  skipped: { project: string; text: string; reason: 'duplicate'; id: string }[];
+}
+export interface SessionEnd extends SuggestionResult { id: string }
 
 export interface FindingHistory { finding: Finding; history: Finding[]; contradicts: Finding[] }
 

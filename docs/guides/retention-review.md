@@ -6,6 +6,7 @@ A memory that only grows becomes noise. Verdigris gives you two habits to keep i
 
 A finding waits for review when:
 
+- an agent suggested it, at the end of a session or with `suggest_findings`, or someone ran `vg suggest`. Suggestions stay out of search and the hooks until approved;
 - it was recorded with a confidence below `reviewBelow`, 0.5 by default, as agents do when they are guessing;
 - it is in conflict with another finding, after `vg contradict` or the MCP `contradict_finding` tool.
 

@@ -1,10 +1,26 @@
 import { keywordRoot, topKeywords } from './keywords.ts';
-import { basename } from 'node:path';
+import { basename, join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { openSync, closeSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { loadStore } from '../cli/store.ts';
 
+// Asked once per host session: a marker file in the temporary folder records that the
+// reminder was given, so the agent is not stopped at the end of every turn.
+function firstReminder(root: string, hostSession: string): boolean {
+  const dir = join(tmpdir(), 'verdigris-stop');
+  try {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const name = createHash('sha256').update(root + '\0' + hostSession).digest('hex').slice(0, 32);
+    closeSync(openSync(join(dir, name), 'wx', 0o600));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function runHook(event: string) {
-  if (event === 'stop') return;
-  if (!['prompt', 'session-start'].includes(event)) throw new Error('Unknown hook');
+  if (!['prompt', 'session-start', 'stop'].includes(event)) throw new Error('Unknown hook');
   try {
     process.stdin.setEncoding('utf8');
     let input = '';
@@ -12,8 +28,20 @@ export async function runHook(event: string) {
       input += chunk;
       if (input.length > 262144) return;
     }
-    const { cwd, prompt, hook_event_name: hostEvent } = JSON.parse(input);
+    const { cwd, prompt, hook_event_name: hostEvent, session_id: hostSession, stop_hook_active: again } = JSON.parse(input);
     const store = await loadStore();
+    if (event === 'stop') {
+      // Asks the agent, once, to hand over what it learned as suggestions for review. The
+      // agent decides what to suggest; nothing is recorded here.
+      const name = typeof cwd === 'string' ? basename(cwd) : '';
+      if (again === true || typeof hostSession !== 'string' || !hostSession) return;
+      if (!store.listProjects().includes(name) || !firstReminder(store.root, hostSession)) return;
+      console.log(JSON.stringify({
+        decision: 'block',
+        reason: `Before finishing: if this session produced findings worth keeping in the "${name}" project (decisions, pitfalls, patterns or bugs that are not recorded yet), call the verdigris suggest_findings tool with them, one self-contained sentence each. They wait for the user's approval. If there is nothing new, finish without calling it.`,
+      }));
+      return;
+    }
     let config = { hook: { scoreFloor: 0.05, maxResults: 4 }, keywords: { stop: [] as string[], minLength: 3 } };
     try { config = store.config(); } catch { /* a broken config file keeps the defaults */ }
     const keywords = topKeywords(prompt, config.keywords);

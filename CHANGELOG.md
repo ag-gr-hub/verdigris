@@ -16,6 +16,9 @@
 
 ### Added
 
+- Suggested findings. Agents pass `suggestions` to the MCP `session_end` tool, or call the new `suggest_findings` tool, to hand over findings worth keeping. Each waits in the review queue as a suggestion and stays out of search and the hooks until someone approves it; duplicates of existing findings are skipped. The CLI has `vg session end ID SUMMARY --suggest TEXT` and `vg suggest`, the web API `POST /api/suggestions`, and the viewer marks suggestions and their session in Findings and Review. The instructions snippet asks agents to suggest at session end.
+- `vg install claude --capture` registers a Stop hook that asks the agent, once per session, to suggest findings. It never stops the agent twice in a row and records nothing itself.
+
 - An animated replay of the graph in the readme and the name page, showing findings turn from copper to green, with `docs/brand/record-patina.mjs` to record it again.
 - The replay GIF plays more slowly over a flat background, opens with copper findings already on screen and shows the age legend, so the change from copper to green is easier to follow.
 - The brand tokens add `--vg-azurite`, `--vg-brass` and `--vg-pewter` for finding types, and follow a `data-theme` attribute on the root element as well as the system setting.

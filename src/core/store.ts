@@ -14,8 +14,8 @@ import type {
 
 import { SearchIndex } from './search-index.ts';
 import {
-  checkLength, checkProject, cleanText, DATE_PATTERN, FINDING_STATUSES, FINDING_TYPES, ID_PATTERN, isoDate, newId,
-  validProjectName, VerdigrisError,
+  checkLength, checkProject, cleanText, DATE_PATTERN, FINDING_STATUSES, FINDING_TYPES, ID_PATTERN, isoDate, MAX_SUGGESTIONS, newId,
+  sameText, validProjectName, VerdigrisError,
 } from './validate.ts';
 import {
   ARCHIVE_DIR, CONFIG_FILE, FINDINGS_FILE, INDEX_FILE, SESSIONS_DIR, STORE_GITIGNORE_LINES, SUMMARY_FILE, TASKS_FILE, TRASH_DIR,
@@ -28,11 +28,11 @@ import {
 import { GRAPH_MAX_NODES, GRAPH_MAX_TERMS, graphTerms } from './graph.ts';
 import { CONFIG_KEYS, configPut, DEFAULT_CONFIG, normaliseConfig, parseConfigValue, type StoreConfig } from './config.ts';
 import type {
-  FindingHistory, ImportResult, MaintenancePlan, ProjectExport, ReviewItem, StoreStats, TrashEntry, TrashRecord,
+  FindingHistory, ImportResult, MaintenancePlan, ProjectExport, ReviewItem, SessionEnd, StoreStats, Suggestion, SuggestionResult, TrashEntry, TrashRecord,
 } from './records.ts';
 
 // The store's public surface was once this one file; these keep every name importable from here.
-export { FINDING_STATUSES, FINDING_TYPES, isoDate, MAX_TEXT, newId, validProjectName, VerdigrisError } from './validate.ts';
+export { FINDING_STATUSES, FINDING_TYPES, isoDate, MAX_SUGGESTIONS, MAX_TEXT, newId, normalText, sameText, validProjectName, VerdigrisError } from './validate.ts';
 export { STORE_GITIGNORE_LINES } from './layout.ts';
 export { withLock, writeFileAtomic, type LockOptions } from './files.ts';
 export { duplicateIds, formatMeta, parseFindings, parseMeta, parseTasks } from './format.ts';
@@ -148,11 +148,11 @@ export class VerdigrisStore implements Store {
 
   // A confidence below the configured reviewBelow, or review: true, puts the
   // finding in the review queue.
-  addFinding(project: string, text: string, opts: { type?: FindingType; source?: string; confidence?: number; review?: boolean } = {}): Finding {
+  addFinding(project: string, text: string, opts: { type?: FindingType; source?: string; confidence?: number; review?: boolean; suggested?: boolean } = {}): Finding {
     if (opts.type && !FINDING_TYPES.includes(opts.type)) throw new VerdigrisError('INVALID', `unknown finding type: ${opts.type}`);
     const c = opts.confidence;
     if (c !== undefined && !(typeof c === 'number' && c >= 0 && c <= 1)) throw new VerdigrisError('INVALID', 'confidence must be a number from 0 to 1');
-    let review = opts.review === true;
+    let review = opts.review === true || opts.suggested === true;
     if (c !== undefined && !review) {
       let floor = DEFAULT_CONFIG.reviewBelow;
       try { floor = this.config().reviewBelow; } catch { /* a broken config keeps the default */ }
@@ -176,6 +176,7 @@ export class VerdigrisStore implements Store {
       if (opts.type) finding.type = opts.type;
       if (source) finding.source = source;
       if (review) finding.review = true;
+      if (opts.suggested) finding.suggested = true;
       if (c !== undefined) finding.confidence = Math.round(c * 1000) / 1000;
       const l = splitLines(content);
       insertUnderDate(l, today, formatFindingLine(finding, new Map(), false));
@@ -466,11 +467,16 @@ export class VerdigrisStore implements Store {
     return prior ? { session, prior } : { session };
   }
 
-  endSession(id: string, summary: string): void {
+  // Ends a session. Findings the agent suggests go to the review queue as suggestions:
+  // nothing becomes active, searchable or visible to the hooks until someone approves it.
+  endSession(id: string, summary: string, suggestions: Suggestion[] = []): SessionEnd {
     if (!/^s[0-9a-f]{8}$/.test(id)) throw new VerdigrisError('INVALID', `invalid session id: ${id}`);
     checkLength(summary, 'summary');
     const path = this.sessionFile(id);
     if (!existsSync(path)) throw new VerdigrisError('NOT_FOUND', `session ${id} not found`);
+    const session = JSON.parse(readText(path) ?? '{}') as SessionRecord;
+    // Check every suggestion before the session is closed, so a bad one changes nothing.
+    const plan = this.planSuggestions(suggestions, session.project);
     withLock(path, () => {
       const raw = readText(path);
       if (raw === undefined) throw new VerdigrisError('NOT_FOUND', `session ${id} not found`);
@@ -479,6 +485,40 @@ export class VerdigrisStore implements Store {
       rec.summary = summary.trim();
       writeFileAtomic(path, `${JSON.stringify(rec, null, 2)}\n`);
     });
+    const result = this.applySuggestions(plan, 'session:' + id);
+    return { id, ...result };
+  }
+
+  // Suggestions outside a session end, such as from the MCP suggest_findings tool.
+  suggestFindings(suggestions: Suggestion[], opts: { project?: string; source?: string } = {}): SuggestionResult {
+    return this.applySuggestions(this.planSuggestions(suggestions, opts.project), opts.source);
+  }
+
+  private planSuggestions(suggestions: Suggestion[], fallbackProject?: string): { project: string; text: string; type?: FindingType }[] {
+    if (!Array.isArray(suggestions)) throw new VerdigrisError('INVALID', 'suggestions must be a list');
+    if (suggestions.length > MAX_SUGGESTIONS) throw new VerdigrisError('INVALID', `at most ${MAX_SUGGESTIONS} suggestions at a time, got ${suggestions.length}`);
+    return suggestions.map((s, i) => {
+      const where = `suggestion ${i + 1}`;
+      if (!s || typeof s !== 'object' || typeof s.text !== 'string') throw new VerdigrisError('INVALID', `${where}: text is missing`);
+      const project = s.project ?? fallbackProject;
+      if (!project) throw new VerdigrisError('INVALID', `${where}: name a project, or start the session in one`);
+      this.requireProject(project);
+      if (s.type !== undefined && !FINDING_TYPES.includes(s.type)) throw new VerdigrisError('INVALID', `${where}: unknown finding type: ${String(s.type)}`);
+      const text = cleanText(s.text, where);
+      return s.type ? { project, text, type: s.type } : { project, text };
+    });
+  }
+
+  private applySuggestions(plan: { project: string; text: string; type?: FindingType }[], source?: string): SuggestionResult {
+    const suggested: Finding[] = [];
+    const skipped: SuggestionResult['skipped'] = [];
+    for (const s of plan) {
+      const same = this.getFindings(s.project).find((f) => sameText(f.text, s.text) && f.status !== 'retracted');
+      const queued = suggested.find((f) => f.project === s.project && sameText(f.text, s.text));
+      if (same || queued) { skipped.push({ project: s.project, text: s.text, reason: 'duplicate', id: (same ?? queued)!.id }); continue; }
+      suggested.push(this.addFinding(s.project, s.text, { type: s.type, source, suggested: true }));
+    }
+    return { suggested, skipped };
   }
 
   // ---- projects ----
@@ -581,6 +621,7 @@ export class VerdigrisStore implements Store {
   setPinned(project: string, id: string, pinned: boolean): Finding {
     let out: Finding | undefined;
     this.updateFindings(project, [id], (f) => {
+      if (pinned && f.suggested) throw new VerdigrisError('INVALID', `finding ${id} is a suggestion; approve it before pinning it`);
       if (pinned) f.pinned = true; else delete f.pinned;
       out = { ...f };
     });
@@ -626,7 +667,8 @@ export class VerdigrisStore implements Store {
       for (const f of all) {
         if (f.status === 'superseded' || f.status === 'retracted') continue;
         const reasons: ReviewItem['reasons'] = [];
-        if (f.review) reasons.push(f.confidence !== undefined ? 'low-confidence' : 'flagged');
+        if (f.suggested) reasons.push('suggested');
+        else if (f.review) reasons.push(f.confidence !== undefined ? 'low-confidence' : 'flagged');
         if (f.status === 'contradicted') reasons.push('contradicted');
         if (!reasons.length) continue;
         const conflicts = (f.contradicts ?? []).map((x) => byId.get(x)).filter((x): x is Finding => !!x);
@@ -644,7 +686,7 @@ export class VerdigrisStore implements Store {
     if (!f) throw new VerdigrisError('NOT_FOUND', `finding ${id} not found in ${project}`);
     if (decision === 'reject') {
       this.retract(project, id, reason?.trim() || 'Rejected in review');
-      this.updateFindings(project, [id], (x, meta) => { delete x.review; delete x.contradicts; meta.delete('contradicts'); });
+      this.updateFindings(project, [id], (x, meta) => { delete x.review; delete x.suggested; delete x.contradicts; meta.delete('contradicts'); });
       this.releaseContradictions(project, id);
       return this.getFinding(project, id)!;
     }
@@ -652,6 +694,7 @@ export class VerdigrisStore implements Store {
     const losers = (f.contradicts ?? []).filter((x) => this.getFinding(project, x));
     this.updateFindings(project, [id], (x, meta) => {
       delete x.review;
+      delete x.suggested;
       if (x.status === 'contradicted') { x.status = 'active'; delete x.reason; }
       delete x.contradicts;
       meta.delete('contradicts');
@@ -989,7 +1032,7 @@ export class VerdigrisStore implements Store {
       for (const key of ['reason', 'source', 'project'] as const) {
         if (f[key] !== undefined && typeof f[key] !== 'string') throw where('finding', i, key + ' must be text');
       }
-      for (const key of ['pinned', 'review'] as const) {
+      for (const key of ['pinned', 'review', 'suggested'] as const) {
         if (f[key] !== undefined && typeof f[key] !== 'boolean') throw where('finding', i, key + ' must be boolean');
       }
       if (f.confidence !== undefined && !(typeof f.confidence === 'number' && f.confidence >= 0 && f.confidence <= 1)) throw where('finding', i, 'invalid confidence');
@@ -1003,6 +1046,7 @@ export class VerdigrisStore implements Store {
       if (Array.isArray(f.contradicts)) out.contradicts = f.contradicts.filter((x) => ID_PATTERN.f.test(String(x)));
       if (f.pinned === true) out.pinned = true;
       if (f.review === true) out.review = true;
+      if (f.suggested === true) out.suggested = true;
       if (typeof f.confidence === 'number' && f.confidence >= 0 && f.confidence <= 1) out.confidence = f.confidence;
       return out;
     });

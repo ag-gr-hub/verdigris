@@ -16,6 +16,7 @@ export interface Finding {
   contradicts?: string[]; // ids of findings this one conflicts with
   pinned?: boolean;      // a truth: never decays
   review?: boolean;      // waiting in the review queue
+  suggested?: boolean;   // proposed by an agent; kept out of search and hooks until approved
   confidence?: number;   // 0..1 as given when recorded
 }
 

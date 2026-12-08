@@ -741,11 +741,93 @@
         },
         "summary": {
           "$ref": "#/properties/id"
+        },
+        "suggestions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "$ref": "#/properties/id"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "decision",
+                  "pitfall",
+                  "pattern",
+                  "bug",
+                  "workaround",
+                  "context"
+                ]
+              },
+              "project": {
+                "$ref": "#/properties/id"
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 20
         }
       },
       "required": [
         "id",
         "summary"
+      ],
+      "additionalProperties": false,
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    }
+  },
+  {
+    "name": "suggest_findings",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "maxLength": 8000,
+          "minLength": 1
+        },
+        "suggestions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "$ref": "#/properties/project"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "decision",
+                  "pitfall",
+                  "pattern",
+                  "bug",
+                  "workaround",
+                  "context"
+                ]
+              },
+              "project": {
+                "$ref": "#/properties/project"
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 20
+        },
+        "source": {
+          "$ref": "#/properties/project"
+        }
+      },
+      "required": [
+        "project",
+        "suggestions"
       ],
       "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"

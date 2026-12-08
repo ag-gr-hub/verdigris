@@ -40,7 +40,7 @@ export function formatMeta(m: Meta, order: string[]): string {
 
 export const DATE_HEADING = /^##\s+(\d{4}-\d{2}-\d{2})\s*$/;
 export const BULLET = /^- (?:\[([A-Za-z]+)\]\s+)?(.*?)(?:\s*<!--(.*?)-->)?\s*$/;
-export const FINDING_META_ORDER = ['id', 'source', 'status', 'supersededBy', 'contradicts', 'reason', 'changed', 'pinned', 'review', 'confidence', 'date'];
+export const FINDING_META_ORDER = ['id', 'source', 'status', 'supersededBy', 'contradicts', 'reason', 'changed', 'pinned', 'review', 'suggested', 'confidence', 'date'];
 
 export interface ParsedFinding { finding: Finding; line: number; meta: Meta; tag?: string }
 
@@ -125,6 +125,7 @@ export function parseFindings(project: string, content: string, today = isoDate(
       if (others?.length) finding.contradicts = others;
       if (meta.get('pinned') === '1') finding.pinned = true;
       if (meta.get('review') === 'pending') finding.review = true;
+      if (meta.get('suggested') === '1') finding.suggested = true;
       const confidence = meta.has('confidence') ? Number(meta.get('confidence')) : NaN;
       if (confidence >= 0 && confidence <= 1) finding.confidence = confidence;
     }
@@ -142,6 +143,7 @@ export function formatFindingLine(f: Finding, meta: Meta, needsDate: boolean): s
   if (f.reason) m.set('reason', f.reason); else m.delete('reason');
   if (f.pinned) m.set('pinned', '1'); else m.delete('pinned');
   if (f.review) m.set('review', 'pending'); else m.delete('review');
+  if (f.suggested) m.set('suggested', '1'); else m.delete('suggested');
   if (f.confidence !== undefined) m.set('confidence', String(f.confidence)); else m.delete('confidence');
   if (needsDate) m.set('date', f.created);
   const tag = f.type ? `[${f.type}] ` : '';

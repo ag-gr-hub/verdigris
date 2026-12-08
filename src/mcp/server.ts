@@ -54,8 +54,8 @@ export async function serve() {
     return { id };
   }));
   server.tool('retract_finding', 'Retract a finding', { project, id, reason: string }, ({ project, id, reason }) => result(() => { store.retract(project, id, reason); return { id }; }));
-  server.tool('review_queue', 'Findings waiting for review: low confidence, flagged or contradicted', { project: project.optional() }, ({ project }) => result(() => store.reviewQueue(project)));
-  server.tool('review_finding', 'Approve (keep; wins its conflicts) or reject (retract) a finding in review', { project, id, decision: z.enum(['approve', 'reject']), reason: string.optional() }, ({ project, id, decision, reason }) => result(() => store.resolveReview(project, id, decision, reason)));
+  server.tool('review_queue', 'Findings waiting for review: suggestions, low confidence, flagged or contradicted', { project: project.optional() }, ({ project }) => result(() => store.reviewQueue(project)));
+  server.tool('review_finding', 'Approve (keep; a suggestion becomes active and searchable; wins its conflicts) or reject (retract) a finding in review', { project, id, decision: z.enum(['approve', 'reject']), reason: string.optional() }, ({ project, id, decision, reason }) => result(() => store.resolveReview(project, id, decision, reason)));
 
   // Tasks
   server.tool('add_task', 'Record a task', { project, text: string }, ({ project, text }) => result(() => store.addTask(project, text)));
@@ -67,7 +67,13 @@ export async function serve() {
 
   // Sessions
   server.tool('session_start', 'Start a session', { project: project.optional() }, ({ project }) => result(() => store.startSession(project)));
-  server.tool('session_end', 'Close a session', { id, summary: string }, ({ id, summary }) => result(() => { store.endSession(id, summary); return { id }; }));
+  // Suggestions are how an agent hands over what it learned without deciding for the user:
+  // they wait in the review queue and stay out of search until someone approves them.
+  const suggestions = z.array(z.object({ text: string, type, project: project.optional() })).max(20);
+  server.tool('session_end', 'Close a session with a handoff summary for next time. Also pass suggestions: up to 20 findings worth keeping from this session (decisions made, pitfalls hit, patterns found), each one self-contained sentence. They go to the review queue for the user to approve; they are not searchable until approved. Leave out anything already recorded or only true for this session.',
+    { id, summary: string, suggestions: suggestions.optional() }, ({ id, summary, suggestions }) => result(() => store.endSession(id, summary, suggestions)));
+  server.tool('suggest_findings', 'Suggest findings for the user to review, without making them active: use this instead of add_finding when you are not sure a finding is right or worth keeping, or when the user should decide. Each suggestion is one self-contained sentence with an optional type. Duplicates of existing findings are skipped.',
+    { project, suggestions, source: string.optional() }, ({ project, suggestions, source }) => result(() => store.suggestFindings(suggestions, { project, source })));
   server.tool('list_sessions', 'List sessions, newest first', { project: project.optional(), limit: z.number().int().positive().optional() }, ({ project, limit }) => result(() => store.listSessions().filter((s) => !project || s.project === project).slice(0, limit ?? 50)));
 
   // Store

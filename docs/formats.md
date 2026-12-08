@@ -44,6 +44,7 @@ Metadata keys, in the order Verdigris writes them:
 | `changed` | date | When it was superseded or retracted. Retention expiry counts from here. |
 | `pinned` | `1` | A truth: it never loses weight with age. |
 | `review` | `pending` | Waiting for review. |
+| `suggested` | `1` | Suggested by an agent and not yet approved: left out of search and the hooks. Always comes with `review:pending`. |
 | `confidence` | 0 to 1 | The confidence it was recorded with. |
 | `date` | date | Its date, for a finding outside a date heading. |
 

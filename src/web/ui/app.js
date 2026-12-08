@@ -501,7 +501,8 @@ function statusBadge(status) {
 function flagBadges(f) {
   return [
     f.pinned ? el('span', { class: 'badge pinned', title: 'Pinned: a truth that never decays' }, icon('pin'), el('span', { text: 'pinned' })) : null,
-    f.review ? el('span', { class: 'badge plain review', title: f.confidence !== undefined ? 'Recorded with confidence ' + f.confidence : 'Flagged for review', text: 'review' }) : null,
+    f.suggested ? el('span', { class: 'badge plain review', title: 'Suggested by an agent: not searchable until approved in Review', text: 'suggested' })
+      : f.review ? el('span', { class: 'badge plain review', title: f.confidence !== undefined ? 'Recorded with confidence ' + f.confidence : 'Flagged for review', text: 'review' }) : null,
   ];
 }
 
@@ -886,14 +887,14 @@ $('drawer').addEventListener('click', e => { if (e.target === $('drawer')) $('dr
 
 // ---------- review queue ----------
 
-const REASONS = { 'low-confidence': 'Low confidence', flagged: 'Flagged', contradicted: 'In conflict' };
+const REASONS = { suggested: 'Suggested', 'low-confidence': 'Low confidence', flagged: 'Flagged', contradicted: 'In conflict' };
 
 async function renderReview(ticket) {
   const items = await api.json('review?' + query({ project: state.reviewProject }));
   if (ticket !== state.revision) return;
   if (!items.length) {
     $('review').replaceChildren(emptyState('review', 'Nothing waiting for review',
-      'Findings recorded with low confidence, or that contradict another, collect here until someone keeps or rejects them.'));
+      'Findings agents suggest, findings recorded with low confidence, and findings that contradict another collect here until someone keeps or rejects them.'));
     return;
   }
   $('review').replaceChildren(...items.map(reviewCard));
@@ -913,7 +914,8 @@ function reviewCard(item) {
     el('div', { class: 'row-meta' },
       ...item.reasons.map(r => el('span', { class: 'badge plain reason-' + r, text: REASONS[r] || r })),
       typeBadge(f.type), el('button', { type: 'button', class: 'tag', text: f.project, onclick: () => openProject(f.project, f.id) }),
-      ageEl(f.created), f.confidence !== undefined ? el('span', { class: 'meta-note', text: 'confidence ' + f.confidence }) : null),
+      ageEl(f.created), f.confidence !== undefined ? el('span', { class: 'meta-note', text: 'confidence ' + f.confidence }) : null,
+      f.suggested && f.source ? el('span', { class: 'meta-note', text: 'from ' + f.source.replace(/^session:/, 'session ') }) : null),
     el('button', { type: 'button', class: 'review-text', text: f.text, onclick: () => openDrawer(f.project, f.id) }),
     item.conflicts.length ? el('div', { class: 'conflicts' },
       el('p', { class: 'conflicts-label', text: 'In conflict with' }),

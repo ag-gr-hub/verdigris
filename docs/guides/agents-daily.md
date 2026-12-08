@@ -34,7 +34,7 @@ An unrelated prompt gets nothing, which is the normal result. [Search internals]
 
 **During the work**, the agent calls the MCP tools: `search_knowledge` before starting on a topic, `add_finding` when it learns something that was not obvious, `get_tasks` and `complete_task` for open work. Every tool is in the [MCP reference](../mcp.md).
 
-**At the end**, ask the agent to close the session with a summary, or do it yourself. The next session starts with it.
+**At the end**, ask the agent to close the session with a summary, or do it yourself. The next session starts with it. The agent can pass **suggestions** with the summary: findings from the session it thinks are worth keeping. They wait in the review queue, out of search, until you approve them. With `vg install claude --capture`, a stop hook asks the agent once per session to suggest what it learned, so this does not depend on you remembering to ask.
 
 ```sh runnable
 vg project add billing "Invoice reconciliation"

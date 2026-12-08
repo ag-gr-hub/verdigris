@@ -8,6 +8,20 @@ import { banner, paint } from './style.ts';
 import { COMMANDS, OPTIONS } from './commands.ts';
 import type { Finding, FindingStatus, FindingType, Task } from '../core/types.ts';
 
+// "[pitfall] Text" suggests a typed finding; any other text an untyped one.
+function suggestion(text: string): { text: string; type?: FindingType } {
+  const m = /^\[(\w+)\]\s+([\s\S]+)$/.exec(text.trim());
+  const type = m ? findingTypes.find(t => t === m[1]!.toLowerCase()) : undefined;
+  return type ? { text: m![2]!, type } : { text };
+}
+
+function suggestedLines(v: { suggested: Finding[]; skipped: { id: string; text: string }[] }): string[] {
+  return [
+    ...(v.suggested.length ? [`Suggested ${plural(v.suggested.length, 'finding')} for review (vg review):`, ...v.suggested.map(f => '  ' + findingLine(f))] : []),
+    ...v.skipped.map(s => `Skipped, already recorded as ${s.id}: ${s.text}`),
+  ];
+}
+
 const STATUSES: FindingStatus[] = ['active', 'superseded', 'retracted', 'contradicted'];
 
 function usage(): string {
@@ -33,7 +47,7 @@ function version(): string {
 const tilde = (p: string) => (p === homedir() || p.startsWith(homedir() + '/') ? '~' + p.slice(homedir().length) : p);
 
 function findingLine(f: Finding): string {
-  const marks = [f.type ?? 'untyped', f.status !== 'active' ? f.status : '', f.pinned ? 'pinned' : '', f.review ? 'review' : ''].filter(Boolean);
+  const marks = [f.type ?? 'untyped', f.status !== 'active' ? f.status : '', f.pinned ? 'pinned' : '', f.suggested ? 'suggested' : f.review ? 'review' : ''].filter(Boolean);
   const tone = f.status === 'active' ? (f.pinned ? 'verdigris' : 'muted') : f.status === 'contradicted' ? 'danger' : 'muted';
   return `${paint(f.id, 'muted')}  ${f.created}  ${paint(marks.join(', '), tone)}  ${f.text}`;
 }
@@ -170,7 +184,7 @@ async function main() {
       if (values.list) { count(0); return show(listClients(), describeClients); }
       count(1);
       const { runChanges, describeInit } = await import('./init.ts');
-      const plan = planInstall(first!, values.scope, !!values.rules);
+      const plan = planInstall(first!, values.scope, !!values.rules, !!values.capture);
       const report = { ...(await runChanges(store, plan.changes, !!values.apply)), notes: plan.notes };
       const result = { client: plan.client.id, scope: plan.scope, ...report };
       console.log(json ? JSON.stringify(result) : `${plan.client.name}, ${plan.scope} scope\n` + describeInit(report));
@@ -319,6 +333,11 @@ async function main() {
     case 'retract': count(3); store.retract(first, second, third); return done(`Retracted ${second}.`, { id: second });
     case 'contradict': count(4); store.contradict(first, second, third, args[3]!); return done(`${second} and ${third} are marked in conflict.`, { id: second });
 
+    case 'suggest': {
+      count(2);
+      const result = store.suggestFindings([{ ...suggestion(second), ...(values.type ? { type: findingType(values.type) ?? undefined } : {}), project: first }], { source: values.source ?? 'cli' });
+      return show(result, v => suggestedLines(v).join('\n'));
+    }
     case 'review': {
       if (sub('approve') || sub('reject')) {
         count(3, sub('reject') ? 4 : 3);
@@ -359,7 +378,11 @@ async function main() {
     }
     case 'session':
       if (sub('start')) { count(1, 2); return show(store.startSession(args[1]), v => `Started ${v.session.id}.` + (v.prior?.summary ? `\nLast time: ${v.prior.summary}` : '')); }
-      if (sub('end')) { count(3); store.endSession(second, third); return done(`Closed ${second}.`, { id: second }); }
+      if (sub('end')) {
+        count(3);
+        const result = store.endSession(second, third, (values.suggest ?? []).map(suggestion));
+        return show(result, v => [`Closed ${second}.`, ...suggestedLines(v)].join('\n'));
+      }
       if (sub('list')) {
         count(1);
         const rows = store.listSessions().filter(s => !values.project || s.project === values.project);

@@ -36,6 +36,7 @@ Use `vg` or `verdigris` from a shell. Quote prose containing spaces. Uppercase w
 | [`vg supersede`](#vg-supersede) | Mark a finding replaced by a newer one. |
 | [`vg retract`](#vg-retract) | Withdraw a finding. |
 | [`vg contradict`](#vg-contradict) | Mark two findings in conflict. |
+| [`vg suggest`](#vg-suggest) | Suggest a finding: it waits in the review queue until approved. |
 | [`vg review`](#vg-review) | List findings waiting for review. |
 | [`vg review approve`](#vg-review-approve) | Keep it; a contradicted finding wins its conflict. |
 | [`vg review reject`](#vg-review-reject) | Retract it. |
@@ -48,7 +49,7 @@ Use `vg` or `verdigris` from a shell. Quote prose containing spaces. Uppercase w
 | [`vg tasks move`](#vg-tasks-move) | Move a task to a position, counting from 1. |
 | [`vg tasks remove`](#vg-tasks-remove) | Move a task to the trash. |
 | [`vg session start`](#vg-session-start) | Start a session and print the prior summary. |
-| [`vg session end`](#vg-session-end) | Close a session with a summary. |
+| [`vg session end`](#vg-session-end) | Close a session with a summary, optionally suggesting findings for review. |
 | [`vg session list`](#vg-session-list) | List sessions, newest first. |
 | [`vg trash`](#vg-trash) | List removed items. |
 | [`vg trash restore`](#vg-trash-restore) | Put a removed item back. |
@@ -103,6 +104,8 @@ Every command accepts `--json` and `--help`. The options a command takes are lis
 | `--dry-run` | Report what would happen without committing, merging or pushing. |
 | `--list` | List the clients vg install knows. |
 | `--rules` | Also add a short instructions snippet to the client's rules file. |
+| `--suggest` | A finding to suggest for review, as TEXT or "[type] TEXT". Repeat it for several. Suggestions stay out of search until approved. |
+| `--capture` | Also add a stop hook that asks the agent, once per session, to suggest findings for review. Claude Code only. |
 <!-- /generated:cli-options -->
 
 ## Importing Markdown notes
@@ -178,7 +181,7 @@ With `--json`, a failure prints one object on standard error. For example, `vg f
   "error": {
     "code": "not_found",
     "exit": 3,
-    "message": "Finding fa6285653 not found in billing."
+    "message": "Finding fa2a3d5fe not found in billing."
   }
 }
 ```
@@ -233,7 +236,7 @@ Output of `vg init --json`:
 ### vg install
 
 ```text
-vg install CLIENT [--scope project|user] [--rules] [--apply] | --list
+vg install CLIENT [--scope project|user] [--rules] [--capture] [--apply] | --list
 ```
 
 Add the MCP server, and hooks where supported, to an agent; previews unless --apply.
@@ -242,6 +245,7 @@ Add the MCP server, and hooks where supported, to an agent; previews unless --ap
 |---|---|
 | `--scope project\|user` | Where to install: project (the current folder) or user (your home folder). |
 | `--rules` | Also add a short instructions snippet to the client's rules file. |
+| `--capture` | Also add a stop hook that asks the agent, once per session, to suggest findings for review. Claude Code only. |
 | `--apply` | Write the previewed changes. Without it the command only reports what it would do. |
 | `--list` | List the clients vg install knows. |
 
@@ -307,26 +311,26 @@ Output of `vg status --json`:
   "projects": 1,
   "archived": 0,
   "findings": {
-    "total": 6,
+    "total": 8,
     "byStatus": {
-      "active": 2,
+      "active": 4,
       "superseded": 0,
       "retracted": 2,
       "contradicted": 2
     },
     "byType": {
       "decision": 3,
-      "pitfall": 0,
+      "pitfall": 1,
       "pattern": 1,
       "bug": 0,
       "workaround": 0,
-      "context": 1,
+      "context": 2,
       "untyped": 1
     },
     "pinned": 0,
-    "review": 0,
+    "review": 2,
     "byAge": {
-      "fresh": 6,
+      "fresh": 8,
       "recent": 0,
       "weathering": 0,
       "settled": 0
@@ -360,26 +364,26 @@ Output of `vg stats --json`:
   "projects": 1,
   "archived": 0,
   "findings": {
-    "total": 6,
+    "total": 8,
     "byStatus": {
-      "active": 2,
+      "active": 4,
       "superseded": 0,
       "retracted": 2,
       "contradicted": 2
     },
     "byType": {
       "decision": 3,
-      "pitfall": 0,
+      "pitfall": 1,
       "pattern": 1,
       "bug": 0,
       "workaround": 0,
-      "context": 1,
+      "context": 2,
       "untyped": 1
     },
     "pinned": 0,
-    "review": 0,
+    "review": 2,
     "byAge": {
-      "fresh": 6,
+      "fresh": 8,
       "recent": 0,
       "weathering": 0,
       "settled": 0
@@ -541,9 +545,9 @@ Output of `vg project show billing --json`:
 {
   "name": "billing",
   "summary": "Invoice reconciliation\n",
-  "findings": 4,
+  "findings": 6,
   "pinned": 0,
-  "review": 2,
+  "review": 4,
   "openTasks": 1,
   "doneTasks": 0
 }
@@ -635,11 +639,11 @@ Output of `vg project delete billing-trial --yes --json`:
 {
   "ok": true,
   "trash": {
-    "id": "x240a4237",
+    "id": "x96a610ae",
     "kind": "project",
     "project": "billing-trial",
-    "label": "billing-trial (6 findings)",
-    "removed": "2026-03-04T09:30:41.000Z"
+    "label": "billing-trial (8 findings)",
+    "removed": "2026-03-04T09:30:42.000Z"
   }
 }
 ```
@@ -683,7 +687,7 @@ Output of `vg project import billing.json --as billing-copy --json`:
 ```json
 {
   "project": "billing-copy",
-  "findings": 6,
+  "findings": 8,
   "tasks": 1,
   "skipped": 0
 }
@@ -899,17 +903,17 @@ vg finding remove PROJECT ID
 
 Move a finding to the trash.
 
-Output of `vg finding remove billing f839104bf --json`:
+Output of `vg finding remove billing fa6285653 --json`:
 
 ```json
 {
   "ok": true,
   "trash": {
-    "id": "x5e4a4501",
+    "id": "xae010e6f",
     "kind": "finding",
     "project": "billing",
     "label": "Draft note to discard",
-    "removed": "2026-03-04T09:30:47.000Z"
+    "removed": "2026-03-04T09:30:48.000Z"
   }
 }
 ```
@@ -962,6 +966,40 @@ Output of `vg contradict billing f625e0f64 fe4ab4e3b "Two schedules cannot both 
 {
   "ok": true,
   "id": "f625e0f64"
+}
+```
+
+### vg suggest
+
+```text
+vg suggest PROJECT TEXT [--type TYPE] [--source LABEL]
+```
+
+Suggest a finding: it waits in the review queue until approved.
+
+| Option | Meaning |
+|---|---|
+| `--type TYPE` | Finding type: decision, pitfall, pattern, bug, workaround or context. |
+| `--source LABEL` | Where the finding came from, stored with it. Defaults to cli. |
+
+Output of `vg suggest billing "Statements close on the 25th" --type context --json`:
+
+```json
+{
+  "suggested": [
+    {
+      "id": "f07de662a",
+      "project": "billing",
+      "text": "Statements close on the 25th",
+      "status": "active",
+      "created": "2026-03-04",
+      "type": "context",
+      "source": "cli",
+      "review": true,
+      "suggested": true
+    }
+  ],
+  "skipped": []
 }
 ```
 
@@ -1205,17 +1243,17 @@ vg tasks remove PROJECT ID
 
 Move a task to the trash.
 
-Output of `vg tasks remove billing tef46a230 --json`:
+Output of `vg tasks remove billing t7f7ef9c9 --json`:
 
 ```json
 {
   "ok": true,
   "trash": {
-    "id": "x96a610ae",
+    "id": "x5e4a4501",
     "kind": "task",
     "project": "billing",
     "label": "Temporary task",
-    "removed": "2026-03-04T09:30:43.000Z"
+    "removed": "2026-03-04T09:30:44.000Z"
   }
 }
 ```
@@ -1243,17 +1281,34 @@ Output of `vg session start billing --json`:
 ### vg session end
 
 ```text
-vg session end ID SUMMARY
+vg session end ID SUMMARY [--suggest TEXT]...
 ```
 
-Close a session with a summary.
+Close a session with a summary, optionally suggesting findings for review.
 
-Output of `vg session end s13d28fed "Reconciliation schedule settled; runbook next." --json`:
+| Option | Meaning |
+|---|---|
+| `--suggest TEXT` | A finding to suggest for review, as TEXT or "[type] TEXT". Repeat it for several. Suggestions stay out of search until approved. |
+
+Output of `vg session end s13d28fed "Reconciliation schedule settled; runbook next." --suggest "[pitfall] Settlement files can arrive twice at month end" --json`:
 
 ```json
 {
-  "ok": true,
-  "id": "s13d28fed"
+  "id": "s13d28fed",
+  "suggested": [
+    {
+      "id": "f0c079a15",
+      "project": "billing",
+      "text": "Settlement files can arrive twice at month end",
+      "status": "active",
+      "created": "2026-03-04",
+      "type": "pitfall",
+      "source": "session:s13d28fed",
+      "review": true,
+      "suggested": true
+    }
+  ],
+  "skipped": []
 }
 ```
 
@@ -1296,18 +1351,18 @@ Output of `vg trash --json`:
 ```json
 [
   {
-    "id": "x96a610ae",
+    "id": "x5e4a4501",
     "kind": "task",
     "project": "billing",
     "label": "Temporary task",
-    "removed": "2026-03-04T09:30:43.000Z"
+    "removed": "2026-03-04T09:30:44.000Z"
   },
   {
-    "id": "x240a4237",
+    "id": "x96a610ae",
     "kind": "project",
     "project": "billing-trial",
-    "label": "billing-trial (6 findings)",
-    "removed": "2026-03-04T09:30:41.000Z"
+    "label": "billing-trial (8 findings)",
+    "removed": "2026-03-04T09:30:42.000Z"
   }
 ]
 ```
@@ -1320,17 +1375,17 @@ vg trash restore ID
 
 Put a removed item back.
 
-Output of `vg trash restore x96a610ae --json`:
+Output of `vg trash restore x5e4a4501 --json`:
 
 ```json
 {
   "ok": true,
   "restored": {
-    "id": "x96a610ae",
+    "id": "x5e4a4501",
     "kind": "task",
     "project": "billing",
     "label": "Temporary task",
-    "removed": "2026-03-04T09:30:43.000Z"
+    "removed": "2026-03-04T09:30:44.000Z"
   }
 }
 ```

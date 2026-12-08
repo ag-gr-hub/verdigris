@@ -894,7 +894,7 @@ button.row-text {
 button.row-text:hover { color: var(--accent-text); }
 .badge.pinned { --c: var(--accent); }
 .badge.pinned .icon { width: 11px; height: 11px; }
-.badge.review, .reason-low-confidence, .reason-flagged { --c: var(--copper); }
+.badge.review, .reason-suggested, .reason-low-confidence, .reason-flagged { --c: var(--copper); }
 .reason-contradicted { --c: var(--warn); }
 .meta-note { font-size: var(--fs-xs); color: var(--text-3); }
 

@@ -288,6 +288,20 @@ const routes: Route[] = [
     },
   },
   {
+    // Findings for review: they stay out of search until approved.
+    method: 'POST', pattern: ['suggestions'], handler: (s, _p, _q, body) => {
+      const b = obj(body);
+      const project = projectName(str(b, 'project', true), true)!;
+      if (!Array.isArray(b.suggestions)) bad('suggestions must be a list of {text, type?}');
+      const list = (b.suggestions as unknown[]).map((x, i) => {
+        if (!x || typeof x !== 'object' || Array.isArray(x)) bad(`suggestion ${i + 1} must be an object`);
+        const o = x as Record<string, unknown>;
+        return { text: str(o, 'text', true), type: findingType(o.type) };
+      });
+      return ok(s.suggestFindings(list, { project, source: 'web' }), 201);
+    },
+  },
+  {
     method: 'PATCH', pattern: ['findings', ':project', ':id'], handler: (s, [project, id], _q, body) => {
       const b = obj(body);
       const patch: { text?: string; type?: FindingType | null } = {};

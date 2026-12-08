@@ -73,6 +73,7 @@ The route list is generated from the server's own routing table, so it is comple
 | POST | `/api/review/:project/:id` | Settle a review. Body: `{decision: "approve"|"reject", reason?}`. |
 | GET | `/api/sessions` | Sessions, newest first. `?project=` and `?limit=` (default 100, at most 1000). |
 | GET | `/api/stats` | Counts by status, type and age. |
+| POST | `/api/suggestions` | Suggest findings for review. Body: `{project, suggestions: [{text, type?}]}`, up to 20. They wait in the review queue and stay out of search until approved. 201 with `{suggested, skipped}`; duplicates of existing findings are skipped. |
 | GET | `/api/tasks` | Tasks. `?project=` limits them to one project. |
 | POST | `/api/tasks` | Add a task. Body: `{project, text}`. |
 | PATCH | `/api/tasks/:project/:id` | Change text and/or done. Body: `{text?, done?}`. |
