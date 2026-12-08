@@ -31,7 +31,7 @@ test('every Markdown page in docs is in the navigation', () => {
   const walk = (d: string): string[] => readdirSync(join(root, d), { withFileTypes: true })
     .flatMap(e => e.isDirectory() ? walk(join(d, e.name)) : e.name.endsWith('.md') ? [join(d, e.name)] : []);
   const listed = new Set(NAV.flatMap(([, items]: [string, string[][]]) => items.map(([src]) => src)));
-  const missing = walk('docs').map(f => relative(root, join(root, f))).filter(f => !listed.has(f));
+  const missing = walk('docs').map(f => relative(root, join(root, f)).replaceAll('\\', '/')).filter(f => !listed.has(f));
   assert.deepEqual(missing, []);
 });
 

@@ -1,7 +1,7 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, realpathSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { planChanges } from '../src/cli/init.ts';
@@ -12,7 +12,7 @@ import { planInstall } from '../src/cli/clients.ts';
 // real home directory.
 const main = resolve(import.meta.dirname, '../src/cli/main.ts');
 const fixtures = resolve(import.meta.dirname, 'fixtures/agents');
-const work = mkdtempSync(join(tmpdir(), 'vg-install-'));
+const work = realpathSync(mkdtempSync(join(tmpdir(), 'vg-install-')));
 after(() => rmSync(work, { recursive: true, force: true }));
 writeFileSync(join(work, 'gitconfig'), '[user]\n name = Install Tester\n email = install@example.test\n');
 const env: Record<string, string | undefined> = { ...process.env, GIT_CONFIG_GLOBAL: join(work, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1', NODE_NO_WARNINGS: '1', NO_COLOR: '1', VERDIGRIS_HOME: join(work, 'store') };
@@ -28,14 +28,14 @@ function fresh() {
   return { home, project };
 }
 function vg(args: string[], cwd: string, home: string, extra: Record<string, string> = {}) {
-  return spawnSync(process.execPath, ['--experimental-strip-types', main, ...args], { cwd, env: { ...env, HOME: home, ...extra }, encoding: 'utf8' });
+  return spawnSync(process.execPath, ['--experimental-strip-types', main, ...args], { cwd, env: { ...env, HOME: home, USERPROFILE: home, ...extra }, encoding: 'utf8' });
 }
 function seed(from: string, to: string) {
   mkdirSync(dirname(to), { recursive: true });
   cpSync(join(fixtures, from), to);
 }
 const readJson = (p: string) => JSON.parse(readFileSync(p, 'utf8'));
-const files = (dir: string): string[] => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name).slice(dir.length + 1)).sort();
+const files = (dir: string): string[] => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name).slice(dir.length + 1).replaceAll('\\', '/')).sort();
 const commands = (groups: { hooks: { command: string }[] }[]) => groups.flatMap((g) => g.hooks.map((h) => h.command));
 
 interface Case {

@@ -4,7 +4,7 @@
 // under --experimental-strip-types; tsc rewrites them to '.js' when it builds.
 
 import {
-  accessSync, chmodSync, constants, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync,
+  accessSync, chmodSync, constants, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -20,7 +20,7 @@ import {
 import {
   ARCHIVE_DIR, CONFIG_FILE, FINDINGS_FILE, INDEX_FILE, SESSIONS_DIR, STORE_GITIGNORE_LINES, SUMMARY_FILE, TASKS_FILE, TRASH_DIR,
 } from './layout.ts';
-import { joinLines, readText, realOrNearest, splitLines, withLock, writeFileAtomic, type Lines } from './files.ts';
+import { joinLines, renameWithRetry, readText, realOrNearest, splitLines, withLock, writeFileAtomic, type Lines } from './files.ts';
 import {
   DATE_HEADING, formatFindingLine, formatTaskLine, insertUnderDate, parseFindings, parseTasks,
   type Meta, type ParsedFinding, type ParsedTask,
@@ -77,7 +77,9 @@ export class VerdigrisStore implements Store {
 
   private projectDir(project: string): string {
     checkProject(project);
-    return this.inStore(join(this.root, project));
+    const path = this.inStore(join(this.root, project));
+    if ((process.platform === 'win32' || process.platform === 'darwin') && existsSync(path)) this.checkProjectSpelling(project);
+    return path;
   }
 
   private projectFile(project: string, file: string): string {
@@ -105,10 +107,18 @@ export class VerdigrisStore implements Store {
     });
   }
 
+  private checkProjectSpelling(project: string): void {
+    const names = this.listProjects();
+    if (!names.includes(project) && names.some(name => name.toLowerCase() === project.toLowerCase())) {
+      throw new VerdigrisError('CONFLICT', `a project with different capitalization already exists: ${project}`);
+    }
+  }
+
   // Creates the directory only; files are created under their own lock by the writer.
   private ensureProjectDir(project: string): string {
     const dir = this.projectDir(project);
     this.ensureRoot();
+    this.checkProjectSpelling(project);
     mkdirSync(dir, { recursive: true });
     return dir;
   }
@@ -532,8 +542,9 @@ export class VerdigrisStore implements Store {
     this.requireProject(from);
     checkProject(to);
     if (from === to) return;
+    this.checkProjectSpelling(to);
     if (this.hasProject(to) || existsSync(join(this.root, to))) throw new VerdigrisError('CONFLICT', `a project named ${to} already exists`);
-    renameSync(this.projectDir(from), this.projectDir(to));
+    renameWithRetry(this.projectDir(from), this.projectDir(to));
     this.retitle(this.projectDir(to), from, to);
     for (const rec of this.listSessions()) {
       if (rec.project !== from) continue;
@@ -554,14 +565,15 @@ export class VerdigrisStore implements Store {
     const target = this.archiveDir(name);
     if (existsSync(target)) throw new VerdigrisError('CONFLICT', `an archived project named ${name} already exists`);
     mkdirSync(dirname(target), { recursive: true });
-    renameSync(this.projectDir(name), target);
+    renameWithRetry(this.projectDir(name), target);
   }
 
   unarchiveProject(name: string): void {
     const source = this.archiveDir(name);
     if (!existsSync(source)) throw new VerdigrisError('NOT_FOUND', `no archived project named ${name}`);
+    this.checkProjectSpelling(name);
     if (this.hasProject(name) || existsSync(join(this.root, name))) throw new VerdigrisError('CONFLICT', `a project named ${name} already exists`);
-    renameSync(source, this.projectDir(name));
+    renameWithRetry(source, this.projectDir(name));
   }
 
   // Moves the whole project to the trash, from where restoreTrash brings it back.
@@ -571,7 +583,7 @@ export class VerdigrisStore implements Store {
     const entry = this.newTrash('project', name, `${name} (${findings} ${findings === 1 ? 'finding' : 'findings'})`);
     const dir = this.trashPath(entry.id);
     mkdirSync(dir, { recursive: true });
-    renameSync(this.projectDir(name), join(dir, 'files'));
+    renameWithRetry(this.projectDir(name), join(dir, 'files'));
     this.writeTrash({ ...entry });
     return entry;
   }
@@ -809,10 +821,11 @@ export class VerdigrisStore implements Store {
     const rec = this.readTrash(id);
     const { kind, project, label, removed } = rec;
     if (kind === 'project') {
+      this.checkProjectSpelling(project);
       if (this.hasProject(project) || existsSync(join(this.root, project))) {
         throw new VerdigrisError('CONFLICT', `a project named ${project} already exists`);
       }
-      renameSync(join(this.trashPath(id), 'files'), this.projectDir(project));
+      renameWithRetry(join(this.trashPath(id), 'files'), this.projectDir(project));
     } else if (kind === 'finding') {
       this.requireProject(project);
       const f = rec.finding!;
@@ -1073,10 +1086,10 @@ export class VerdigrisStore implements Store {
           linkSync(fPath, backup);
         }
         if (existsSync(tPath)) chmodSync(nextTasks, statSync(tPath).mode & 0o7777);
-        renameSync(nextFindings, fPath);
-        try { renameSync(nextTasks, tPath); }
+        renameWithRetry(nextFindings, fPath);
+        try { renameWithRetry(nextTasks, tPath); }
         catch (error) {
-          if (previous !== undefined) renameSync(backup, fPath);
+          if (previous !== undefined) renameWithRetry(backup, fPath);
           else unlinkSync(fPath);
           throw error;
         }
@@ -1084,6 +1097,7 @@ export class VerdigrisStore implements Store {
       return { project, findings: fAdded, tasks: tAdded, skipped };
     };
     return withLock(join(this.root, '.import-' + project), () => {
+      this.checkProjectSpelling(project);
       if (this.hasProject(project)) {
         if (!opts.merge) throw new VerdigrisError('CONFLICT', `a project named ${project} already exists; import with merge or under another name`);
         const f = this.findingsPath(project), t = this.tasksPath(project);
@@ -1094,7 +1108,7 @@ export class VerdigrisStore implements Store {
         const result = apply(join(stage, FINDINGS_FILE), join(stage, TASKS_FILE));
         const body = summary.trim() ? summary : '# ' + project;
         writeFileAtomic(join(stage, SUMMARY_FILE), body.endsWith('\n') ? body : body + '\n');
-        renameSync(stage, dir);
+        renameWithRetry(stage, dir);
         return result;
       } finally { rmSync(stage, { recursive: true, force: true }); }
     });

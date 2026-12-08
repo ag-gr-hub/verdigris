@@ -25,6 +25,17 @@ export function realOrNearest(p: string): string {
   }
 }
 
+// Windows can temporarily deny replacement while another process is closing a handle.
+export function renameWithRetry(from: string, to: string): void {
+  for (let attempt = 0; ; attempt++) {
+    try { renameSync(from, to); return; } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (process.platform !== 'win32' || attempt >= 5 || !['EACCES', 'EPERM', 'EBUSY'].includes(code ?? '')) throw error;
+      Atomics.wait(sleeper, 0, 0, 10 * (attempt + 1));
+    }
+  }
+}
+
 export function writeFileAtomic(path: string, data: string): void {
   mkdirSync(dirname(path), { recursive: true });
   let mode: number | undefined;
@@ -33,7 +44,7 @@ export function writeFileAtomic(path: string, data: string): void {
   try {
     writeFileSync(tmp, data);
     if (mode !== undefined) chmodSync(tmp, mode);
-    renameSync(tmp, path);
+    renameWithRetry(tmp, path);
   } catch (e) {
     try { unlinkSync(tmp); } catch { /* already gone */ }
     throw e;
@@ -82,7 +93,7 @@ export function withLock<T>(path: string, fn: () => T, opts: LockOptions = {}): 
           if (readFileSync(lock, 'utf8') === held) unlinkSync(lock);
           continue;
         }
-      } catch { continue; }
+      } catch { /* A lock may disappear or be temporarily unreadable. Retry within the deadline. */ }
       if (Date.now() > deadline) throw new VerdigrisError('LOCKED', `${basename(path)} is locked by another writer, try again`);
       Atomics.wait(sleeper, 0, 0, 10);
     }

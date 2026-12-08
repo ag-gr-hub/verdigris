@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  openStore, parseFindings, parseTasks, sanitizeQuery, decayFactor, VerdigrisError,
+  openStore, validProjectName, parseFindings, parseTasks, sanitizeQuery, decayFactor, VerdigrisError,
 } from '../src/core/store.ts';
 
 const cleanups: (() => void)[] = [];
@@ -21,9 +21,9 @@ const fixed = (iso: string) => () => new Date(`${iso}T12:00:00`);
 
 test('openStore honours VERDIGRIS_HOME', () => {
   const prev = process.env.VERDIGRIS_HOME;
-  process.env.VERDIGRIS_HOME = '/tmp/vg-env-check';
+  process.env.VERDIGRIS_HOME = join(tmpdir(), 'vg-env-check');
   try {
-    assert.equal(openStore().root, '/tmp/vg-env-check');
+    assert.equal(openStore().root, join(tmpdir(), 'vg-env-check'));
   } finally {
     if (prev === undefined) delete process.env.VERDIGRIS_HOME; else process.env.VERDIGRIS_HOME = prev;
   }
@@ -33,6 +33,7 @@ test('projects: create, list, reject bad names', () => {
   const t = tempStore();
   t.store.addProject('alpha', '# Alpha\n\nA web app.');
   t.store.addProject('beta');
+  assert.throws(() => t.store.addProject('ALPHA'), /capitalization/);
   assert.deepEqual(t.store.listProjects(), ['alpha', 'beta']);
   assert.match(readFileSync(join(t.root, 'alpha', 'summary.md'), 'utf8'), /A web app/);
   assert.ok(existsSync(join(t.root, 'alpha', 'FINDINGS.md')));
@@ -260,4 +261,9 @@ test('store .gitignore is completed, not replaced', () => {
   assert.equal(gi[0], 'personal-notes/');
   for (const l of ['.index.db', '.index.db-*', '*.lock', '.sessions/*.lock', '*.tmp']) assert.ok(gi.includes(l), l);
   assert.equal(gi.filter((l) => l === '.index.db').length, 1);
+});
+
+test('Windows project names cannot alias devices or a directory without its trailing dot', () => {
+  for (const name of ['NUL', 'CoM1.txt', 'demo.']) assert.equal(validProjectName(name, 'win32'), false);
+  assert.equal(validProjectName('console', 'win32'), true);
 });

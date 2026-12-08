@@ -1,7 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -9,15 +9,15 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
 const repo = resolve(import.meta.dirname, '..');
 const build = mkdtempSync(join(tmpdir(), 'verdigris-build-'));
-const work = mkdtempSync(join(tmpdir(), 'verdigris-cap-'));
+const work = realpathSync(mkdtempSync(join(tmpdir(), 'verdigris-cap-')));
 const root = join(work, 'memory');
 const home = join(work, 'home');
 mkdirSync(home);
-symlinkSync(join(repo, 'node_modules'), join(build, 'node_modules'), 'dir');
+symlinkSync(join(repo, 'node_modules'), join(build, 'node_modules'), 'junction');
 writeFileSync(join(build, 'package.json'), '{"type":"module","version":"9.8.7"}');
-const env = { ...process.env, HOME: home, VERDIGRIS_HOME: root, NODE_NO_WARNINGS: '1', NO_COLOR: '1' };
+const env = { ...process.env, HOME: home, USERPROFILE: home, VERDIGRIS_HOME: root, NODE_NO_WARNINGS: '1', NO_COLOR: '1' };
 const bin = join(build, 'dist/cli/main.js');
-before(() => execFileSync(join(repo, 'node_modules/.bin/tsc'), ['--outDir', join(build, 'dist')], { cwd: repo }));
+before(() => execFileSync(process.execPath, [join(repo, 'node_modules/typescript/bin/tsc'), '--outDir', join(build, 'dist')], { cwd: repo }));
 after(() => { for (const path of [work, build]) rmSync(path, { recursive: true, force: true }); });
 
 function exec(args: string[], input = '') {
@@ -170,7 +170,7 @@ test('help, completions, version, usage errors and messages without paths', () =
 
 test('MCP exposes the full surface', async () => {
   const client = new Client({ name: 'capabilities-test', version: '1' });
-  const transport = new StdioClientTransport({ command: process.execPath, args: [bin, 'mcp'], env: { HOME: home, VERDIGRIS_HOME: root, NODE_NO_WARNINGS: '1' } });
+  const transport = new StdioClientTransport({ command: process.execPath, args: [bin, 'mcp'], env: { HOME: home, USERPROFILE: home, VERDIGRIS_HOME: root, NODE_NO_WARNINGS: '1' } });
   const call = async (name: string, args: Record<string, unknown> = {}) => {
     const r = await client.callTool({ name, arguments: args }) as { isError?: boolean; content: { text: string }[] };
     return { error: r.isError === true, value: r.isError ? r.content[0]!.text : JSON.parse(r.content[0]!.text) };
@@ -223,7 +223,7 @@ test('install claude previews, then merges MCP and hooks into project or user fi
   assert.equal(preview.applied, false);
   assert.deepEqual(preview.files.map((f: { path: string; state: string }) => [f.path.slice(project.length + 1), f.state]),
     [['.mcp.json', 'preview'], [join('.claude', 'settings.json'), 'preview']]);
-  assert.equal(spawnSync('ls', ['-A', project], { encoding: 'utf8' }).stdout, '', 'preview writes nothing');
+  assert.deepEqual(readdirSync(project), [], 'preview writes nothing');
 
   assert.equal(vg(['install', 'claude', '--apply']).status, 0);
   const settings = JSON.parse(readFileSync(join(project, '.claude', 'settings.json'), 'utf8'));

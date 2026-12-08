@@ -149,7 +149,7 @@ test('sync preview leaves upstream configuration untouched', () => {
   assert.equal(readFileSync(join(local, '.git/config'), 'utf8'), config);
 });
 
-test('failed stage reads and suspicious union output restore the local checkout', () => {
+test('failed stage reads and suspicious union output restore the local checkout', { skip: process.platform === 'win32' && 'requires a POSIX executable shim' }, () => {
   const source = mkdtempSync(join(base, 'guard-'));
   gitInit(source);
   const content = 'shared release details\n'.repeat(50);

@@ -11,12 +11,12 @@ test('prompt hook precision', async t => {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const repo = resolve(import.meta.dirname, '..');
   const build = join(dir, 'build');
-  execFileSync(join(repo, 'node_modules/.bin/tsc'), ['--outDir', build], { cwd: repo });
+  execFileSync(process.execPath, [join(repo, 'node_modules/typescript/bin/tsc'), '--outDir', build], { cwd: repo });
   const root = join(dir, 'memory');
   function promptContext(project: string, prompt: string): string {
     const output = execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(build, 'cli/main.js'), 'hook', 'prompt'], {
       input: JSON.stringify({ prompt, cwd: join(dir, project) }), encoding: 'utf8',
-      env: { ...process.env, HOME: dir, VERDIGRIS_HOME: root },
+      env: { ...process.env, HOME: dir, USERPROFILE: dir, VERDIGRIS_HOME: root },
     });
     return output && JSON.parse(output).hookSpecificOutput.additionalContext;
   }
@@ -61,14 +61,16 @@ test('hooks reply in the event name the host sent', async t => {
   const root = join(dir, 'memory');
   const store = openStore(root);
   store.addFinding('billing', 'The settlement batch runs nightly at two.');
+  store.addFinding('other', 'The settlement batch must stay private.');
   store.close();
   const main = resolve(import.meta.dirname, '../src/cli/main.ts');
-  const ask = (event?: string) => JSON.parse(execFileSync(process.execPath, ['--no-warnings', '--experimental-strip-types', main, 'hook', 'prompt'], {
-    input: JSON.stringify({ cwd: join(dir, 'billing'), prompt: 'when does the settlement batch run', ...(event === undefined ? {} : { hook_event_name: event }) }),
-    encoding: 'utf8', env: { ...process.env, HOME: dir, VERDIGRIS_HOME: root },
+  const ask = (event?: string, cwd = join(dir, 'billing')) => JSON.parse(execFileSync(process.execPath, ['--no-warnings', '--experimental-strip-types', main, 'hook', 'prompt'], {
+    input: JSON.stringify({ cwd, prompt: 'when does the settlement batch run', ...(event === undefined ? {} : { hook_event_name: event }) }),
+    encoding: 'utf8', env: { ...process.env, HOME: dir, USERPROFILE: dir, VERDIGRIS_HOME: root },
   })).hookSpecificOutput;
   assert.equal(ask('BeforeAgent').hookEventName, 'BeforeAgent');
   assert.match(ask('BeforeAgent').additionalContext, /settlement batch/);
+  assert.doesNotMatch(ask(undefined, String.raw`C:\work space\billing`).additionalContext, /other:/);
   assert.equal(ask().hookEventName, 'UserPromptSubmit');
   assert.equal(ask('not a name!').hookEventName, 'UserPromptSubmit');
 });

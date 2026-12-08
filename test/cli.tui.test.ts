@@ -96,7 +96,7 @@ test('vg tui refuses to run without a terminal', async () => {
   const home = mkdtempSync(join(tmpdir(), 'vg-tui-cli-'));
   cleanups.push(() => rmSync(home, { recursive: true, force: true }));
   const r = spawnSync(process.execPath, ['--no-warnings', '--experimental-strip-types', join(import.meta.dirname, '../src/cli/main.ts'), 'tui'], {
-    env: { ...process.env, VERDIGRIS_HOME: home, NO_COLOR: '1' }, encoding: 'utf8', input: '',
+    env: { ...process.env, VERDIGRIS_HOME: home, USERPROFILE: home, NO_COLOR: '1' }, encoding: 'utf8', input: '',
   });
   assert.equal(r.status, 2);
   assert.match(r.stderr, /needs an interactive terminal/);

@@ -12,7 +12,7 @@
 
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, posix, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { escape, inlineText, renderMarkdown } from './site/markdown.mjs';
 import { checkSite } from './site/check.mjs';
 
@@ -351,7 +351,7 @@ const slugOf = t => t.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').replace(/
 
 // ---------- command line ----------
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const i = process.argv.indexOf('--out');
   const out = i > 0 ? process.argv[i + 1] : join(ROOT, 'site');
   const started = Date.now();

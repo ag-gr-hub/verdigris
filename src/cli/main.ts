@@ -2,6 +2,7 @@
 import { ERROR_NAMES, EXIT, SurfaceError, describeError } from './errors.ts';
 import { parseArgs } from 'node:util';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { sep } from 'node:path';
 import { homedir } from 'node:os';
 import { findingTypes, loadStore } from './store.ts';
 import { banner, paint } from './style.ts';
@@ -30,7 +31,7 @@ function version(): string {
   try { return JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version; } catch { return 'unknown'; }
 }
 
-const tilde = (p: string) => (p === homedir() || p.startsWith(homedir() + '/') ? '~' + p.slice(homedir().length) : p);
+const tilde = (p: string) => (p === homedir() || p.startsWith(homedir() + sep) ? '~' + p.slice(homedir().length) : p);
 
 function findingLine(f: Finding): string {
   const marks = [f.type ?? 'untyped', f.status !== 'active' ? f.status : '', f.pinned ? 'pinned' : '', f.review ? 'review' : ''].filter(Boolean);

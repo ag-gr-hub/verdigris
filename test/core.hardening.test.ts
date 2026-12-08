@@ -35,7 +35,7 @@ test('a project that is a symlink out of the store is refused for reads and writ
   store.addProject('inside');
   const outside = tempDir('vg-outside-');
   writeFileSync(join(outside, 'FINDINGS.md'), '# x\n\n## 2026-01-01\n\n- secret outside the store\n');
-  symlinkSync(outside, join(root, 'evil'));
+  symlinkSync(outside, join(root, 'evil'), 'junction');
 
   assert.throws(() => store.getFindings('evil'), invalid('INVALID'));
   assert.throws(() => store.addFinding('evil', 'write through link'), invalid('INVALID'));
@@ -60,7 +60,7 @@ test('a project that is a symlink out of the store is refused for reads and writ
 test('a store root reached through a symlink still works', () => {
   const real = tempDir();
   const link = join(tempDir(), 'link');
-  symlinkSync(real, link);
+  symlinkSync(real, link, 'junction');
   const store = openStore(link);
   cleanups.unshift(() => store.close());
   store.addFinding('app', 'through the root link');
@@ -68,7 +68,7 @@ test('a store root reached through a symlink still works', () => {
 });
 
 // (2)
-test('atomic writes keep the existing file mode', () => {
+test('atomic writes keep the existing file mode', { skip: process.platform === 'win32' && 'requires POSIX mode bits' }, () => {
   const { store, root } = tempStore();
   store.addFinding('app', 'first');
   const path = join(root, 'app', 'FINDINGS.md');
@@ -193,7 +193,7 @@ test('finding, task and summary text is capped', () => {
 });
 
 // (7)
-test('search works on a read-only store without writing anything', { skip: process.getuid?.() === 0 }, () => {
+test('search works on a read-only store without writing anything', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
   const { store, root } = tempStore();
   store.addFinding('app', 'readonly search target');
   store.close();
@@ -215,7 +215,7 @@ test('search works on a read-only store without writing anything', { skip: proce
   assert.deepEqual(listing(), before);
 });
 
-test('a read-only index file falls back to memory', { skip: process.getuid?.() === 0 }, () => {
+test('a read-only index file falls back to memory', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
   const { store, root } = tempStore();
   store.addFinding('app', 'stale index fallback');
   store.search('fallback');
@@ -268,4 +268,10 @@ test('scores are normalised to the best hit and land in (0, 1]', () => {
   store.addFinding('big', 'kafka consumer lag spikes', { type: 'decision' });
   const k = store.search('kafka lag');
   assert.equal(k[0]!.score, 1);
+});
+
+test('an unreadable lock respects the writer timeout', () => {
+  const path = join(tempDir(), 'tasks.md');
+  mkdirSync(path + '.lock');
+  assert.throws(() => withLock(path, () => {}, { timeoutMs: 30 }), invalid('LOCKED'));
 });

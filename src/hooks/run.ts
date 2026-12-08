@@ -1,5 +1,5 @@
 import { keywordRoot, topKeywords } from './keywords.ts';
-import { basename } from 'node:path';
+import { win32 } from 'node:path';
 import { loadStore } from '../cli/store.ts';
 
 export async function runHook(event: string) {
@@ -18,7 +18,7 @@ export async function runHook(event: string) {
     try { config = store.config(); } catch { /* a broken config file keeps the defaults */ }
     const keywords = topKeywords(prompt, config.keywords);
     if (event === 'prompt' && !keywords.length) return;
-    const name = typeof cwd === 'string' ? basename(cwd) : '';
+    const name = typeof cwd === 'string' ? win32.basename(cwd) : '';
     const project = store.listProjects().includes(name) ? name : undefined;
     let context: string;
     if (event === 'session-start') {

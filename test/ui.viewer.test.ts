@@ -32,7 +32,7 @@ const build = join(dir, 'build');
 before(() => {
   const cwd = resolve(import.meta.dirname, '..');
   writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
-  execFileSync(join(cwd,'node_modules/.bin/tsc'), ['--outDir',build], { cwd });
+  execFileSync(process.execPath, [join(cwd, 'node_modules/typescript/bin/tsc'), '--outDir',build], { cwd });
   cpSync(join(cwd, 'src/web/ui'), join(build,'web/ui'), { recursive:true });
   cpSync(join(cwd, 'assets/brand/tokens.css'), join(build,'web/ui/tokens.css'));
 });
@@ -68,6 +68,11 @@ test('web command serves the viewer, accepts authenticated edits and closes on i
   assert.equal(plain.nodes.length,2);
   assert.deepEqual(plain.edges.map(e => e.kind),['in']);
   const closed = once(child,'exit');
-  child.kill('SIGINT');
-  assert.deepEqual(await closed,[0,null]);
+  if (process.platform === 'win32') {
+    child.kill();
+    await closed;
+  } else {
+    child.kill('SIGINT');
+    assert.deepEqual(await closed, [0, null]);
+  }
 });

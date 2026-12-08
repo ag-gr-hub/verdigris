@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -16,7 +16,7 @@ test('package metadata is complete', () => {
 });
 
 test('the package ships only the build, readme, licence and changelog', { skip: existsSync(join(repo, 'dist/cli/main.js')) ? false : 'run npm run build first' }, () => {
-  const out = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const out = execSync('npm pack --dry-run --json --ignore-scripts', { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   const files: string[] = JSON.parse(out)[0].files.map((f: { path: string }) => f.path);
   const stray = files.filter(f => !/^dist\/(cli|core|hooks|mcp|web)\//.test(f) && !['package.json', 'README.md', 'LICENSE', 'CHANGELOG.md'].includes(f));
   assert.deepEqual(stray, []);

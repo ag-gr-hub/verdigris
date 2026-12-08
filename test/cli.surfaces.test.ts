@@ -1,7 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, symlinkSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, symlinkSync, lstatSync, realpathSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -9,16 +9,16 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
 const repo = resolve(import.meta.dirname, '..');
 const build = mkdtempSync(join(tmpdir(), 'verdigris-build-'));
-const work = mkdtempSync(join(tmpdir(), 'verdigris-test-'));
+const work = realpathSync(mkdtempSync(join(tmpdir(), 'verdigris-test-')));
 const root = join(work, 'memory');
 const home = join(work, 'home');
 mkdirSync(home);
-symlinkSync(join(repo, 'node_modules'), join(build, 'node_modules'), 'dir');
+symlinkSync(join(repo, 'node_modules'), join(build, 'node_modules'), 'junction');
 writeFileSync(join(build, 'package.json'), '{"type":"module"}');
 writeFileSync(join(home, '.gitconfig'), '[user]\n name = Store Tester\n email = store@example.test\n');
-const env = { ...process.env, HOME: home, VERDIGRIS_HOME: root, NODE_NO_WARNINGS: '1' };
+const env = { ...process.env, HOME: home, USERPROFILE: home, VERDIGRIS_HOME: root, NODE_NO_WARNINGS: '1' };
 const bin = join(build, 'cli/main.js');
-before(() => execFileSync(join(repo, 'node_modules/.bin/tsc'), ['--outDir', build], { cwd: repo }));
+before(() => execFileSync(process.execPath, [join(repo, 'node_modules/typescript/bin/tsc'), '--outDir', build], { cwd: repo }));
 after(() => { for (const path of [work, build]) rmSync(path, { recursive: true, force: true }); });
 function run(args: string[], input = '') {
   return execFileSync(process.execPath, [bin, ...args], { cwd: work, env, input, encoding: 'utf8' }).trim();
@@ -102,7 +102,7 @@ test('sync reports local changes, then establishes and uses a remote', () => {
 test('MCP stdio advertises the tools and reads a project summary', async () => {
   run(['add-project', 'handbook', 'Daily notes']);
   const client = new Client({ name: 'integration-test', version: '1' });
-  const transport = new StdioClientTransport({ command: process.execPath, args: [bin, 'mcp'], env: { HOME: home, VERDIGRIS_HOME: root, NODE_NO_WARNINGS: '1' } });
+  const transport = new StdioClientTransport({ command: process.execPath, args: [bin, 'mcp'], env: { HOME: home, USERPROFILE: home, VERDIGRIS_HOME: root, NODE_NO_WARNINGS: '1' } });
   try {
     await client.connect(transport);
     assert.equal(client.getServerVersion()?.name, 'verdigris');

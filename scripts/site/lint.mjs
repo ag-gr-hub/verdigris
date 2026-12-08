@@ -4,7 +4,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { docFiles } from './samples.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -51,7 +51,7 @@ export function lintDocs(files = [...docFiles(), 'CHANGELOG.md', 'SECURITY.md'])
   return files.flatMap(f => lintText(f, readFileSync(join(ROOT, f), 'utf8')));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const problems = lintDocs(process.argv.length > 2 ? process.argv.slice(2) : undefined);
   console.log(problems.length ? problems.join('\n') : 'No problems found.');
   process.exitCode = problems.length ? 1 : 0;

@@ -3,7 +3,7 @@
 
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { basename, join, relative } from 'node:path';
+import { basename, join, relative, sep } from 'node:path';
 import type { FindingType } from '../core/types.ts';
 import { validProjectName, type ProjectExport, type VerdigrisStore } from '../core/store.ts';
 import { noteKey, parseNotes, type NoteCandidate } from '../core/markdown.ts';
@@ -38,7 +38,7 @@ function collect(arg: string, index: number): { path: string; name: string }[] {
       const full = join(dir, entry.name);
       if (entry.isDirectory()) walk(full);
       else if (entry.isFile() && /\.(md|markdown)$/i.test(entry.name)) {
-        out.push({ path: full, name: join(basename(arg), relative(arg, full)) });
+        out.push({ path: full, name: join(basename(arg), relative(arg, full)).split(sep).join('/') });
         if (out.length > MAX_FILES) throw new SurfaceError(`Path ${index} holds more than ${MAX_FILES} Markdown files. Import a smaller folder.`, 4);
       }
     }

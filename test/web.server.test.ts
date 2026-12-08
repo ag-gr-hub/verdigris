@@ -21,7 +21,7 @@ let port = 0;
 let token = '';
 
 before(async () => {
-  execFileSync(join(repo, 'node_modules/.bin/tsc'), ['-p', 'tsconfig.json', '--outDir', build], { cwd: repo });
+  execFileSync(process.execPath, [join(repo, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.json', '--outDir', build], { cwd: repo });
   mkdirSync(join(ui, 'img'), { recursive: true });
   writeFileSync(join(ui, 'index.html'), '<!doctype html><title>vg</title><script type="module" src="app.js"></script>');
   writeFileSync(join(ui, 'app.js'), 'export {};\n');
@@ -223,7 +223,7 @@ test('unknown endpoints and errors carry no paths', async () => {
   assert.deepEqual(Object.keys(r.json), ['error']);
   mkdirSync(join(root, 'linked-out'), { recursive: true });
   rmSync(join(root, 'linked-out'), { recursive: true });
-  symlinkSync(work, join(root, 'linked-out'));
+  symlinkSync(work, join(root, 'linked-out'), 'junction');
   const e = await call('POST', '/api/findings', { body: { project: 'linked-out', text: 'x' } });
   assert.equal(e.status, 400);
   assert.doesNotMatch(e.text, new RegExp(work.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));

@@ -14,7 +14,7 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,14 +26,14 @@ const EPOCH = Date.parse(DOC_DATE + 'T09:30:00Z');
 const EXAMPLE_ARGS = ['--no-warnings', '--experimental-strip-types', '--require', join(ROOT, 'scripts/reference-clock.cjs')];
 const CLI = join(ROOT, 'src/cli/main.ts');
 
-const { COMMANDS, OPTIONS, OPTION_HELP } = await import(join(ROOT, 'src/cli/commands.ts'));
-const { EXIT, ERROR_NAMES } = await import(join(ROOT, 'src/cli/errors.ts'));
-const { CONFIG_KEYS, DEFAULT_CONFIG, configGet } = await import(join(ROOT, 'src/core/config.ts'));
-const { API_ROUTES } = await import(join(ROOT, 'src/web/api.ts'));
-const { HALF_LIFE } = await import(join(ROOT, 'src/core/scoring.ts'));
-const { CLIENTS, RULES_TEXT } = await import(join(ROOT, 'src/cli/clients.ts'));
+const { COMMANDS, OPTIONS, OPTION_HELP } = await import('../src/cli/commands.ts');
+const { EXIT, ERROR_NAMES } = await import('../src/cli/errors.ts');
+const { CONFIG_KEYS, DEFAULT_CONFIG, configGet } = await import('../src/core/config.ts');
+const { API_ROUTES } = await import('../src/web/api.ts');
+const { HALF_LIFE } = await import('../src/core/scoring.ts');
+const { CLIENTS, RULES_TEXT } = await import('../src/cli/clients.ts');
 
-const work = mkdtempSync(join(tmpdir(), 'verdigris-ref-'));
+const work = realpathSync(mkdtempSync(join(tmpdir(), 'verdigris-ref-')));
 process.on('exit', () => rmSync(work, { recursive: true, force: true }));
 
 // ---------- normalising real output ----------
@@ -43,7 +43,12 @@ class Normaliser {
   path(from, to) { this.paths.push([from, to]); this.paths.sort((a, b) => b[0].length - a[0].length); }
   apply(text) {
     let s = text;
-    for (const [from, to] of this.paths) s = s.split(from).join(to);
+    for (const [from, to] of this.paths) {
+      // JSON output escapes native Windows separators.
+      const escaped = JSON.stringify(from).slice(1, -1);
+      s = s.split(escaped).join(to).split(from).join(to);
+    }
+    if (process.platform === 'win32') s = s.replace(/~[^"\n]*/g, path => path.replaceAll('\\\\', '/').replaceAll('\\', '/'));
     s = s.replace(/\b([ftsx])([0-9a-f]{8})\b/g, (m, p) => {
       if (!this.ids.has(m)) this.ids.set(m, p + createHash('sha256').update(p + this.ids.size).digest('hex').slice(0, 8));
       return this.ids.get(m);
@@ -424,7 +429,7 @@ function decayTable() {
 const relevanceSnapshot = join(ROOT, 'scripts/reference-relevance.md');
 async function recordRelevance() {
   process.env.TZ = 'UTC';
-  const { evaluate, fixture, fixtureStore } = await import(join(ROOT, 'test/relevance.ts'));
+  const { evaluate, fixture, fixtureStore } = await import('../test/relevance.ts');
   const { store, keyOf, close } = fixtureStore();
   try {
     const groups = [['All', () => true], ['Dev split', q => q.split === 'dev'], ['Held-out split', q => q.split === 'held-out'],
@@ -513,7 +518,7 @@ function storeExample() {
   });
   const tree = readdirSync(box.store, { recursive: true }).map(p => p.replaceAll('\\', '/'))
     .filter(p => !p.startsWith('.git') && !p.includes('.index.db') && !p.endsWith('.lock')).sort();
-  const show = (p, lang) => `\`${box.n.apply(p)}\`\n\n\`\`\`${lang}\n${lang === 'json' ? pretty(file(p)) : file(p)}\n\`\`\``;
+  const show = (p, lang) => `\`${box.n.apply(p.replaceAll('\\', '/'))}\`\n\n\`\`\`${lang}\n${lang === 'json' ? pretty(file(p)) : file(p)}\n\`\`\``;
   return [
     'The store after recording two decisions (the first superseded by the second, which is pinned), a low-confidence finding waiting for review, two pitfalls in conflict, three tasks (one done, one removed), one ended session and one setting:', '',
     '```text', '~/.verdigris/', ...tree.map(p => '  ' + box.n.apply(p)), '```', '',
@@ -573,7 +578,7 @@ for (const f of walk('docs/agents')) if (f.endsWith('.md') && !files[f]) { stale
 function walk(dir) {
   const abs = join(ROOT, dir);
   if (!existsSync(abs)) return [];
-  return readdirSync(abs, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(join(dir, e.name)) : [relative(ROOT, join(abs, e.name))]);
+  return readdirSync(abs, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(join(dir, e.name)) : [relative(ROOT, join(abs, e.name)).replaceAll('\\', '/')]);
 }
 
 if (CHECK) {

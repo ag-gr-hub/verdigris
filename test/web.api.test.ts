@@ -21,7 +21,7 @@ let port = 0;
 let token = '';
 
 before(async () => {
-  execFileSync(join(repo, 'node_modules/.bin/tsc'), ['-p', 'tsconfig.json', '--outDir', build], { cwd: repo });
+  execFileSync(process.execPath, [join(repo, 'node_modules/typescript/bin/tsc'), '-p', 'tsconfig.json', '--outDir', build], { cwd: repo });
   mkdirSync(join(ui, 'img'), { recursive: true });
   writeFileSync(join(ui, 'index.html'), '<!doctype html><title>vg</title><script type="module" src="app.js"></script>');
   writeFileSync(join(ui, 'app.js'), 'export {};\n');

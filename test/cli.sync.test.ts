@@ -12,7 +12,7 @@ after(() => rmSync(work, { recursive: true, force: true }));
 const home = join(work, 'home');
 mkdirSync(home);
 writeFileSync(join(home, '.gitconfig'), '[user]\n name = Sync Tester\n email = sync@example.test\n[init]\n defaultBranch = main\n');
-const baseEnv = { ...process.env, HOME: home, GIT_CONFIG_GLOBAL: join(home, '.gitconfig'), GIT_CONFIG_NOSYSTEM: '1', NODE_NO_WARNINGS: '1', NO_COLOR: '1' };
+const baseEnv = { ...process.env, HOME: home, USERPROFILE: home, GIT_CONFIG_GLOBAL: join(home, '.gitconfig'), GIT_CONFIG_NOSYSTEM: '1', NODE_NO_WARNINGS: '1', NO_COLOR: '1' };
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, env: baseEnv, encoding: 'utf8' }).trim();
 function vg(store: string, ...args: string[]) {

@@ -6,10 +6,10 @@
 import type { Store } from '../core/types.ts';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { withLock } from '../core/files.ts';
+import { renameWithRetry, withLock } from '../core/files.ts';
 import { SurfaceError } from './errors.ts';
 
 type Config = Record<string, unknown>;
@@ -128,7 +128,7 @@ function install(plans: Plan[], beforeRename?: (path: string) => void) {
       active = plan;
       beforeRename?.(plan.path);
       if (!matches(plan, plan.original, plan.originalVersion)) throw problem(plan.file, plan.key, 'configuration changed during install', 5);
-      renameSync(plan.tmp!, plan.path);
+      renameWithRetry(plan.tmp!, plan.path);
       plan.installed = true;
     }
   } catch (error) {
@@ -139,7 +139,7 @@ function install(plans: Plan[], beforeRename?: (path: string) => void) {
           rollbackFailure = plan;
           continue;
         }
-        if (plan.installed && plan.backup) renameSync(plan.backup, plan.path);
+        if (plan.installed && plan.backup) renameWithRetry(plan.backup, plan.path);
         else if (plan.installed) rmSync(plan.path);
         else if (plan.backup) rmSync(plan.backup, { force: true });
       } catch { rollbackFailure = plan; }
@@ -185,8 +185,9 @@ function tomlMcp(text: string, file: string, key: string): string | undefined {
       throw problem(file, key, 'server already defined in a form vg cannot check; edit it by hand');
     }
   }
-  const sep = !text.length ? '' : text.endsWith('\n\n') ? '' : text.endsWith('\n') ? '\n' : '\n\n';
-  return text + sep + tomlTable();
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const sep = !text.length || text.endsWith(eol + eol) ? '' : text.endsWith(eol) ? eol : eol + eol;
+  return text + sep + tomlTable().replaceAll('\n', eol);
 }
 
 function block(content: string): string {

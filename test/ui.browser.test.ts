@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -28,7 +29,7 @@ function build(): string {
   process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
   const out = join(dir, 'build');
-  execFileSync(join(cwd, 'node_modules/.bin/tsc'), ['--outDir', out], { cwd });
+  execFileSync(process.execPath, [join(cwd, 'node_modules/typescript/bin/tsc'), '--outDir', out], { cwd });
   cpSync(join(cwd, 'src/web/ui'), join(out, 'web/ui'), { recursive: true });
   cpSync(join(cwd, 'assets/brand/tokens.css'), join(out, 'web/ui/tokens.css'));
   return built = out;
@@ -45,7 +46,7 @@ async function viewerSuite(t: TestContext, engine: string) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
 
   const root = join(dir, 'store');
-  const { openStore } = await import(join(build_, 'core/store.js'));
+  const { openStore } = await import(pathToFileURL(join(build_, 'core/store.js')).href);
   const seed = openStore(root);
   seed.addProject('billing', '# billing\n\nInvoices and payments.');
   seed.addProject('ingest');
@@ -58,7 +59,7 @@ async function viewerSuite(t: TestContext, engine: string) {
   for (const text of ['First task', 'Second task', 'Third task']) seed.addTask('billing', text);
   seed.close();
 
-  const { startWeb } = await import(join(build_, 'web/server.js'));
+  const { startWeb } = await import(pathToFileURL(join(build_, 'web/server.js')).href);
   const web = await startWeb({ root, open: false });
   const store = openStore(root);
   let browser: any;
