@@ -104,3 +104,35 @@ test('a scoped tag such as [context: billing] sets the type and drops the scope'
     [undefined, '[idea: billing] Not a type, so the tag stays.'],
   ]);
 });
+
+test('phren digest blocks are skipped, and an unterminated marker hides only itself', () => {
+  const texts = (lines: string[]) => parseNotes(lines.join('\n'), '2026-01-01').items.map((i) => i.text);
+  assert.deepEqual(texts([
+    '# Findings',
+    '',
+    '<!-- phren:now:start generated 2026-05-01 -->',
+    '## Now',
+    '',
+    '3 findings, archived on 2026-04-30. Newest: the parser drops tabs.',
+    '- a digest bullet that restates others',
+    '<!-- phren:now:end -->',
+    '',
+    '- Cache keys include the locale',
+    '',
+    '<!-- phren:knows:start',
+    'multi-line marker -->',
+    'What this project knows: a generated paragraph.',
+    '<!-- phren:knows:end -->',
+    '',
+    '- Retry uploads at most twice',
+  ]), ['Cache keys include the locale', 'Retry uploads at most twice']);
+  // A start with no end, or an end for the other kind, does not swallow what follows.
+  assert.deepEqual(texts([
+    '<!-- phren:now:start -->',
+    '- First real finding',
+    '<!-- phren:knows:end -->',
+    '',
+    'A summary paragraph that stays.',
+    '<!-- phren:knows:start',
+  ]), ['First real finding', 'A summary paragraph that stays.']);
+});

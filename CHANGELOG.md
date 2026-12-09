@@ -46,6 +46,10 @@
 
 ### Fixed
 
+- `vg install` and `vg init` previews show only the entries they would add, with the key and file for each, instead of the whole merged file. Existing values, such as tokens in `~/.claude.json`, other servers' settings or the env of a verdigris entry already there, are never printed. `--json` previews give `create` and a list of `changes` in place of `content`. A preview where every file is already set up ends with "Nothing would change."
+- A Codex table written by an older version previews only the `env_vars` line it gains.
+- `vg import-md` skips phren's generated digest blocks (`phren:now` and `phren:knows` markers) instead of importing them as findings. A start marker with no end hides only itself.
+
 - `vg import-md` reads type tags with a scope, such as `[context: billing]`, as written by other memory tools, instead of keeping them in the text.
 
 - Sync no longer commits an empty file when a findings or task file larger than 1 MiB changed on both sides. Git versions are read without a size limit, an unreadable version stops the sync, and a combined result that is empty or far smaller than both sides is reported as a conflict.

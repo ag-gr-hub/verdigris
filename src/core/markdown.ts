@@ -41,8 +41,31 @@ function tidy(text: string): string {
     .trim();
 }
 
+// phren writes generated digests into its files between marker comments, such as
+// a "## Now" summary of archived findings. They restate other entries, so they are
+// blanked (keeping line numbers). A start marker with no end hides only itself.
+const DIGEST_START = /<!--\s*phren:(now|knows):start\b/;
+export function dropDigests(lines: string[]): string[] {
+  const out = [...lines];
+  for (let i = 0; i < out.length; i++) {
+    const start = DIGEST_START.exec(out[i]!);
+    if (!start) continue;
+    const end = new RegExp(`<!--\\s*phren:${start[1]}:end\\s*-->`);
+    let j = i;
+    while (j < out.length && !end.test(out[j]!)) j++;
+    if (j === out.length) {
+      j = i;
+      while (j < out.length && !out[j]!.slice(j === i ? start.index : 0).includes('-->')) j++;
+      if (j === out.length) j = i;
+    }
+    for (let k = i; k <= j; k++) out[k] = '';
+    i = j;
+  }
+  return out;
+}
+
 export function parseNotes(content: string, fallbackDate: string): ParsedNotes {
-  const lines = content.replace(/^﻿/, '').split(/\r?\n/);
+  const lines = dropDigests(content.replace(/^﻿/, '').split(/\r?\n/));
   const items: NoteCandidate[] = [];
   let withdrawn = 0;
   let date = fallbackDate;

@@ -40,7 +40,7 @@ The project is created if it does not exist.
 - Checkboxes become tasks: `- [ ]` open, `- [x]` done.
 - A heading such as `## 2026-03-04` dates the items under it. A heading such as `## Decisions`, `## Pitfalls`, `## Patterns`, `## Bugs`, `## Workarounds` or `## Context` types them until the next heading at the same level. Anything else is dated from the file's modification time.
 - An item that starts with `[pitfall]`, `Pitfall:` or `2026-03-04:` sets its own type or date. `--type` types anything left untyped.
-- Code blocks, tables, front matter and HTML comments are skipped. Folders are read recursively, skipping hidden folders and `node_modules`.
+- Code blocks, tables, front matter and HTML comments are skipped, and so are the digests phren generates between `<!-- phren:now:start -->` and `<!-- phren:now:end -->` or the `phren:knows` markers. A start marker with no end hides only itself. Folders are read recursively, skipping hidden folders and `node_modules`.
 - Findings files kept by other tools, with typed bullets and an ID comment under date headings, are recognised. Their superseded, retracted, struck-through or folded entries are left out and counted.
 - Every imported finding records `import:` and the file it came from as its source.
 
