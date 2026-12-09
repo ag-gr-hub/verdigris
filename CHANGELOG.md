@@ -4,6 +4,8 @@
 
 ### Changed
 
+- The review view's note names every reason a finding waits: suggested, low confidence, linked files changed or in conflict.
+- The docs site shows images from the readme's header from its own copies, follows the site theme for the wordmark, and leaves out badges from other sites, which its content policy would block.
 - The viewer takes every colour from the brand tokens: it loads `tokens.css` and mixes the extra shades it needs from tokens with `color-mix()`. Finding types use verdigris, amber, azurite, red, brass and pewter in place of indigo and purple, each reaching 3:1 on its background in both themes. The graph rereads its colours when the theme or the contrast setting changes.
 - `npm test` runs the brand audit, which now also covers the viewer's page and scripts.
 - Error messages are more specific without showing paths. Git failures give Git's reason, file system errors name the file and the operation, and the viewer's API names the field and the value it refused. Import errors say which field of which finding or task is wrong.
@@ -16,6 +18,8 @@
 
 ### Added
 
+- The readme shows what each feature does with real command output, a diagram of how a finding reaches the next session, a command summary and current screenshots of the review queue, the task board, findings and the graph.
+- `docs/brand/record-screens.mjs` takes the viewer screenshots from a store of invented records.
 - A short terminal replay on the home page shows a finding recorded in one session and brought back by the hooks in the next. It is a scripted replay of real CLI output from a throwaway store, recorded by `docs/brand/record-demo.mjs`, and says so.
 
 - Findings can link to files and a commit: `--path` and `--commit` on `vg add-finding` and `vg finding edit`, `paths` and `commit` in MCP and the web API. With the project's repository known, set by `vg project repo` or learned by the session-start hook, a finding whose linked files changed or were deleted since its commit is marked as possibly out of date in search results, both hooks, the review queue (as `stale`) and the viewer. Approving it, `--commit HEAD`, or Mark checked in the viewer moves the link to the current commit. Paths are stored relative to the repository, and neither stored nor printed paths are ever absolute; the repository's location stays in a local, unsynced `.repos.json`.

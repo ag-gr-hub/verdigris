@@ -45,6 +45,7 @@ export function outPath(src) {
 // Files outside the pages that the site serves: copied under files/ with their repository path.
 const COPY_DIRS = ['docs/brand', 'assets/brand'];
 const FILES = 'files/';
+const PUBLISHED_FILES = 'https://ag-gr-hub.github.io/verdigris/files/';
 
 // ---------- helpers ----------
 
@@ -122,6 +123,16 @@ export function build({ out = join(ROOT, 'site') } = {}) {
   // inline styles and event handlers are refused, as the policy would block them.
   const rawHtml = (link, page) => raw => {
     if (/\son\w+\s*=|\sstyle\s*=|<script|<style/i.test(raw)) throw new Error(`inline script or style in the docs: ${raw.slice(0, 80)}`);
+    // Published file URLs (the README needs them on npm) point at the bundled copies.
+    raw = raw.replaceAll(PUBLISHED_FILES, '');
+    // Images from other sites, such as badges, are dropped with their links: the policy
+    // would block them. A paragraph left empty goes too.
+    raw = raw.replace(/<a\b[^>]*>\s*<img\b[^>]*\ssrc="(?:[a-z]+:)?\/\/[^"]*"[^>]*>\s*<\/a>/gi, '').replace(/<img\b[^>]*\ssrc="(?:[a-z]+:)?\/\/[^"]*"[^>]*>/gi, '');
+    if (/^\s*<p\b[^>]*>\s*<\/p>\s*$/i.test(raw)) return '';
+    // A picture with a dark-scheme source follows the site's theme switch instead of the
+    // system setting: it becomes the two images the header's wordmark also uses.
+    raw = raw.replace(/<picture>\s*<source\s+media="\(prefers-color-scheme: dark\)"\s+srcset="([^"]+)">\s*(<img\b[^>]*>)\s*<\/picture>/gi,
+      (m, dark, img) => img.replace('<img', '<img class="wm-light"') + img.replace('<img', '<img class="wm-dark"').replace(/\ssrc="[^"]*"/, ` src="${dark}"`).replace(/\salt="[^"]*"/, ' alt=""'));
     // An image given only a width gets the height its file's proportions call for.
     raw = raw.replace(/<img\b[^>]*>/g, tag => {
       const src = /\ssrc="([^"]+)"/.exec(tag)?.[1];
@@ -142,8 +153,7 @@ export function build({ out = join(ROOT, 'site') } = {}) {
       link: href => link(href),
       image: (src, alt, title) => {
         // README images need published URLs on npm and bundled files on the site.
-        const publishedFiles = 'https://ag-gr-hub.github.io/verdigris/files/';
-        if (page.src === 'README.md' && src.startsWith(publishedFiles)) src = src.slice(publishedFiles.length);
+        if (page.src === 'README.md' && src.startsWith(PUBLISHED_FILES)) src = src.slice(PUBLISHED_FILES.length);
         const url = link(src, { asset: true });
         const local = !/^[a-z]+:/i.test(src) ? join(ROOT, posix.normalize(posix.join(posix.dirname(page.src), src))) : null;
         const size = local ? imageSize(local) : null;

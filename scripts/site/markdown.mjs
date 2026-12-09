@@ -88,7 +88,7 @@ function blocks(lines, ctx) {
       i++;
       continue;
     }
-    if (/^\s*<(details|summary|picture|div|figure|table|p|img|br|iframe|section)\b/i.test(line) || /^\s*<\/(details|div|figure|section)>/i.test(line)) {
+    if (/^\s*<(details|summary|picture|div|figure|table|p|img|br|iframe|section|h1)\b/i.test(line) || /^\s*<\/(details|div|figure|section)>/i.test(line)) {
       const start = i;
       while (i < lines.length && !isBlank(lines[i])) i++;
       out.push(ctx.html ? ctx.html(lines.slice(start, i).join('\n')) : lines.slice(start, i).join('\n'));

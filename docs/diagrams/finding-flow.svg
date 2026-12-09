@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="340" viewBox="0 0 800 340" role="img" aria-labelledby="t d">
+<title id="t">How a finding travels from one session to the next</title>
+<desc id="d">In session 1 the agent records a finding and ends the session with a summary and suggestions, through MCP or the CLI. They are written to the store: Markdown files in Git with a search index. Suggestions, and findings whose linked files changed in a commit, wait in the review queue. In session 2 the session-start hook brings back the last summary and the prompt hook brings back findings matching the prompt.</desc>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#4A625A"/></marker>
+</defs>
+<rect x="1" y="1" width="798" height="338" rx="12" fill="#F7F5EB" stroke="#788D80"/>
+<g font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#172F2B" font-size="13">
+<text x="24" y="34" font-family="Georgia, serif" font-size="19" fill="#17604F">How a finding travels from one session to the next</text>
+
+<rect x="24" y="56" width="216" height="160" rx="8" fill="#FFFDF5" stroke="#788D80"/>
+<text x="40" y="82" font-weight="700" fill="#894327">Session 1</text>
+<text x="40" y="106">The agent learns that card</text>
+<text x="40" y="124">retries count against the</text>
+<text x="40" y="142">issuer limit, and records it.</text>
+<text x="40" y="170" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#4A625A">add_finding(…)</text>
+<text x="40" y="190" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#4A625A">session_end(summary,</text>
+<text x="40" y="206" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12" fill="#4A625A">suggestions)</text>
+
+<rect x="292" y="56" width="216" height="160" rx="8" fill="#FFFDF5" stroke="#17604F" stroke-width="2"/>
+<text x="308" y="82" font-weight="700" fill="#17604F">Your store</text>
+<text x="308" y="106" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12">~/.verdigris/billing/</text>
+<text x="308" y="124" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="12">FINDINGS.md</text>
+<text x="308" y="150">Plain Markdown, in Git</text>
+<text x="308" y="170">SQLite search index</text>
+<text x="308" y="190">Nothing leaves the machine</text>
+<text x="308" y="206">unless you add a remote</text>
+
+<rect x="560" y="56" width="216" height="160" rx="8" fill="#FFFDF5" stroke="#788D80"/>
+<text x="576" y="82" font-weight="700" fill="#894327">Session 2, days later</text>
+<text x="576" y="104" font-weight="600">session-start hook</text>
+<text x="576" y="122" fill="#4A625A">the last handoff summary</text>
+<text x="576" y="146" font-weight="600">prompt hook</text>
+<text x="576" y="164" fill="#4A625A">findings matching the prompt</text>
+<text x="576" y="188" font-weight="600">search_knowledge</text>
+<text x="576" y="206" fill="#4A625A">anything else, on demand</text>
+
+<path d="M240 136H288" stroke="#4A625A" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="264" y="128" text-anchor="middle" font-size="11" fill="#4A625A">MCP</text>
+<path d="M508 136H556" stroke="#4A625A" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="532" y="128" text-anchor="middle" font-size="11" fill="#4A625A">hooks</text>
+
+<rect x="292" y="252" width="216" height="68" rx="8" fill="#FFFDF5" stroke="#894327" stroke-dasharray="4 3"/>
+<text x="308" y="276" font-weight="700" fill="#894327">Review queue</text>
+<text x="308" y="296" fill="#4A625A">suggestions and stale links</text>
+<text x="308" y="312" fill="#4A625A">wait until you approve them</text>
+<path d="M400 252V220" stroke="#4A625A" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="408" y="240" font-size="11" fill="#4A625A">approve</text>
+
+<rect x="24" y="252" width="216" height="68" rx="8" fill="#FFFDF5" stroke="#788D80"/>
+<text x="40" y="276" font-weight="700">A later commit</text>
+<text x="40" y="296" fill="#4A625A">changes a file the finding</text>
+<text x="40" y="312" fill="#4A625A">is linked to</text>
+<path d="M240 286H288" stroke="#4A625A" stroke-width="1.5" marker-end="url(#a)"/>
+</g>
+</svg>

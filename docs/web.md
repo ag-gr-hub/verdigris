@@ -27,9 +27,13 @@ Tick the box at the start of rows to select several, or the box above the list t
 
 ![Findings with three rows selected and the bulk action bar](screenshots/findings.png)
 
-**Review** lists findings agents suggested, findings recorded below the confidence threshold, flagged findings and active conflicts, with the reason for each. **Approve** keeps a finding; for a conflict, the approved side wins and its opponents are superseded. **Reject** retracts it with an optional reason. The count beside Review in the navigation shows how many are waiting.
+**Review** lists findings agents suggested, findings recorded below the confidence threshold, flagged findings, findings whose linked files changed in a later commit, and active conflicts, with the reason for each. **Approve** keeps a finding; for a conflict, the approved side wins and its opponents are superseded. **Reject** retracts it with an optional reason. The count beside Review in the navigation shows how many are waiting.
+
+![Review queue with suggestions from a session, a low-confidence finding and a conflict, each with Approve and Reject](screenshots/review.png)
 
 **Tasks** is a board with an Open and a Done column per project. Add a task with the bar at the top. Drag a card to reorder it or to move it between columns. Each card also has edit and remove buttons.
+
+![Task board for one project with an Open and a Done column](screenshots/tasks.png)
 
 **Graph** connects projects, findings and terms shared between projects. Search for a node, filter by project, and inspect the selection. Drag the background to pan, scroll to zoom, or use the fit control to see the full layout. Shapes distinguish kinds and colour shows age. Replay the graph over finding dates with the time slider. A capped graph reports truncation.
 

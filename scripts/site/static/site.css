@@ -175,6 +175,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 
 .home .doc { max-width: 52rem; }
 .home .doc > p:first-child img { width: 260px; border: 0; margin: 0; }
+.home .doc > h1:first-child { margin-top: 0; }
+.home .doc > h1:first-child img { width: 260px; height: auto; margin: 0 auto; border: 0; border-radius: 0; }
 .home .doc h1 { font-size: 2.8rem; }
 
 /* ---------- search ---------- */

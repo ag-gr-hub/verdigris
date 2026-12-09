@@ -21,6 +21,8 @@ The search benchmarks are separate. `node --no-warnings --experimental-strip-typ
 
 `docs/screenshots/patina.gif` is recorded by `node docs/brand/record-patina.mjs` from a demo store of invented records. It needs Playwright, found the same way, and the gifenc encoder installed outside the checkout with `npm install --prefix "${TMPDIR:-/tmp}/verdigris-gif-tools" gifenc@1.0.3 pngjs@7.0.0`; the script's header has the details. Rerecord it when the graph or the age ramp changes. `docs/screenshots/demo.gif`, the terminal replay on the home page, is recorded the same way by `node docs/brand/record-demo.mjs`, which runs the commands it shows against a throwaway store and fails if the result reaches 1.5 MB. Rerecord it when the output of those commands changes.
 
+The viewer screenshots in `docs/screenshots/` are taken by `node docs/brand/record-screens.mjs`, which needs only Playwright. It builds a store of invented records with the CLI and fails if the page logs an error. Retake them when a view they show changes.
+
 The documentation tests check that the generated parts of `docs/` match the code, run every sample marked `runnable` against a throwaway store, and build the site, checking every link and anchor. After changing a command, a tool, a setting or an API route, regenerate the reference and commit the result:
 
 ```sh
