@@ -141,6 +141,9 @@ export function build({ out = join(ROOT, 'site') } = {}) {
     const ctx = {
       link: href => link(href),
       image: (src, alt, title) => {
+        // README images need published URLs on npm and bundled files on the site.
+        const publishedFiles = 'https://ag-gr-hub.github.io/verdigris/files/';
+        if (page.src === 'README.md' && src.startsWith(publishedFiles)) src = src.slice(publishedFiles.length);
         const url = link(src, { asset: true });
         const local = !/^[a-z]+:/i.test(src) ? join(ROOT, posix.normalize(posix.join(posix.dirname(page.src), src))) : null;
         const size = local ? imageSize(local) : null;
