@@ -6,7 +6,13 @@ Verdigris keeps project memory in plain Markdown. Record a decision once, then f
 
 ## Try it
 
-With Git, Node.js 22.13 or newer, and a writable npm global prefix on your PATH, install from source:
+With Node.js 22.13 or newer:
+
+```sh
+npm install -g verdigris
+```
+
+Or install from source, which also needs Git and a writable npm global prefix on your PATH:
 
 ```sh
 git clone https://github.com/ag-gr-hub/verdigris.git
