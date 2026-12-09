@@ -225,16 +225,23 @@ Output of `vg init --json`:
     {
       "path": "~/work/billing/.mcp.json",
       "state": "preview",
-      "content": {
-        "mcpServers": {
-          "verdigris": {
-            "command": "verdigris",
-            "args": [
-              "mcp"
-            ]
+      "create": true,
+      "changes": [
+        {
+          "key": "mcpServers",
+          "path": [
+            "mcpServers"
+          ],
+          "value": {
+            "verdigris": {
+              "command": "verdigris",
+              "args": [
+                "mcp"
+              ]
+            }
           }
         }
-      }
+      ]
     }
   ]
 }
@@ -267,38 +274,38 @@ Output of `vg install claude --json`:
     {
       "path": "~/work/billing/.mcp.json",
       "state": "preview",
-      "content": {
-        "mcpServers": {
-          "verdigris": {
-            "command": "verdigris",
-            "args": [
-              "mcp"
-            ]
+      "create": true,
+      "changes": [
+        {
+          "key": "mcpServers",
+          "path": [
+            "mcpServers"
+          ],
+          "value": {
+            "verdigris": {
+              "command": "verdigris",
+              "args": [
+                "mcp"
+              ]
+            }
           }
         }
-      }
+      ]
     },
     {
       "path": "~/work/billing/.claude/settings.json",
       "state": "preview",
-      "content": {
-        "hooks": {
-          "UserPromptSubmit": [
-            {
-              "hooks": [
-                {
-                  "type": "command",
-                  "command": "verdigris hook prompt"
-                }
-              ]
-            }
+      "create": true,
+      "changes": [
+        {
+          "key": "hooks",
+          "path": [
+            "hooks"
           ],
-          "SessionStart": [
-            {
-              "hooks": [
-                {
-                  "type": "command",
-                  "command": "verdigris hook session-start"
+          "value": {
+            "UserPromptSubmit": [
+              {
+                "hooks": [
 …
 ```
 

@@ -59,7 +59,7 @@ Agents can hand over what they learned as **suggestions**: `session_end` takes a
 
 ## How install behaves
 
-- **Preview first.** Without `--apply`, `vg install` prints what it would add and writes nothing, including no store: if there is none yet, the preview says it would be created. Add `--json` for the report as data.
+- **Preview first.** Without `--apply`, `vg install` prints what it would add and writes nothing, including no store: if there is none yet, the preview says it would be created. It shows only the entries it would add, each with its key and the file it goes in, never what the file already holds, so a preview of `~/.claude.json` does not repeat its tokens or other servers' settings. A file that is already set up is reported as such, and the preview ends with "Nothing would change." when none would. Add `--json` for the report as data: each JSON file lists its `changes` as a key, a path and the new value.
 - **Merge, never overwrite.** JSON files keep every other key. The server is added only when missing, and hooks are added next to existing ones.
   - Codex's TOML gets one new `[mcp_servers.verdigris]` table appended at the end, with `VERDIGRIS_HOME` forwarded to the server. The rest of the file is not rewritten. The one exception is a `verdigris` table written by an earlier version of the installer, which is upgraded in place once.
   - Instruction files get a block between `<!-- verdigris:start -->` and `<!-- verdigris:end -->`, added once.

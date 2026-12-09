@@ -194,13 +194,43 @@ function block(content: string): string {
   return `${BLOCK_START}\n${content.trim()}\n${BLOCK_END}\n`;
 }
 
+// One entry a preview would add or alter, by its place in the file. Only the new
+// value is given: nothing already in the file is repeated.
+export interface JsonChange { key: string; path: (string | number)[]; value: unknown }
+
 export interface InitFile {
   path: string;
   state: 'unchanged' | 'preview' | 'written';
   backup?: string;
-  content?: Config;
-  text?: string;
+  create?: boolean;           // preview: the file does not exist yet
+  changes?: JsonChange[];     // preview of a JSON file
+  text?: string;              // preview of a text file: only the text added
   note?: string;
+}
+
+function keyName(path: (string | number)[]): string {
+  return path.map((p, i) => typeof p === 'number' ? `[${p}]`
+    : /^[A-Za-z_$][\w$-]*$/.test(p) ? (i ? '.' : '') + p : `[${JSON.stringify(p)}]`).join('');
+}
+
+const isObject = (v: unknown): v is Config => !!v && typeof v === 'object' && !Array.isArray(v);
+
+// What edits did to a JSON document: keys added, items appended, values replaced.
+// Values that were already there and stay the same are never part of the result.
+export function jsonChanges(before: unknown, after: unknown, path: (string | number)[] = []): JsonChange[] {
+  if (JSON.stringify(before) === JSON.stringify(after)) return [];
+  if (isObject(before) && isObject(after)) {
+    const out: JsonChange[] = [];
+    for (const k of Object.keys(after)) {
+      out.push(...(k in before ? jsonChanges(before[k], after[k], [...path, k]) : [{ key: keyName([...path, k]), path: [...path, k], value: after[k] }]));
+    }
+    return out;
+  }
+  if (Array.isArray(before) && Array.isArray(after) && after.length >= before.length
+    && before.every((v, i) => JSON.stringify(v) === JSON.stringify(after[i]))) {
+    return after.slice(before.length).map((value, i) => ({ key: keyName([...path, before.length + i]), path: [...path, before.length + i], value }));
+  }
+  return [{ key: keyName(path), path, value: after }];
 }
 export interface ChangeReport { applied: boolean; files: InitFile[] }
 
@@ -246,7 +276,9 @@ export function planChanges(changes: Change[], apply: boolean, beforeRename?: (p
     if (change.kind === 'toml-mcp') {
       const next = tomlMcp(before, change.file, change.key);
       plan.text = next ?? before;
-      if (next !== undefined) plan.added = tomlTable();
+      if (next !== undefined) plan.added = before.split(/\r?\n/).some((l) => TOML_HEADER.test(l))
+        ? '[mcp_servers.verdigris]\nenv_vars = ["VERDIGRIS_HOME"]\n'
+        : tomlTable();
     } else if (change.kind === 'create') {
       if (plan.original === undefined || plan.original === change.content) plan.text = change.content;
       else if (change.existing === 'keep') { plan.text = before; plan.kept = true; }
@@ -286,7 +318,9 @@ export function planChanges(changes: Change[], apply: boolean, beforeRename?: (p
   for (const plan of changed) {
     files.push(apply
       ? { path: plan.path, state: 'written', ...(plan.backup && { backup: plan.backup }) }
-      : { path: plan.path, state: 'preview', ...(plan.data ? { content: plan.data } : { text: plan.added ?? plan.rendered! }) });
+      : { path: plan.path, state: 'preview', create: plan.original === undefined, ...(plan.data
+        ? { changes: jsonChanges(plan.original?.trim() ? JSON.parse(plan.original) : {}, plan.data) }
+        : { text: plan.added ?? '' }) });
   }
   return { applied: apply, files };
 }
@@ -333,6 +367,8 @@ export async function initialize(store: Store, apply: boolean, settings?: string
   return runChanges(store, changes, apply, false);
 }
 
+const indent = (text: string) => text.split('\n').map((l) => '  ' + l).join('\n');
+
 export function describeInit(report: InitReport): string {
   const lines: string[] = [];
   if (report.wouldCreateStore) lines.push('Would create the store: ' + report.store);
@@ -341,9 +377,12 @@ export function describeInit(report: InitReport): string {
     else if (file.state === 'written') {
       lines.push('Configured: ' + file.path);
       if (file.backup) lines.push('Backup: ' + file.backup);
-    } else if (file.content) lines.push('Would write ' + file.path, JSON.stringify(file.content, null, 2));
-    else lines.push('Would add to ' + file.path, (file.text ?? '').replace(/\n$/, ''));
+    } else if (file.changes) {
+      lines.push((file.create ? 'Would create ' : 'Would add to ') + file.path + ':');
+      for (const c of file.changes) lines.push(indent(c.key + ': ' + JSON.stringify(c.value, null, 2)));
+    } else lines.push((file.create ? 'Would create ' : 'Would add to ') + file.path + ':', indent((file.text ?? '').replace(/\n$/, '')));
   }
+  if (!report.applied && report.files.length && report.files.every((f) => f.state === 'unchanged')) lines.push('Nothing would change.');
   for (const note of report.notes ?? []) lines.push('Note: ' + note);
   if (!report.applied && report.files.some((f) => f.state === 'preview')) lines.push('Run again with --apply to write these files.');
   return lines.join('\n');

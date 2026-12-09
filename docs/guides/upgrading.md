@@ -46,7 +46,7 @@ vg doctor --json
 vg install claude
 ```
 
-The preview lists each file it would write and leaves them alone until you add `--apply`.
+The preview lists each file it would change and the entries it would add there, and leaves them alone until you add `--apply`.
 
 ## Going back
 

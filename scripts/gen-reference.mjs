@@ -491,7 +491,7 @@ function agentPages() {
       for (const f of files) if (!plain.files.some(p => p.path === f.path)) ruleFiles.push('`' + f.path.replace(/^~\/work\/billing\//, '') + '`' + (scopes.length > 1 ? ` (${scope})` : ''));
       for (const f of files) {
         const lang = f.path.endsWith('.json') ? 'json' : f.path.endsWith('.toml') ? 'toml' : f.path.endsWith('.yaml') || f.path.endsWith('.yml') ? 'yaml' : f.path.endsWith('.md') ? 'markdown' : 'text';
-        const body = f.content !== undefined ? JSON.stringify(f.content, null, 2) : (f.text ?? '').trimEnd();
+        const body = f.changes !== undefined ? JSON.stringify(Object.fromEntries(f.changes.map(c => [c.path[0], c.value])), null, 2) : (f.text ?? '').trimEnd();
         const rule = withRules && !plain.files.some(p => p.path === f.path) ? ' (with `--rules`)' : '';
         parts.push(`\`${f.path}\`${rule}`, '', '```' + lang, body, '```', '');
       }

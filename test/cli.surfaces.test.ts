@@ -29,7 +29,9 @@ test('init previews, backs up, merges and reapplies without duplicates', () => {
   const initial = '{"other":true}';
   writeFileSync(file, initial);
   const args = ['init', '--settings', file];
-  assert.match(run(args), /Would write/);
+  const shown = run(args);
+  assert.match(shown, /Would add to .*settings.json:\n  hooks: \{/);
+  assert.doesNotMatch(shown, /other/);
   assert.ok(existsSync(join(root, '.git')));
   const log = execFileSync('git', ['-C', root, 'log', '-1', '--format=%s|%an'], { env, encoding: 'utf8' });
   assert.equal(log.trim(), 'initial store|Store Tester');
@@ -52,7 +54,9 @@ test('init previews, backs up, merges and reapplies without duplicates', () => {
   const states = Object.fromEntries(report.files.map((f: { path: string; state: string }) => [basename(f.path), f.state]));
   assert.deepEqual(states, { '.mcp.json': 'unchanged', 'other.json': 'preview' });
   const preview = report.files.find((f: { state: string }) => f.state === 'preview');
-  assert.equal(preview.content.hooks.SessionStart[0].hooks[0].command, 'verdigris hook session-start');
+  assert.equal(preview.create, true);
+  assert.deepEqual(preview.changes.map((c: { key: string }) => c.key), ['hooks']);
+  assert.equal(preview.changes[0].value.SessionStart[0].hooks[0].command, 'verdigris hook session-start');
   assert.equal(existsSync(join(work, 'other.json')), false);
   const written = JSON.parse(run([...other, '--apply']));
   assert.equal(written.applied, true);

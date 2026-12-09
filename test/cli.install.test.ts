@@ -392,3 +392,84 @@ test('Codex upgrades the previous server table once', () => {
   }
   assert.match(readFileSync(file, 'utf8'), /env_vars = \["VERDIGRIS_HOME"\]\n\n\[history\]/);
 });
+
+// A preview shows only what it would add. Everything already in a file, however
+// unrelated, stays out of it: here a made-up secret is planted in every target file.
+const SECRET = 'sk-planted-0123456789abcdef';
+function plant(path: string) {
+  mkdirSync(dirname(path), { recursive: true });
+  if (path.endsWith('.json')) {
+    writeFileSync(path, JSON.stringify({
+      token: SECRET,
+      projects: { '/work': { env: { API_KEY: SECRET } } },
+      mcpServers: { other: { command: 'other', env: { TOKEN: SECRET } } },
+      mcp: { servers: { other: { type: 'local', command: ['other'], environment: { TOKEN: SECRET } } } },
+      hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: `echo ${SECRET}` }] }] },
+    }, null, 2));
+  } else if (path.endsWith('.toml')) writeFileSync(path, `[other]\ntoken = "${SECRET}"\n`);
+  else if (path.endsWith('.md')) writeFileSync(path, `# Notes\n\nkey ${SECRET}\n`);
+}
+
+for (const [client, spec] of Object.entries((await import('../src/cli/clients.ts')).CLIENTS)) {
+  for (const scope of Object.keys(spec.scopes)) {
+    test(`install ${client} at ${scope} scope never previews existing values`, () => {
+      const { home, project } = fresh();
+      const args = ['install', client, '--scope', scope, '--rules', '--capture'];
+      const empty = vg([...args, '--json'], project, home);
+      assert.equal(empty.status, 0, empty.stderr);
+      const paths = (JSON.parse(empty.stdout).files as { path: string }[]).map((f) => f.path);
+      for (const p of paths) plant(p);
+      for (const extra of [['--json'], []]) {
+        const r = vg([...args, ...extra], project, home);
+        assert.equal(r.status, 0, r.stderr);
+        assert.ok(!r.stdout.includes(SECRET) && !r.stderr.includes(SECRET), `${client} ${scope} ${extra}: ${r.stdout}`);
+      }
+      const applied = vg([...args, '--apply'], project, home);
+      assert.equal(applied.status, 0, applied.stderr);
+      for (const p of paths) if (existsSync(p) && !p.endsWith('.yaml')) assert.ok(readFileSync(p, 'utf8').includes(SECRET), 'apply keeps existing values');
+      const again = vg(args, project, home);
+      assert.match(again.stdout, /Nothing would change\./);
+      assert.ok(!again.stdout.includes(SECRET));
+    });
+  }
+}
+
+test('a preview lists only the entries it adds, not preserved values of an existing verdigris entry', () => {
+  const { home, project } = fresh();
+  writeFileSync(join(home, '.claude.json'), JSON.stringify({ oauthAccount: { token: SECRET }, mcpServers: { verdigris: { command: 'verdigris', args: ['mcp'], env: { VERDIGRIS_HOME: SECRET } } } }));
+  mkdirSync(join(home, '.claude'));
+  writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ env: { KEY: SECRET }, hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'verdigris hook prompt' }] }], SessionStart: [{ hooks: [{ type: 'command', command: 'verdigris hook session-start' }] }] } }));
+  const r = vg(['install', 'claude', '--scope', 'user', '--capture', '--json'], project, home);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(!r.stdout.includes(SECRET));
+  const files = JSON.parse(r.stdout).files;
+  assert.deepEqual(files.map((f: { state: string }) => f.state), ['unchanged', 'preview']);
+  assert.deepEqual(files[1].changes, [{ key: 'hooks.Stop', path: ['hooks', 'Stop'], value: [{ hooks: [{ type: 'command', command: 'verdigris hook stop' }] }] }]);
+  assert.equal(files[1].create, false);
+  const text = vg(['install', 'claude', '--scope', 'user', '--capture'], project, home).stdout;
+  assert.match(text, /Already configured: .*\.claude\.json/);
+  assert.match(text, /Would add to .*settings\.json:\n  hooks\.Stop: \[/);
+  assert.ok(!text.includes(SECRET));
+});
+
+test('an existing hooks list previews only the appended item', () => {
+  const { home, project } = fresh();
+  const file = join(project, 'hooks.json');
+  writeFileSync(file, JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: SECRET }] }] } }));
+  const r = vg(['init', '--settings', file, '--json'], project, home);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(!r.stdout.includes(SECRET));
+  const preview = JSON.parse(r.stdout).files.find((f: { path: string }) => f.path === file);
+  assert.deepEqual(preview.changes.map((c: { key: string }) => c.key), ['hooks.UserPromptSubmit[1]', 'hooks.SessionStart']);
+});
+
+test('a codex table from an older version previews only the added line', () => {
+  const { home, project } = fresh();
+  mkdirSync(join(home, '.codex'));
+  writeFileSync(join(home, '.codex', 'config.toml'), `secret = "${SECRET}"\n\n[mcp_servers.verdigris]\ncommand = "verdigris"\nargs = ["mcp"]\n`);
+  const r = vg(['install', 'codex', '--scope', 'user', '--json'], project, home);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(!r.stdout.includes(SECRET));
+  const toml = JSON.parse(r.stdout).files.find((f: { path: string }) => f.path.endsWith('config.toml'));
+  assert.equal(toml.text, '[mcp_servers.verdigris]\nenv_vars = ["VERDIGRIS_HOME"]\n');
+});
