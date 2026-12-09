@@ -1,79 +1,71 @@
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/brand/wordmark-dark.svg"><img src="assets/brand/wordmark-light.svg" width="260" alt="Verdigris"></picture>
+# Verdigris
 
-# Project memory in plain Markdown
+Verdigris keeps project memory in plain Markdown. Record a decision once, then find it from the terminal, bring it into your next coding session, or check whether it still holds after the code changes. The store lives on your machine and can travel with Git.
 
-Record why a project works the way it does. Verdigris keeps decisions, pitfalls, tasks and session notes on your machine as Markdown files in a Git repository. Search them from the terminal, connect an MCP client so coding agents can read and write them, or browse and edit them in a local web viewer.
-
-**[Documentation](https://ag-gr-hub.github.io/verdigris/)** · [Get started](docs/getting-started.md) · [CLI](docs/cli.md) · [MCP tools](docs/mcp.md) · [Agents](docs/agents.md)
-
-![Projects view of the web viewer with five sample projects](docs/screenshots/projects.png)
-
-![A terminal: one session records a pitfall about card retries and closes with a summary; in a later session the session-start hook returns that summary and the prompt hook returns the pitfall](docs/screenshots/demo.gif)
-
-*A scripted replay, not a screen recording. [`docs/brand/record-demo.mjs`](docs/brand/record-demo.mjs) runs these commands against a throwaway store and types out exactly what they printed. In the later session, the hooks bring back the summary and the finding from the first one.*
-
-## Why "Verdigris"
-
-Verdigris is the green patina that forms as copper ages. Project memory ages the same way: a new finding is drawn in copper, an old one in green, and the colour tells you how long it has been there. Decisions and pinned truths do not fade in search, and nothing is overwritten when it goes out of date. [Read more](docs/about.md).
-
-![The graph replaying thirteen months of a sample store: findings appear in copper and turn green as they age](docs/screenshots/patina.gif)
-
-*The graph's replay: each finding starts copper and weathers to green over a year.*
+![Terminal replay showing a card-retry pitfall recorded in one session and recalled by a hook in the next](https://ag-gr-hub.github.io/verdigris/files/docs/screenshots/demo.gif)
 
 ## Try it
 
-From the checkout, with Git and Node.js 22.13 or newer:
+With Git, Node.js 22.13 or newer, and a writable npm global prefix on your PATH, install from source:
 
 ```sh
+git clone https://github.com/ag-gr-hub/verdigris.git
+cd verdigris
 npm install
 npm run build
 npm link
+```
+
+Record a decision and search for it. Both `vg` and `verdigris` run the same CLI.
+
+```sh
 vg project add billing "Invoice reconciliation"
 vg add-finding billing "Reconcile invoices after settlement" --type decision
 vg search settlement --project billing
 vg web
 ```
 
-Writes go to `~/.verdigris` by default. Set `VERDIGRIS_HOME` before the first command to use a different store. `vg init` adds Git history and previews the MCP and hook configuration for a workspace. `vg install CLIENT` configures ten coding agents directly; see [agents](docs/agents.md) for which are supported and how far. [Get started](docs/getting-started.md) walks through the rest.
+The search returns the decision with its ID and score. Open the loopback URL printed by the last command to browse the store. Press Ctrl+C to stop the viewer. [Getting started](https://ag-gr-hub.github.io/verdigris/getting-started/)
 
-## What it does
+## Work with project memory
 
-- **Findings** keep a decision, pattern, pitfall, bug, workaround or piece of context with its date and a stable ID. Edit, supersede, retract, contradict or reinstate them, and follow the history of a finding in both directions.
-- **Review** collects findings recorded with low confidence and findings in conflict until someone approves or rejects them. **Pinned** findings are truths that never lose weight with age.
-- **Search** ranks matches across findings, summaries and open tasks, weighting short-lived kinds of finding less as they age. It also matches abbreviations the store spells out, common synonyms and typos, all locally.
-- **Tasks** can be added, edited, reordered, completed, reopened and removed. **Sessions** keep a handoff summary for the next time you or an agent pick up the project, and hooks bring relevant findings into prompts.
-- **Projects** can be renamed, archived, exported as JSON and imported into another store, and notes kept in Markdown files can be imported with `vg import-md`. Removed findings, tasks and projects go to a trash you can restore from.
-- **Settings** for retention, the review threshold and the prompt hook live in `config.json` and can be changed with `vg config` or in the viewer.
+- **Find an answer.** Search across findings, project summaries and open tasks. Ranking uses words and local text matching. Older findings can lose weight, while decisions and pinned findings keep theirs. A paraphrase with unrelated vocabulary can miss. [Search](https://ag-gr-hub.github.io/verdigris/search/)
+- **Pick up where you left off.** Save a session summary for the next handoff. In a supported client, the session-start hook looks up the project by working folder, and the prompt hook searches for relevant findings when you submit a prompt. MCP tools let the client explicitly search, record findings and manage tasks. [Hooks](https://ag-gr-hub.github.io/verdigris/hooks/) · [MCP tools](https://ag-gr-hub.github.io/verdigris/mcp/)
+- **Keep notes trustworthy.** The review queue brings together low-confidence findings, conflicts and proposed session takeaways. Approve or reject suggestions before adding them to project memory. Duplicate detection flags exact and close word matches within a project and shows the existing finding. It can miss rewordings. [Review guide](https://ag-gr-hub.github.io/verdigris/guides/retention-review/)
+- **Know when to revisit a decision.** Link a finding to a repository path and commit. Once the local repository is associated with the project, later commits touching that path flag the finding for review. Uncommitted edits do not trigger the flag. [Finding lifecycle and code links](https://ag-gr-hub.github.io/verdigris/concepts/)
+- **Bring existing notes.** Import Markdown with `vg import-md`, or use project JSON export and import to move a project between stores. [Import guide](https://ag-gr-hub.github.io/verdigris/guides/import/)
 
-Every change to the store can be made from the CLI. MCP clients get the same set apart from a few store-wide actions, listed in the [MCP reference](docs/mcp.md#errors-and-limits). The viewer covers everything except starting and ending sessions, sync, reindex and doctor. `vg tui` browses and searches findings in the terminal. The CLI prints JSON with `--json`, uses [documented exit codes](docs/cli.md#scripting) and completes in bash, zsh and fish.
+## Browse and review
 
-## The viewer
+The local viewer puts findings, review decisions, a task board and a graph of shared terms in one place. Select several findings to act on them together, or press Ctrl+K to search from the command palette. [Viewer guide](https://ag-gr-hub.github.io/verdigris/web/)
 
-`vg web` serves a viewer on a loopback port with a per-run token. It has views for projects, findings, review, a task board, a graph of shared terms and store settings, plus a command palette on Ctrl+K. It works with the keyboard, follows the system light or dark theme, and prints cleanly. See the [viewer guide](docs/web.md).
+![Findings view with three records selected and the bulk action bar visible](https://ag-gr-hub.github.io/verdigris/files/docs/screenshots/findings.png)
 
-![Findings with three rows selected and the bulk action bar](docs/screenshots/findings.png)
+## Connect a coding agent
 
-![Graph of projects, findings and shared terms, coloured by age](docs/screenshots/graph.png)
+Run `vg install --list` for clients and scopes. From the project directory, `vg install codex` previews the configuration and `vg install codex --apply` writes it. Choose a Verdigris project name that matches the working folder for session-start context.
 
-![Command palette searching findings for "settle"](docs/screenshots/palette.png)
+| Client | What it gets |
+| --- | --- |
+| Claude Code | MCP tools, prompt and session-start hooks, optional end-of-session capture |
+| Codex CLI | MCP tools and both hooks after you trust them with `/hooks` |
+| Gemini CLI | MCP tools and both hooks |
+| Devin CLI / Desktop | MCP tools for both. Prompt and session-start hooks are documented for the CLI. |
+| GitHub Copilot in VS Code, Kiro, opencode | MCP tools |
+| Cline CLI | MCP tools at user scope |
+| Continue | MCP tools in agent mode at project scope |
+| Roo Code | MCP tools at project scope |
 
-## Development
+Claude Code and Codex CLI configuration has been checked with the running clients. The remaining installers are checked against documented configuration formats. Other stdio MCP clients can launch `verdigris mcp` directly. [Agent setup and compatibility](https://ag-gr-hub.github.io/verdigris/agents/)
 
-```sh
-npm run typecheck
-npm test
-```
+## Storage, privacy and sync
 
-`npm test` runs 210 tests: core store, search relevance, retention, Markdown import, sync between two clones, CLI, agent install, terminal dashboard, MCP, hooks, web API, error messages, packaging, static checks of the viewer, and the documentation: its generated reference, runnable samples and links. One of them drives the viewer in Chromium through 11 more checks, and is skipped unless Playwright is installed or `PLAYWRIGHT_MODULE_DIR` points at a `node_modules` folder that has it. With Playwright, the run reports 221 passing. See [contributing](CONTRIBUTING.md).
+The default store is `~/.verdigris`. Set `VERDIGRIS_HOME` before the first command to choose another directory. Findings, tasks and project summaries are readable Markdown. Sessions and settings use JSON, and a local SQLite index serves search. The viewer binds to loopback and uses a per-run token. Store files are plaintext. A connected client can read and write memory, and any injected text becomes part of that client's session. From a folder with no matching project, the prompt hook can return findings from across the store. [Store layout](https://ag-gr-hub.github.io/verdigris/store/) · [Security](https://ag-gr-hub.github.io/verdigris/security/)
 
-## Documentation
+To track the store with Git, run `vg init` with a configured Git identity. It creates the initial commit and previews the workspace configuration. Run `vg sync` to commit pending changes locally. If you configure a remote, sync also pulls and pushes. Choose a private remote whose readers may see the store and its history. [Sync across machines](https://ag-gr-hub.github.io/verdigris/guides/sync/)
 
-The documentation is published at **[ag-gr-hub.github.io/verdigris](https://ag-gr-hub.github.io/verdigris/)**, built from the Markdown in this repository with `node scripts/build-site.mjs`.
+## Why Verdigris?
 
-[Get started](docs/getting-started.md) · [Concepts](docs/concepts.md) · [CLI reference](docs/cli.md) · [MCP tools](docs/mcp.md) · [Agents](docs/agents.md) · [Hook integration](docs/hooks.md) · [Viewer guide](docs/web.md)
+Verdigris is the green patina that develops on copper. The graph uses that change to show the age of a finding. New findings appear copper and gradually turn green over a year. An old decision can still rank first in search. [Why Verdigris](https://ag-gr-hub.github.io/verdigris/about/)
 
-Guides: [Working with an agent](docs/guides/agents-daily.md) · [Sync and teams](docs/guides/sync.md) · [Importing notes](docs/guides/import.md) · [Retention and review](docs/guides/retention-review.md) · [Backup](docs/guides/backup.md) · [Upgrading](docs/guides/upgrading.md)
-
-Reference: [File formats](docs/formats.md) · [Web API](docs/web-api.md) · [Search internals](docs/search.md)
-
-[Store and Git](docs/store.md) · [Configuration](docs/configuration.md) · [Security](docs/security.md) · [Troubleshooting](docs/troubleshooting.md) · [Architecture](docs/architecture.md) · [Why Verdigris](docs/about.md) · [Brand](docs/brand.md) · [Contributing](CONTRIBUTING.md) · [Releasing](RELEASING.md) · [Security policy](SECURITY.md) · [Changes](CHANGELOG.md) · [License](LICENSE)
+![Graph replay showing thirteen months of findings weathering from copper to green](https://ag-gr-hub.github.io/verdigris/files/docs/screenshots/patina.gif)
