@@ -73,10 +73,11 @@ export function parseNotes(content: string, fallbackDate: string): ParsedNotes {
   const flush = () => { flushItem(); flushParagraph(); };
 
   // A leading "[pitfall]", "Pitfall:" or "2026-03-01:" on an item sets its type or date.
+  // Some tools scope the tag, as in "[context: billing]"; the scope is dropped.
   function withPrefix(item: NoteCandidate, text: string): NoteCandidate {
     let rest = text;
     for (;;) {
-      const tag = /^\[(\w+)\]\s*|^(\w+):\s+/.exec(rest);
+      const tag = /^\[(\w+)(?::[^\]]*)?\]\s*|^(\w+):\s+/.exec(rest);
       const word = (tag?.[1] ?? tag?.[2] ?? '').toLowerCase();
       if (tag && (TYPES as readonly string[]).includes(word)) { item.type = word as FindingType; rest = rest.slice(tag[0].length); continue; }
       const d = /^(\d{4}-\d{2}-\d{2})[:\s–-]+\s*/.exec(rest);
