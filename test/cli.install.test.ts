@@ -363,7 +363,7 @@ test('an empty or blank VERDIGRIS_HOME means the default store, never the curren
     assert.deepEqual(readdirSync(project), [], 'nothing written where it ran');
     assert.match(readFileSync(join(home, '.verdigris', 'billing', 'FINDINGS.md'), 'utf8'), /Invoices are numbered per year/);
     const status = JSON.parse(vg(['status', '--json'], project, home, { VERDIGRIS_HOME: blank }).stdout);
-    assert.equal(status.store, '~/.verdigris');
+    assert.equal(status.store, join('~', '.verdigris'), 'shown with the platform separator');
   }
 });
 

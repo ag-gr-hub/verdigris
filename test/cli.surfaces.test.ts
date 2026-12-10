@@ -197,7 +197,7 @@ test('init leaves configs intact when preparation fails', () => {
   writeFileSync(mcp, '{}');
   const result = spawnSync(process.execPath, [bin, 'init', '--apply', '--settings', join(blocked, 'settings.json')], { cwd, env, encoding: 'utf8' });
   assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /settings.json.*hooks/);
+  assert.match(result.stderr, /settings\.json \(hooks\): a folder on its path is a file/);
   assert.equal(readFileSync(mcp, 'utf8'), '{}');
   assert.deepEqual(readdirSync(cwd).sort(), ['.mcp.json', 'blocker']);
 });

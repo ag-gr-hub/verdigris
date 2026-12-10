@@ -55,6 +55,9 @@ test('Git and file system failures say what failed without the paths Git and Nod
   assert.equal(clean(describeError(fsError('ENOENT', 'open')).message), 'Could not open FINDINGS.md: it does not exist.');
   assert.equal(clean(describeError(fsError('EACCES', 'rename')).message), 'Permission denied: could not replace FINDINGS.md.');
   assert.equal(clean(describeError(fsError('ENOSPC', 'write')).message), 'The disk is full: could not write FINDINGS.md.');
+  assert.equal(clean(describeError(fsError('ENOTDIR', 'mkdir')).message), 'Could not create FINDINGS.md (ENOTDIR).');
+  assert.equal(clean(describeError(Object.assign(new Error('x'), { code: 'EBUSY' })).message), 'Operation failed (EBUSY).');
+  assert.equal(clean(describeError(new Error(`boom at ${root}`)).message), 'Operation failed.');
 });
 
 test('web API errors name the field and the value that was refused', () => {

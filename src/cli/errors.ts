@@ -63,6 +63,9 @@ export function describeError(error: unknown): SurfaceError {
     case 'ENOENT': return new SurfaceError(file ? `Could not ${verb} ${file}: it does not exist.` : 'A required file or program is missing.');
     case 'ENOSPC': return new SurfaceError(file ? `The disk is full: could not ${verb} ${file}.` : 'The disk is full.');
     case 'EROFS': return new SurfaceError(file ? `The store is on a read-only file system: could not ${verb} ${file}.` : 'The store is on a read-only file system.');
-    default: return new SurfaceError('Operation failed.');
+    default:
+      // Unexpected file system errors still say which file and which error.
+      if (file) return new SurfaceError(`Could not ${verb} ${file}${code ? ` (${code})` : ''}.`);
+      return new SurfaceError(code && /^E[A-Z]+$/.test(code) ? `Operation failed (${code}).` : 'Operation failed.');
   }
 }

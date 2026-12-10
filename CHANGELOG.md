@@ -50,6 +50,9 @@
 
 ### Fixed
 
+- `vg init` and `vg install` stop while planning, naming the file and key, when a folder on a configuration file's path is a regular file. On Windows this used to get as far as writing and end with "Operation failed.", and cleaning up after a failed write could hide the real error.
+- An unexpected file system error names the file and the error code instead of only "Operation failed.".
+
 - An empty or blank `VERDIGRIS_HOME` means the default store at `~/.verdigris`, instead of making the current folder the store. A blank `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME` or `CLINE_MCP_SETTINGS_PATH` also falls back to the client's default folder.
 - `vg status`, `vg stats`, the MCP `store_stats` tool and the viewer's project and store counts give the same number as the review queue. They left out findings whose linked files changed, counted a low-confidence finding that was also in conflict twice, and counted retracted or superseded findings that still carried a review flag.
 - CLI messages use the singular for one: `vg project import` printed "1 tasks", and `vg status`, `vg trash empty`, `vg prune` and the terminal dashboard did the same for items, trash items, ended sessions, findings and open tasks.

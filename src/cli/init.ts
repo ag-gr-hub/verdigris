@@ -6,7 +6,7 @@
 import type { Store } from '../core/types.ts';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { lstatSync, statSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { renameWithRetry, withLock } from '../core/files.ts';
@@ -98,6 +98,15 @@ function target(file: string): string {
   throw new Error('Too many links');
 }
 
+// The nearest part of the path that exists must be a folder (or the file itself).
+function inFolder(path: string): boolean {
+  for (let dir = dirname(path); ; dir = dirname(dir)) {
+    const stat = statSync(dir, { throwIfNoEntry: false });
+    if (stat) return stat.isDirectory();
+    if (dirname(dir) === dir) return true;
+  }
+}
+
 function version(path: string): string | undefined {
   const st = lstatSync(path, { bigint: true, throwIfNoEntry: false });
   return st && [st.dev, st.ino, st.mode, st.size, st.mtimeNs].join('/');
@@ -148,7 +157,8 @@ function install(plans: Plan[], beforeRename?: (path: string) => void) {
     if (error instanceof SurfaceError) throw error;
     throw problem(active!.file, active!.key, 'could not install configuration; nothing was changed', 1);
   } finally {
-    for (const plan of plans) if (plan.tmp) rmSync(plan.tmp, { force: true });
+    // Cleanup never replaces the error that explains what went wrong.
+    for (const plan of plans) if (plan.tmp) try { rmSync(plan.tmp, { force: true }); } catch { /* left for the user */ }
   }
 }
 
@@ -240,6 +250,8 @@ export function planChanges(changes: Change[], apply: boolean, beforeRename?: (p
   const order: Plan[] = [];
   function open(file: string, key: string, mode: number): Plan {
     try {
+      // Windows reports a path below a regular file as missing, so check the folders first.
+      if (!inFolder(resolve(file))) throw problem(file, key, 'a folder on its path is a file', 1);
       const path = target(file);
       const known = plans.get(path);
       if (known) { if (!known.key.split(', ').includes(key)) known.key += ', ' + key; return known; }
@@ -355,7 +367,7 @@ export async function runChanges(store: Store, changes: Change[], apply: boolean
 export async function initialize(store: Store, apply: boolean, settings?: string, mcpConfig?: string): Promise<InitReport> {
   const mcpFile = mcpConfig ?? '.mcp.json';
   if (!mcpConfig) {
-    const inHome = realpathSync(process.cwd()) === realpathSync(homedir());
+    const inHome = realpathSync.native(process.cwd()) === realpathSync.native(homedir());
     if (inHome) {
       const warning = 'Home directory configuration requires an explicit --mcp-config.';
       if (apply) throw problem(mcpFile, 'mcpServers', 'Warning: ' + warning);

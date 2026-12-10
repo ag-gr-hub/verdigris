@@ -187,7 +187,7 @@ export function planInstall(client: string, scope: string | undefined, rules: bo
   const chosen = (scope ?? (scopes.includes('project') ? 'project' : scopes[0]!)) as Scope;
   if (chosen !== 'project' && chosen !== 'user') throw new SurfaceError('--scope must be project or user.', 2);
   if (!spec.scopes[chosen]) throw new SurfaceError(`${spec.name} is configured at ${scopes.join(' or ')} scope only.`, 2);
-  if (chosen === 'project' && realpathSync(process.cwd()) === realpathSync(homedir())) {
+  if (chosen === 'project' && realpathSync.native(process.cwd()) === realpathSync.native(homedir())) {
     throw new SurfaceError('Run this from a project folder, or use --scope user to configure every project.', 2);
   }
   const at = base(client, chosen);

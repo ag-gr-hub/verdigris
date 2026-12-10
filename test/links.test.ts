@@ -12,7 +12,7 @@ import { openStore } from '../src/core/store.ts';
 import { cleanPath } from '../src/core/links.ts';
 
 const main = resolve(import.meta.dirname, '../src/cli/main.ts');
-const work = realpathSync(mkdtempSync(join(tmpdir(), 'vg-links-')));
+const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'vg-links-')));
 const stores: ReturnType<typeof openStore>[] = [];
 after(() => {
   for (const store of stores) store.close();
@@ -76,7 +76,7 @@ test('a linked finding goes stale when its files change or are deleted', () => {
   assert.equal(store.repoFor('billing'), undefined, 'local repository mappings require absolute paths');
   assert.throws(() => store.setRepo('billing', join(work)), /not in a Git repository/);
   assert.deepEqual(store.setRepo('billing', join(repo, 'src')), { project: 'billing', repo: 'billing' });
-  assert.equal(store.repoFor('billing'), realpathSync(repo));
+  assert.equal(store.repoFor('billing'), realpathSync.native(repo));
 
   const retry = store.addFinding('billing', 'Retries back off for an hour', { paths: ['src/retry.ts'] });
   assert.equal(retry.commit, first, 'linked at HEAD');
@@ -122,7 +122,7 @@ test('a linked finding goes stale when its files change or are deleted', () => {
   assert.match(findings, /paths:src\/retry\.ts commit:[0-9a-f]{40}/);
   assert.match(readFileSync(join(root, '.gitignore'), 'utf8'), /^\.repos\.json$/m);
   store.renameProject('billing', 'payments');
-  assert.equal(store.repoFor('payments'), realpathSync(repo));
+  assert.equal(store.repoFor('payments'), realpathSync.native(repo));
   assert.equal(store.repoFor('billing'), undefined);
 });
 
@@ -174,7 +174,7 @@ test('hooks learn the repository and flag stale findings', () => {
   const { repo, root, store } = setup('hook');
   const start = vg(root, ['hook', 'session-start'], work, JSON.stringify({ cwd: repo }));
   assert.equal(start.status, 0);
-  assert.equal(store.repoFor('billing'), realpathSync(repo), 'learned from the session folder');
+  assert.equal(store.repoFor('billing'), realpathSync.native(repo), 'learned from the session folder');
   // A folder below the top is not taken as the repository.
   store.setRepo('billing', null);
   vg(root, ['hook', 'session-start'], work, JSON.stringify({ cwd: join(repo, 'src') }));
