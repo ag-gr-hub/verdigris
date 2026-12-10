@@ -25,15 +25,26 @@ This script starts a viewer, reads the port and token from its first line of out
 ```sh runnable
 vg project add billing
 vg web --no-open --json > web.json &
+viewer=$!
+stop_viewer() {
+  if [ -f "/proc/$viewer/winpid" ]; then
+    # Git Bash can launch Node through a shim. Stop its native process tree.
+    MSYS2_ARG_CONV_EXCL='*' taskkill.exe /PID "$(cat "/proc/$viewer/winpid")" /T /F >/dev/null
+    wait "$viewer" || :
+  else
+    kill "$viewer"
+    wait "$viewer" || [ "$?" -eq 143 ]
+  fi
+}
+trap stop_viewer EXIT
 until [ -s web.json ]; do sleep 0.1; done
 URL=$(node -p 'JSON.parse(require("fs").readFileSync("web.json","utf8")).url')
 PORT=$(node -p 'new URL(process.argv[1]).port' "$URL")
 TOKEN=${URL#*#t=}
-curl -s -X POST -H "X-Verdigris-Token: $TOKEN" -H 'Content-Type: application/json' \
+curl -fsS -X POST -H "X-Verdigris-Token: $TOKEN" -H 'Content-Type: application/json' \
   -d '{"project":"billing","text":"Reconcile invoices after settlement","type":"decision"}' \
   "http://127.0.0.1:$PORT/api/findings"
-curl -s -H "X-Verdigris-Token: $TOKEN" "http://127.0.0.1:$PORT/api/stats"
-kill %1
+curl -fsS -H "X-Verdigris-Token: $TOKEN" "http://127.0.0.1:$PORT/api/stats"
 ```
 
 Responses are JSON with `Cache-Control: no-store`. A success returns the record or result the matching store operation returns, with status 200, or 201 for a creation. A failure returns `{"error": "…"}` with a 4xx or 5xx status and a one-sentence message that never contains a file path. Validation errors are 400, a missing project or record 404, and a name already taken or a store locked by another process 409.

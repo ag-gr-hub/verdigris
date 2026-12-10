@@ -43,7 +43,11 @@ test('web command serves the viewer, accepts authenticated edits and closes on i
   const env = { ...process.env, VERDIGRIS_HOME:join(dir,'store'), HOME:dir, NODE_NO_WARNINGS:'1' };
   execFileSync(process.execPath, [bin,'add-project','demo'], { env });
   const child = spawn(process.execPath, [bin,'web','--port','0','--no-open'], { env, stdio:['ignore','pipe','pipe'] });
-  t.after(() => { if (child.exitCode === null && !child.signalCode) child.kill(); });
+  const closed = once(child, 'close');
+  t.after(async () => {
+    if (child.exitCode === null && !child.signalCode) child.kill();
+    await closed;
+  });
   const lines = createInterface({ input:child.stdout });
   const [line] = await once(lines,'line');
   const url = new URL(line);
@@ -67,7 +71,6 @@ test('web command serves the viewer, accepts authenticated edits and closes on i
   const plain = graphSubset(graph,'demo',false);
   assert.equal(plain.nodes.length,2);
   assert.deepEqual(plain.edges.map(e => e.kind),['in']);
-  const closed = once(child,'exit');
   if (process.platform === 'win32') {
     child.kill();
     await closed;

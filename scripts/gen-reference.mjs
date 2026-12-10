@@ -216,6 +216,7 @@ function cliCommands({ out, error }) {
 class McpClient {
   constructor(box) {
     this.child = spawn(process.execPath, [...EXAMPLE_ARGS, CLI, 'mcp'], { cwd: box.cwd, env: box.env, stdio: ['pipe', 'pipe', 'pipe'] });
+    this.closed = new Promise(resolve => this.child.once('close', resolve));
     this.buf = '';
     this.waiting = new Map();
     this.next = 1;
@@ -241,7 +242,11 @@ class McpClient {
     });
   }
   notify(method, params) { this.child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method, params }) + '\n'); }
-  close() { this.child.stdin.end(); this.child.kill(); }
+  async close() {
+    this.child.stdin.end();
+    this.child.kill();
+    await this.closed;
+  }
 }
 
 // Example calls, in an order where later ones can use IDs from earlier results.
@@ -316,7 +321,7 @@ async function runMcp() {
     }
     const error = await client.request('tools/call', { name: 'get_finding', arguments: { project: 'billing', id: 'f00000000' } });
     return { tools, examples, error: box.n.apply(JSON.stringify(error)) };
-  } finally { client.close(); }
+  } finally { await client.close(); }
 }
 
 // A JSON Pointer reference such as #/properties/id, as zod writes for a reused schema.

@@ -61,7 +61,11 @@ export function runSample(sample) {
     return { ok: r.status === 0 && !missing.length, status: r.status, stdout: r.stdout, stderr };
   } finally {
     // On Windows a process the sample just killed can hold the folder for a moment.
-    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch (error) {
+      console.warn('Could not remove the sample directory:', error.message);
+    }
   }
 }
 
