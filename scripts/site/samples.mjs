@@ -60,7 +60,8 @@ export function runSample(sample) {
     const stderr = r.stderr + (r.error ? String(r.error) : '') + (missing.length ? `\nexpected in the output: ${missing.join(', ')}` : '');
     return { ok: r.status === 0 && !missing.length, status: r.status, stdout: r.stdout, stderr };
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    // On Windows a process the sample just killed can hold the folder for a moment.
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 }
 
