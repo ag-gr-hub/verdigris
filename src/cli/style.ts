@@ -34,3 +34,8 @@ export function banner(on = colourEnabled()): string {
   if (!on) return 'verdigris';
   return paint('●', 'copper', on) + paint('●', 'verdigris', on) + ' ' + paint('verdigris', 'bold', on);
 }
+
+// "1 task", "2 tasks": every count the CLI prints goes through here.
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}

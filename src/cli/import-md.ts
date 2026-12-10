@@ -9,6 +9,7 @@ import type { FindingType } from '../core/types.ts';
 import { validProjectName, type ProjectExport, type VerdigrisStore } from '../core/store.ts';
 import { noteKey, parseNotes, type NoteCandidate } from '../core/markdown.ts';
 import { SurfaceError } from './errors.ts';
+import { plural as n } from './style.ts';
 
 const MAX_FILES = 2000;
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -108,7 +109,6 @@ export function importMarkdown(store: VerdigrisStore, project: string, paths: st
 const clip = (text: string) => text.length > 90 ? text.slice(0, 89) + '…' : text;
 
 export function describeMarkdownImport(r: MarkdownImport): string {
-  const n = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
   const lines: string[] = [];
   for (const f of r.files) {
     if (f.skipped) { lines.push(`${f.file}: skipped, ${f.skipped}`); continue; }

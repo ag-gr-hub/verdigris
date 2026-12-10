@@ -355,6 +355,31 @@ test('Claude uses CLAUDE_CONFIG_DIR for all user configuration files', () => {
   assert.deepEqual(files(home), ['profile/.claude.json', 'profile/CLAUDE.md', 'profile/settings.json']);
 });
 
+test('an empty or blank VERDIGRIS_HOME means the default store, never the current folder', () => {
+  for (const blank of ['', '   ']) {
+    const { home, project } = fresh();
+    const r = vg(['add-finding', 'billing', 'Invoices are numbered per year', '--json'], project, home, { VERDIGRIS_HOME: blank });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(readdirSync(project), [], 'nothing written where it ran');
+    assert.match(readFileSync(join(home, '.verdigris', 'billing', 'FINDINGS.md'), 'utf8'), /Invoices are numbered per year/);
+    const status = JSON.parse(vg(['status', '--json'], project, home, { VERDIGRIS_HOME: blank }).stdout);
+    assert.equal(status.store, '~/.verdigris');
+  }
+});
+
+test('blank client folder variables fall back to the default folders', () => {
+  const blanks = { CLAUDE_CONFIG_DIR: ' ', CODEX_HOME: '', COPILOT_HOME: '\t', CLINE_MCP_SETTINGS_PATH: '  ' };
+  const cases: [string, string][] = [['claude', '.claude.json'], ['codex', '.codex/config.toml'], ['copilot', '.copilot/mcp-config.json'], ['cline', '.cline/data/settings/cline_mcp_settings.json']];
+  for (const [client, path] of cases) {
+    const { home, project } = fresh();
+    const r = vg(['install', client, '--scope', 'user', '--json'], project, home, blanks);
+    assert.equal(r.status, 0, r.stderr);
+    const paths = JSON.parse(r.stdout).files.map((f: { path: string }) => f.path);
+    assert.ok(paths.includes(join(home, path)), `${client}: ${paths.join(', ')}`);
+    assert.deepEqual(readdirSync(project), []);
+  }
+});
+
 test('installer preserves concurrent edits during replacement and rollback', () => {
   const { project } = fresh();
   const a = join(project, 'a.json'), b = join(project, 'b.json');

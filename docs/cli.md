@@ -342,7 +342,7 @@ Output of `vg status --json`:
       "untyped": 1
     },
     "pinned": 0,
-    "review": 2,
+    "review": 4,
     "byAge": {
       "fresh": 8,
       "recent": 0,
@@ -395,7 +395,7 @@ Output of `vg stats --json`:
       "untyped": 1
     },
     "pinned": 0,
-    "review": 2,
+    "review": 4,
     "byAge": {
       "fresh": 8,
       "recent": 0,

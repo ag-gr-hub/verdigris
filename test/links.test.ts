@@ -256,3 +256,62 @@ test('MCP and the web API take paths and report staleness without full paths', a
     }
   }
 });
+
+test('status, stats, MCP and the viewer count the same review queue', async () => {
+  const { repo, root, store } = setup('counts');
+  store.setRepo('billing', repo);
+  const linked = store.addFinding('billing', 'Retries back off for an hour', { paths: ['src/retry.ts'] });
+  const unsure = store.addFinding('billing', 'Settlement files may arrive on Sundays', { confidence: 0.2 });
+  const left = store.addFinding('billing', 'Refunds post within a day', { confidence: 0.3 });
+  const right = store.addFinding('billing', 'Refunds take three days to post');
+  store.contradict('billing', left.id, right.id, 'The two disagree on timing');
+  const gone = store.addFinding('billing', 'Invoices are numbered per year', { confidence: 0.1 });
+  store.retract('billing', gone.id, 'Wrong');
+  store.suggestFindings([{ text: 'Webhooks retry five times' }], { project: 'billing' });
+  appendFileSync(join(repo, 'src', 'retry.ts'), '// tuned\n');
+  git(repo, 'commit', '-qam', 'two');
+
+  const queue = store.reviewQueue();
+  assert.deepEqual(queue.map((i) => i.finding.id).filter((x) => [linked.id, unsure.id, left.id, right.id].includes(x)).sort(),
+    [linked.id, unsure.id, left.id, right.id].sort());
+  assert.equal(queue.length, 5, 'stale, low confidence, both sides of the conflict once each, and the suggestion');
+  assert.equal(store.stats().findings.review, 5);
+
+  const status = vg(root, ['status', '--json'], work);
+  assert.equal(status.status, 0, status.stderr);
+  const parsed = JSON.parse(status.stdout);
+  assert.equal(parsed.review, 5);
+  assert.equal(parsed.findings.review, 5);
+  assert.match(vg(root, ['status'], work).stdout, /^5 waiting for review/m);
+  assert.equal(JSON.parse(vg(root, ['stats'], work).stdout).findings.review, 5);
+  assert.equal(JSON.parse(vg(root, ['review', '--json'], work).stdout).length, 5);
+
+  const client = new Client({ name: 'counts-test', version: '1' });
+  const transport = new StdioClientTransport({ command: process.execPath, args: ['--no-warnings', '--experimental-strip-types', main, 'mcp'], env: env(root) as Record<string, string> });
+  try {
+    await client.connect(transport);
+    const stats = await client.callTool({ name: 'store_stats', arguments: {} });
+    assert.equal(JSON.parse((stats.content as { text: string }[])[0]!.text).findings.review, 5);
+  } finally { await client.close(); }
+
+  const child = spawn(process.execPath, ['--no-warnings', '--experimental-strip-types', main, 'web', '--no-open', '--json'], { env: env(root) });
+  try {
+    const line = await new Promise<string>((ok, fail) => {
+      let out = '';
+      child.stdout.on('data', (d) => { out += d; if (out.includes('\n')) ok(out.split('\n')[0]!); });
+      child.on('exit', () => fail(new Error('web exited')));
+    });
+    const u = new URL(JSON.parse(line).url);
+    const headers = { 'X-Verdigris-Token': u.hash.replace('#t=', '') };
+    const get = async (path: string) => (await fetch(new URL('/api/' + path, u), { headers })).json();
+    assert.equal((await get('projects'))[0].review, 5);
+    assert.equal((await get('stats')).findings.review, 5);
+    assert.equal((await get('review')).length, 5);
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) {
+      const closed = once(child, 'close');
+      child.kill();
+      await closed;
+    }
+  }
+});

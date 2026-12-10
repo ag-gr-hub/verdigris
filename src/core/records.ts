@@ -61,7 +61,7 @@ export interface StoreStats {
     byStatus: Record<FindingStatus, number>;
     byType: Record<FindingType | 'untyped', number>;
     pinned: number;
-    review: number;
+    review: number;     // items in the review queue, the same count as reviewQueue()
     byAge: { fresh: number; recent: number; weathering: number; settled: number };
     oldest?: string;
     newest?: string;

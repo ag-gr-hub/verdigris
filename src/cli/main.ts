@@ -5,7 +5,7 @@ import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { findingTypes, loadStore } from './store.ts';
-import { banner, paint } from './style.ts';
+import { banner, paint, plural } from './style.ts';
 import { COMMANDS, OPTIONS } from './commands.ts';
 import type { Finding, FindingStatus, FindingType, Task } from '../core/types.ts';
 import type { SimilarFinding } from '../core/records.ts';
@@ -40,7 +40,6 @@ function commandHelp(name: string): string | undefined {
   return rows.map(([n, a, s]) => `vg ${n} ${a}`.trim() + '\n  ' + s).join('\n');
 }
 
-const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 function version(): string {
   try { return JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version; } catch { return 'unknown'; }
@@ -230,7 +229,7 @@ async function main() {
       const stats = store.stats();
       const checks = checkStore(store.root);
       const git = gitState(store.root);
-      const value = { store: tilde(store.root), ...stats, review: stats.findings.review + stats.findings.byStatus.contradicted, checks, git };
+      const value = { store: tilde(store.root), ...stats, review: stats.findings.review, checks, git };
       return show(value, v => [
         banner() + '  ' + paint(v.store, 'muted'),
         `${plural(v.projects, 'project')}${v.archived ? `, ${v.archived} archived` : ''}`,
@@ -239,7 +238,7 @@ async function main() {
         v.review ? paint(`${v.review} waiting for review (vg review)`, 'copper') : 'Review queue is empty',
         `Index ${v.checks.index ? 'ready' : 'not built yet (vg reindex)'}`,
         `Git ${!v.git.repo ? 'not set up (vg init)' : v.git.clean ? 'clean' : 'has uncommitted changes (vg sync)'}${v.git.repo ? (v.git.remote ? ', remote set' : ', no remote') : ''}`,
-        v.trash ? `${v.trash} items in the trash` : '',
+        v.trash ? `${plural(v.trash, 'item')} in the trash` : '',
       ].filter(Boolean).join('\n'));
     }
     case 'stats': count(0); return show(store.stats(), v => JSON.stringify(v, null, 2));
@@ -319,7 +318,7 @@ async function main() {
         try { data = JSON.parse(raw); } catch { throw new SurfaceError('The import file is not valid JSON.', EXIT.invalid); }
         const r = store.importProject(data, { as: values.as, merge: !!values.merge });
         return show(r, v => [
-          `Imported ${v.findings} findings and ${v.tasks} tasks into ${v.project}${v.skipped ? `, skipped ${v.skipped} already there` : ''}.`,
+          `Imported ${plural(v.findings, 'finding')} and ${plural(v.tasks, 'task')} into ${v.project}${v.skipped ? `, skipped ${v.skipped} already there` : ''}.`,
           ...(v.duplicates.length ? [`Left out ${plural(v.duplicates.length, 'finding')} already there under another id: ${v.duplicates.map(d => `${d.id} (${d.existing})`).join(', ')}.`] : []),
           ...(v.similar.length ? [`${plural(v.similar.length, 'imported finding')} read the same as one already there: ${v.similar.map(d => `${d.id} (${d.existing})`).join(', ')}. Supersede or remove one of each pair if so.`] : []),
         ].join('\n'));
@@ -457,16 +456,16 @@ async function main() {
       if (sub('empty')) {
         count(1);
         const n = store.listTrash().length;
-        if (n && !values.yes && !(await confirm(`Delete ${n} items for good? Type yes: `, 'yes'))) {
+        if (n && !values.yes && !(await confirm(`Delete ${plural(n, 'item')} for good? Type yes: `, 'yes'))) {
           throw new SurfaceError('Trash not emptied. Pass --yes to empty it without asking.', EXIT.usage);
         }
-        return done(`Deleted ${store.emptyTrash()} items for good.`, { deleted: n });
+        return done(`Deleted ${plural(store.emptyTrash(), 'item')} for good.`, { deleted: n });
       }
       count(0, 1);
       if (first && first !== 'list') break;
       return show(store.listTrash(), v => v.length ? v.map(e => `${paint(e.id, 'muted')}  ${e.removed.slice(0, 10)}  ${e.kind}  ${e.project}  ${e.label}`).join('\n') : 'The trash is empty.');
     }
-    case 'prune': count(0); return show(store.prune(), v => `Removed ${v.trash} trash items and ${v.sessions} ended sessions.`);
+    case 'prune': count(0); return show(store.prune(), v => `Removed ${plural(v.trash, 'trash item')} and ${plural(v.sessions, 'ended session')}.`);
     case 'config': {
       const { CONFIG_KEYS } = await import('../core/store.ts');
       const read = (c: object, key: string) => key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], c);

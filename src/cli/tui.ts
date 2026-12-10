@@ -4,7 +4,7 @@
 
 import type { Finding, SearchHit, Task } from '../core/types.ts';
 import type { FindingHistory } from '../core/store.ts';
-import { colourEnabled, paint } from './style.ts';
+import { colourEnabled, paint, plural } from './style.ts';
 
 export interface TuiSource {
   listProjects(): string[];
@@ -168,7 +168,7 @@ export function render(m: Model, cols: number, lines: number, colour = false): s
   lines = Math.max(lines, 10);
   const out: string[] = [];
   const project = m.projects[m.project] ?? ALL;
-  const head = ` verdigris  ${project}  ${m.counts.findings} findings · ${m.counts.tasks} open tasks · ${m.counts.review} to review`;
+  const head = ` verdigris  ${project}  ${plural(m.counts.findings, 'finding')} · ${plural(m.counts.tasks, 'open task')} · ${m.counts.review} to review`;
   out.push(c(fit(head, cols), 'bold'));
   out.push(c('─'.repeat(cols), 'muted'));
   const body = lines - 4;

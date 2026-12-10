@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { realpathSync } from 'node:fs';
 import { SurfaceError } from './errors.ts';
+import { envValue as env } from '../core/env.ts';
 import { MCP_ARGS, MCP_COMMAND, hooksEdit, mcpEdit, object, problem, runsVerdigris, type Change } from './init.ts';
 
 export type Scope = 'project' | 'user';
@@ -42,7 +43,6 @@ const standard = (file: string, keys = ['mcpServers'], entry: Record<string, unk
   json(file, keys.join('.'), mcpEdit(keys, entry, runsVerdigris));
 const block = (file: string): Change => ({ kind: 'block', file, key: 'instructions', content: RULES_TEXT });
 const create = (file: string, content: string): Change => ({ kind: 'create', file, key: 'instructions', content, existing: 'keep' });
-const env = (name: string) => process.env[name] || undefined;
 
 // With --capture, the Stop hook asks the agent once per session to suggest findings.
 const claudeEvents = (capture: boolean): Record<string, string> =>

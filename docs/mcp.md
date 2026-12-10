@@ -1057,7 +1057,7 @@ Result:
       "untyped": 0
     },
     "pinned": 1,
-    "review": 2,
+    "review": 3,
     "byAge": {
       "fresh": 6,
       "recent": 0,

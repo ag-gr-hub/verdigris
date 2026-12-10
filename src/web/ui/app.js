@@ -1251,7 +1251,7 @@ async function renderSettings(ticket) {
   const f = stats.findings;
   $('store-stats').replaceChildren(
     stat(stats.projects, 'Projects'), stat(f.total, 'Findings'), stat(f.byAge.fresh, 'Fresh this month', f.byAge.fresh ? 'stat-new' : ''),
-    stat(f.pinned, 'Pinned'), stat(f.review + f.byStatus.contradicted, 'To review'), stat(stats.tasks.open, 'Open tasks'),
+    stat(f.pinned, 'Pinned'), stat(f.review, 'To review'), stat(stats.tasks.open, 'Open tasks'),
     stat(stats.sessions.total, 'Sessions'), stat(stats.trash, 'In trash'));
   renderConfig(config);
   $('archived').replaceChildren(archived.length

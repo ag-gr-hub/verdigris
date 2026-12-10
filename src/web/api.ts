@@ -95,12 +95,11 @@ function projectInfo(store: FullStore, name: string): ProjectInfo {
   let summary = '';
   try { summary = store.getSummary(name) ?? ''; } catch { /* unreadable */ }
   const live = all.filter((f) => !HIDDEN.includes(f.status));
-  const stale = store.staleness(live.filter((f) => !f.suggested));
   const repo = store.repoFor(name);
   return {
     name, summary, findings: live.length, openTasks: tasks.length - done, doneTasks: done,
     pinned: live.filter((f) => f.pinned).length,
-    review: live.filter((f) => f.review || f.status === 'contradicted' || stale.has(f.id)).length,
+    review: store.reviewQueue(name).length,
     repo: repo ? basename(repo) : null,
   };
 }

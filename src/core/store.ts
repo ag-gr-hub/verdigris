@@ -13,6 +13,7 @@ import type {
 } from './types.ts';
 
 import { SearchIndex } from './search-index.ts';
+import { envValue } from './env.ts';
 import {
   checkLength, checkProject, cleanText, DATE_PATTERN, FINDING_STATUSES, FINDING_TYPES, ID_PATTERN, isoDate, MAX_SUGGESTIONS, newId,
   sameText, validProjectName, VerdigrisError,
@@ -53,7 +54,7 @@ export class VerdigrisStore implements Store {
   private readonly index: SearchIndex;
 
   constructor(root?: string, opts: OpenStoreOptions = {}) {
-    this.root = resolve(root ?? process.env.VERDIGRIS_HOME ?? join(homedir(), '.verdigris'));
+    this.root = resolve(root ?? envValue('VERDIGRIS_HOME') ?? join(homedir(), '.verdigris'));
     this.now = opts.now ?? (() => new Date());
     this.index = new SearchIndex({
       root: this.root,
@@ -1322,7 +1323,7 @@ export class VerdigrisStore implements Store {
     const byStatus = Object.fromEntries(FINDING_STATUSES.map((s) => [s, 0])) as Record<FindingStatus, number>;
     const byType = Object.fromEntries([...FINDING_TYPES, 'untyped'].map((t) => [t, 0])) as Record<FindingType | 'untyped', number>;
     const byAge = { fresh: 0, recent: 0, weathering: 0, settled: 0 };
-    let total = 0, pinned = 0, review = 0, open = 0, done = 0;
+    let total = 0, pinned = 0, open = 0, done = 0;
     let oldest: string | undefined, newest: string | undefined;
     const now = this.now().getTime();
     for (const p of projects) {
@@ -1331,7 +1332,6 @@ export class VerdigrisStore implements Store {
         byStatus[f.status]++;
         byType[f.type ?? 'untyped']++;
         if (f.pinned) pinned++;
-        if (f.review) review++;
         if (!oldest || f.created < oldest) oldest = f.created;
         if (!newest || f.created > newest) newest = f.created;
         const days = (now - Date.parse(`${f.created}T00:00:00`)) / 86_400_000;
@@ -1340,6 +1340,7 @@ export class VerdigrisStore implements Store {
       for (const t of this.getTasks(p)) { if (t.done) done++; else open++; }
     }
     const sessions = this.listSessions();
+    const review = this.reviewQueue().length;
     const findings: StoreStats['findings'] = { total, byStatus, byType, pinned, review, byAge };
     if (oldest) findings.oldest = oldest;
     if (newest) findings.newest = newest;

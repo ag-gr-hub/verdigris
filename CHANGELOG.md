@@ -50,6 +50,10 @@
 
 ### Fixed
 
+- An empty or blank `VERDIGRIS_HOME` means the default store at `~/.verdigris`, instead of making the current folder the store. A blank `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME` or `CLINE_MCP_SETTINGS_PATH` also falls back to the client's default folder.
+- `vg status`, `vg stats`, the MCP `store_stats` tool and the viewer's project and store counts give the same number as the review queue. They left out findings whose linked files changed, counted a low-confidence finding that was also in conflict twice, and counted retracted or superseded findings that still carried a review flag.
+- CLI messages use the singular for one: `vg project import` printed "1 tasks", and `vg status`, `vg trash empty`, `vg prune` and the terminal dashboard did the same for items, trash items, ended sessions, findings and open tasks.
+
 - `vg install` and `vg init` previews show only the entries they would add, with the key and file for each, instead of the whole merged file. Existing values, such as tokens in `~/.claude.json`, other servers' settings or the env of a verdigris entry already there, are never printed. `--json` previews give `create` and a list of `changes` in place of `content`. A preview where every file is already set up ends with "Nothing would change."
 - A Codex table written by an older version previews only the `env_vars` line it gains.
 - `vg import-md` skips phren's generated digest blocks (`phren:now` and `phren:knows` markers) instead of importing them as findings. A start marker with no end hides only itself.

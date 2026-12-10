@@ -4,8 +4,8 @@ import { duplicateIds, type VerdigrisStore } from '../core/store.ts';
 import type { MergeReport } from '../core/git.ts';
 import { describeMaintenance } from './maintain.ts';
 import { EXIT } from './errors.ts';
+import { plural } from './style.ts';
 
-const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 function describeMerge(m: MergeReport, dryRun: boolean): string[] {
   if (!m.upstream) return [];
