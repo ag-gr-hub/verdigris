@@ -4,17 +4,19 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { EXIT, SurfaceError, describeError } from '../cli/errors.ts';
 import { z } from 'zod';
 import { loadStore, findingTypes } from '../cli/store.ts';
+import { MAX_PATH, MAX_PATHS } from '../core/links.ts';
+import { MAX_SUGGESTIONS, MAX_TEXT } from '../core/store.ts';
 
 export async function serve() {
   const store = await loadStore();
   const server = new McpServer({ name: 'verdigris', version: '0.1.0' });
-  const string = z.string().max(8000).trim().min(1);
+  const string = z.string().max(MAX_TEXT).trim().min(1);
   const project = string;
   const id = string;
-  const paths = z.array(z.string().min(1).max(300)).max(20);
+  const paths = z.array(z.string().min(1).max(MAX_PATH)).max(MAX_PATHS);
   const commit = string.regex(/^[0-9a-fA-F]{7,40}$/);
-  const type = z.enum(findingTypes, { errorMap: () => ({ message: 'Invalid finding type' }) }).optional();
-  const status = z.enum(['active','superseded','retracted','contradicted'], { errorMap: () => ({ message: 'Invalid status' }) }).optional();
+  const type = z.enum(findingTypes, { error: 'Invalid finding type' }).optional();
+  const status = z.enum(['active','superseded','retracted','contradicted'], { error: 'Invalid status' }).optional();
   const result = (read: () => unknown) => {
     try { return { content: [{ type: 'text' as const, text: JSON.stringify(read()) }] }; }
     catch (error) { return { isError: true, content: [{ type: 'text' as const, text: describeError(error).message }] }; }
@@ -86,7 +88,7 @@ export async function serve() {
   server.tool('session_start', 'Start a session', { project: project.optional() }, ({ project }) => result(() => store.startSession(project)));
   // Suggestions are how an agent hands over what it learned without deciding for the user:
   // they wait in the review queue and stay out of search until someone approves them.
-  const suggestions = z.array(z.object({ text: string, type, project: project.optional() })).max(20);
+  const suggestions = z.array(z.object({ text: string, type, project: project.optional() })).max(MAX_SUGGESTIONS);
   server.tool('session_end', 'Close a session with a handoff summary for next time. Also pass suggestions: up to 20 findings worth keeping from this session (decisions made, pitfalls hit, patterns found), each one self-contained sentence. They go to the review queue for the user to approve; they are not searchable until approved. Leave out anything already recorded or only true for this session.',
     { id, summary: string, suggestions: suggestions.optional() }, ({ id, summary, suggestions }) => result(() => store.endSession(id, summary, suggestions)));
   server.tool('suggest_findings', 'Suggest findings for the user to review, without making them active: use this instead of add_finding when you are not sure a finding is right or worth keeping, or when the user should decide. Each suggestion is one self-contained sentence with an optional type. Duplicates of existing findings are skipped.',

@@ -155,6 +155,12 @@ test('the web API takes suggestions', async () => {
     assert.equal((await res.json()).suggested[0].source, 'web');
     assert.equal((await post({ project: 'billing', suggestions: 'no' })).status, 400);
     assert.equal((await post({ project: 'billing', suggestions: [{ text: 'x', type: 'opinion' }] })).status, 400);
+    const tooMany = await post({ project: 'billing', suggestions: Array.from({ length: 21 }, (_, i) => ({ text: `Note ${i}` })) });
+    assert.equal(tooMany.status, 400);
+    assert.match((await tooMany.json()).error, /at most 20 entries/);
+    const paths = await fetch(new URL('/api/findings', u), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Verdigris-Token': token }, body: JSON.stringify({ project: 'billing', text: 'Many paths', paths: Array(21).fill('a.md') }) });
+    assert.equal(paths.status, 400);
+    assert.match((await paths.json()).error, /paths lists at most 20 entries/);
     const review = await fetch(new URL('/api/review?project=billing', u), { headers: { 'X-Verdigris-Token': token } });
     assert.deepEqual((await review.json()).map((i: { reasons: string[] }) => i.reasons), [['suggested']]);
   } finally {

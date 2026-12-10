@@ -324,7 +324,8 @@ async function runMcp() {
   } finally { await client.close(); }
 }
 
-// A JSON Pointer reference such as #/properties/id, as zod writes for a reused schema.
+// A JSON Pointer reference such as #/properties/id. zod 3 wrote these for a reused
+// schema; zod 4 inlines it, but a reference is still followed if one appears.
 function deref(p, root) {
   for (let i = 0; p?.$ref && i < 10; i++) p = p.$ref.replace(/^#\/?/, '').split('/').filter(Boolean).reduce((o, k) => o?.[decodeURIComponent(k)], root);
   return p ?? {};
@@ -344,7 +345,8 @@ function schemaType(p, root = {}) {
   const limits = [];
   if (p.minimum !== undefined) limits.push(`≥ ${p.minimum}`);
   if (p.exclusiveMinimum !== undefined) limits.push(`> ${p.exclusiveMinimum}`);
-  if (p.maximum !== undefined) limits.push(`≤ ${p.maximum}`);
+  // zod bounds every integer by Number.MAX_SAFE_INTEGER; that says nothing to a reader.
+  if (p.maximum !== undefined && p.maximum !== Number.MAX_SAFE_INTEGER) limits.push(`≤ ${p.maximum}`);
   if (p.minLength) limits.push(`${p.minLength}–${p.maxLength ?? '∞'} characters`);
   else if (p.maxLength) limits.push(`up to ${p.maxLength.toLocaleString('en-GB')} characters`);
   return t + (limits.length ? ', ' + limits.join(', ') : '');

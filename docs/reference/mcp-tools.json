@@ -2,25 +2,25 @@
   {
     "name": "list_projects",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "archived": {
           "type": "boolean"
         }
-      },
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      }
     }
   },
   {
     "name": "add_project",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "summary": {
           "type": "string",
@@ -29,38 +29,36 @@
       },
       "required": [
         "project"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "get_project_summary",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         }
       },
       "required": [
         "project"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "set_project_summary",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "summary": {
           "type": "string",
@@ -70,112 +68,110 @@
       "required": [
         "project",
         "summary"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "rename_project",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "to": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         }
       },
       "required": [
         "project",
         "to"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "archive_project",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         }
       },
       "required": [
         "project"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "unarchive_project",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         }
       },
       "required": [
         "project"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "delete_project",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "confirm": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         }
       },
       "required": [
         "project",
         "confirm"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "export_project",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         }
       },
       "required": [
         "project"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "import_project",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "data": {
@@ -184,8 +180,8 @@
         },
         "as": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "merge": {
           "type": "boolean"
@@ -193,23 +189,24 @@
       },
       "required": [
         "data"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "search_knowledge",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "query": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "project": {
-          "$ref": "#/properties/query"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         },
         "type": {
           "type": "string",
@@ -233,7 +230,8 @@
         },
         "limit": {
           "type": "integer",
-          "exclusiveMinimum": 0
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
         },
         "includeHistory": {
           "type": "boolean"
@@ -244,23 +242,24 @@
       },
       "required": [
         "query"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "add_finding",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "text": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         },
         "type": {
           "type": "string",
@@ -274,7 +273,9 @@
           ]
         },
         "source": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         },
         "confidence": {
           "type": "number",
@@ -285,41 +286,42 @@
           "type": "boolean"
         },
         "supersedes": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         },
         "paths": {
+          "maxItems": 20,
           "type": "array",
           "items": {
             "type": "string",
             "minLength": 1,
             "maxLength": 300
-          },
-          "maxItems": 20
+          }
         },
         "commit": {
           "type": "string",
-          "maxLength": 8000,
           "minLength": 1,
+          "maxLength": 8000,
           "pattern": "^[0-9a-fA-F]{7,40}$"
         }
       },
       "required": [
         "project",
         "text"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "get_findings",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "status": {
           "type": "string",
@@ -333,48 +335,52 @@
       },
       "required": [
         "project"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "get_finding",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "id": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         }
       },
       "required": [
         "project",
         "id"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "edit_finding",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "id": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         },
         "text": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         },
         "type": {
           "type": "string",
@@ -389,20 +395,20 @@
           ]
         },
         "paths": {
+          "maxItems": 20,
           "type": "array",
           "items": {
             "type": "string",
             "minLength": 1,
             "maxLength": 300
-          },
-          "maxItems": 20
+          }
         },
         "commit": {
           "anyOf": [
             {
               "type": "string",
-              "maxLength": 8000,
               "minLength": 1,
+              "maxLength": 8000,
               "pattern": "^[0-9a-fA-F]{7,40}$"
             },
             {
@@ -415,23 +421,24 @@
       "required": [
         "project",
         "id"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "pin_finding",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "id": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         },
         "pinned": {
           "type": "boolean"
@@ -440,99 +447,109 @@
       "required": [
         "project",
         "id"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "reinstate_finding",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "id": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         }
       },
       "required": [
         "project",
         "id"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "remove_finding",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "id": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         }
       },
       "required": [
         "project",
         "id"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "supersede_finding",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "id": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         },
         "byId": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         }
       },
       "required": [
         "project",
         "id",
         "byId"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "contradict_finding",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "id": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         },
         "otherId": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         },
         "reason": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         }
       },
       "required": [
@@ -540,64 +557,67 @@
         "id",
         "otherId",
         "reason"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "retract_finding",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "id": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         },
         "reason": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         }
       },
       "required": [
         "project",
         "id",
         "reason"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "review_queue",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         }
-      },
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      }
     }
   },
   {
     "name": "review_finding",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "id": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         },
         "decision": {
           "type": "string",
@@ -607,95 +627,101 @@
           ]
         },
         "reason": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         }
       },
       "required": [
         "project",
         "id",
         "decision"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "add_task",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "text": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         }
       },
       "required": [
         "project",
         "text"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "complete_task",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "id": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         }
       },
       "required": [
         "project",
         "id"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "get_tasks",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         }
       },
       "required": [
         "project"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "edit_task",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "id": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         },
         "text": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         },
         "done": {
           "type": "boolean"
@@ -704,95 +730,101 @@
       "required": [
         "project",
         "id"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "move_task",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "id": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         },
         "position": {
           "type": "integer",
-          "minimum": 0
+          "minimum": 0,
+          "maximum": 9007199254740991
         }
       },
       "required": [
         "project",
         "id",
         "position"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "remove_task",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "id": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         }
       },
       "required": [
         "project",
         "id"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "session_start",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         }
-      },
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      }
     }
   },
   {
     "name": "session_end",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "id": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "summary": {
-          "$ref": "#/properties/id"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         },
         "suggestions": {
+          "maxItems": 20,
           "type": "array",
           "items": {
             "type": "object",
             "properties": {
               "text": {
-                "$ref": "#/properties/id"
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8000
               },
               "type": {
                 "type": "string",
@@ -806,42 +838,44 @@
                 ]
               },
               "project": {
-                "$ref": "#/properties/id"
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8000
               }
             },
             "required": [
               "text"
-            ],
-            "additionalProperties": false
-          },
-          "maxItems": 20
+            ]
+          }
         }
       },
       "required": [
         "id",
         "summary"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "suggest_findings",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "suggestions": {
+          "maxItems": 20,
           "type": "array",
           "items": {
             "type": "object",
             "properties": {
               "text": {
-                "$ref": "#/properties/project"
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8000
               },
               "type": {
                 "type": "string",
@@ -855,45 +889,45 @@
                 ]
               },
               "project": {
-                "$ref": "#/properties/project"
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8000
               }
             },
             "required": [
               "text"
-            ],
-            "additionalProperties": false
-          },
-          "maxItems": 20
+            ]
+          }
         },
         "source": {
-          "$ref": "#/properties/project"
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000
         }
       },
       "required": [
         "project",
         "suggestions"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   },
   {
     "name": "list_sessions",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "project": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         },
         "limit": {
           "type": "integer",
-          "exclusiveMinimum": 0
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
         }
-      },
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      }
     }
   },
   {
@@ -923,19 +957,18 @@
   {
     "name": "restore_trash",
     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
       "properties": {
         "id": {
           "type": "string",
-          "maxLength": 8000,
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 8000
         }
       },
       "required": [
         "id"
-      ],
-      "additionalProperties": false,
-      "$schema": "http://json-schema.org/draft-07/schema#"
+      ]
     }
   }
 ]

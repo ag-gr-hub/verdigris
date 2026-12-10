@@ -2,7 +2,8 @@
 // and hands method, path, query and body here.
 
 import type { Finding, FindingStatus, FindingType, Store, Task } from '../core/types.ts';
-import { CONFIG_KEYS, type VerdigrisStore } from '../core/store.ts';
+import { CONFIG_KEYS, MAX_SUGGESTIONS, type VerdigrisStore } from '../core/store.ts';
+import { MAX_PATHS } from '../core/links.ts';
 import { basename } from 'node:path';
 import { scrubPaths } from '../cli/errors.ts';
 
@@ -110,7 +111,9 @@ function projects(store: FullStore, archived: boolean): ProjectInfo[] {
 }
 
 function pathList(v: unknown): string[] {
-  if (!Array.isArray(v) || v.some((p) => typeof p !== 'string')) bad('paths must be a list of text');
+  if (!Array.isArray(v)) bad('paths must be a list of text');
+  if ((v as unknown[]).length > MAX_PATHS) bad(`paths lists at most ${MAX_PATHS} entries`);
+  if ((v as unknown[]).some((p) => typeof p !== 'string')) bad('paths must be a list of text');
   return v as string[];
 }
 
@@ -317,6 +320,7 @@ const routes: Route[] = [
       const b = obj(body);
       const project = projectName(str(b, 'project', true), true)!;
       if (!Array.isArray(b.suggestions)) bad('suggestions must be a list of {text, type?}');
+      if ((b.suggestions as unknown[]).length > MAX_SUGGESTIONS) bad(`suggestions lists at most ${MAX_SUGGESTIONS} entries`);
       const list = (b.suggestions as unknown[]).map((x, i) => {
         if (!x || typeof x !== 'object' || Array.isArray(x)) bad(`suggestion ${i + 1} must be an object`);
         const o = x as Record<string, unknown>;

@@ -13,7 +13,7 @@ import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { VerdigrisError } from './validate.ts';
 
 export const MAX_PATHS = 20;
-const MAX_PATH = 300;
+export const MAX_PATH = 300;
 
 export interface Staleness {
   commit: string;        // the commit the finding is linked to

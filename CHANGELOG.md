@@ -4,6 +4,9 @@
 
 ### Changed
 
+- The MCP server uses zod 4 (4.6.7 or newer) and needs `@modelcontextprotocol/sdk` 1.32.2 or newer. zod 3 has a known memory exhaustion problem when validating large arrays, with no fix in the 3.x line. Tools accept the same arguments. Their input schemas now write each string's limits in place instead of pointing to another field with `$ref`, and no longer claim `additionalProperties: false`: unknown arguments were and still are ignored. Validation errors use zod 4's wording, such as "Too big: expected string to have <=8000 characters at text".
+- The web API refuses more than 20 paths on a finding or 20 suggestions in one request before reading them, with a 400 that names the limit.
+
 - The review view's note names every reason a finding waits: suggested, low confidence, linked files changed or in conflict.
 - The docs site shows images from the readme's header from its own copies, follows the site theme for the wordmark, and leaves out badges from other sites, which its content policy would block.
 - The viewer takes every colour from the brand tokens: it loads `tokens.css` and mixes the extra shades it needs from tokens with `color-mix()`. Finding types use verdigris, amber, azurite, red, brass and pewter in place of indigo and purple, each reaching 3:1 on its background in both themes. The graph rereads its colours when the theme or the contrast setting changes.

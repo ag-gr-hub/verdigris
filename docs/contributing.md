@@ -74,7 +74,7 @@ Each agent `vg install` knows is one entry in `CLIENTS` in `src/cli/clients.ts`:
 
 ## Add an MCP tool
 
-Tools are registered in `src/mcp/server.ts` with `server.tool(name, description, schema, handler)`. Arguments are `zod` schemas; reuse `project`, `id`, `type` and `status`, which carry the limits every other tool uses. Wrap the handler's work in `result()`, which turns the store's errors into tool errors without paths.
+Tools are registered in `src/mcp/server.ts` with `server.tool(name, description, schema, handler)`. Arguments are `zod` 4 schemas, and every list needs a `.max()`; reuse `project`, `id`, `type` and `status`, which carry the limits every other tool uses. Wrap the handler's work in `result()`, which turns the store's errors into tool errors without paths.
 
 1. Put the logic in the store (`src/core/store.ts`) or a core module, not in the tool, so the CLI and the viewer can share it.
 2. Register the tool, then add a round trip over stdio to the MCP tests in `test/cli.surfaces.test.ts`.

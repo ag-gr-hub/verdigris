@@ -130,6 +130,27 @@ test('MCP stdio advertises the tools and reads a project summary', async () => {
     }
     const oversized = await client.callTool({ name: 'add_task', arguments: { project: 'handbook', text: 'x'.repeat(8001) } });
     assert.equal(oversized.isError, true);
+    // Every list an agent can send has a length limit, and so does every string inside one.
+    type Field = { type?: string; enum?: unknown; maxLength?: number; maxItems?: number; items?: Field; properties?: Record<string, Field> };
+    const lists: string[] = [];
+    const walk = (field: Field, where: string) => {
+      if (field.type === 'array') { assert.ok(field.maxItems! > 0 && field.maxItems! <= 20, where); lists.push(where); walk(field.items!, where + '[]'); }
+      if (field.type === 'object') for (const [k, f] of Object.entries(field.properties ?? {})) walk(f, `${where}.${k}`);
+      if (field.type === 'string' && !field.enum && !where.startsWith('import_project.data')) assert.ok(field.maxLength! <= 8000, where);
+    };
+    for (const tool of tools) walk(tool.inputSchema as Field, tool.name);
+    assert.deepEqual(lists.sort(), ['add_finding.paths', 'edit_finding.paths', 'session_end.suggestions', 'suggest_findings.suggestions']);
+    const message = async (name: string, args: Record<string, unknown>) => {
+      const r = await client.callTool({ name, arguments: args });
+      assert.equal(r.isError, true, name);
+      return (r.content as { text: string }[])[0]!.text;
+    };
+    assert.match(await message('add_finding', { project: 'handbook' }), /expected string, received undefined at text/);
+    assert.match(await message('add_finding', { project: 'handbook', text: 'Notes', type: 'gossip' }), /Invalid finding type at type/);
+    assert.match(await message('get_findings', { project: 'handbook', status: 'maybe' }), /Invalid status at status/);
+    assert.match(await message('add_finding', { project: 'handbook', text: 'Notes', paths: Array(21).fill('a.md') }), /<=20 items at paths/);
+    assert.match(await message('suggest_findings', { project: 'handbook', suggestions: Array(21).fill({ text: 'Notes' }) }), /<=20 items at suggestions/);
+    assert.match(await message('add_finding', { project: 'handbook', text: 'Notes', commit: 'zz' }), /must match pattern .* at commit/);
   } finally { await client.close(); }
 });
 
