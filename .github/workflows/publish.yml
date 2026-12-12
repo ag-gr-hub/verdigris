@@ -1,0 +1,170 @@
+name: Publish
+
+# Pushing a tag vX.Y.Z publishes that version to npm. Run it by hand from the Actions
+# tab for a dry run: everything except the real publish (npm publish --dry-run).
+# See RELEASING.md.
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Dry run (npm publish --dry-run, no release)
+        type: boolean
+        default: true
+      tag:
+        description: Tag to check, for example v0.2.0. Empty means the selected tag, or v + package.json version on a branch (dry run only).
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+# One release at a time; a second tag waits instead of racing the first.
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+env:
+  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+
+jobs:
+  check:
+    name: Check, build and test
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      ref: ${{ steps.tag.outputs.ref }}
+      version: ${{ steps.release.outputs.version }}
+      npm_tag: ${{ steps.release.outputs.npm_tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag != '' && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          fetch-depth: 0   # all of main's history, to see that the tag is on it
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # Which tag, and which commit it must be. Inputs pass through env, never into the script text.
+      - id: tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then tag="$INPUT_TAG"; ref="refs/tags/$INPUT_TAG"
+          elif [ "$REF_TYPE" = tag ]; then tag="$REF_NAME"; ref="refs/tags/$REF_NAME"
+          elif [ "$DRY_RUN" = true ]; then tag="v$(node -p 'require("./package.json").version')"; ref=HEAD
+          else echo "::error::A real publish needs a tag: push one, or pick it in the tag field."; exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - id: release
+        run: node scripts/check-release.mjs --tag "$TAG" --ref "$REF" --main origin/main --github-output "$GITHUB_OUTPUT"
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          REF: ${{ steps.tag.outputs.ref }}
+      - run: npm ci
+      - run: npm run build
+      - run: npm run typecheck
+      # Git commits in the sync tests need an identity; see ci.yml.
+      - run: |
+          git config --global user.name CI
+          git config --global user.email ci@example.invalid
+      - run: npm test
+      - run: npm run test:package
+      - name: Show what will ship
+        run: npm pack --dry-run
+
+  browser:
+    name: Viewer in browsers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag != '' && format('refs/tags/{0}', inputs.tag) || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      # Playwright stays out of package.json; it is installed here only.
+      - run: npm install --no-save playwright
+      - run: npx playwright install --with-deps chromium firefox
+      - run: node --no-warnings --test --experimental-strip-types test/ui.browser.test.ts
+        env:
+          VG_BROWSERS: chromium,firefox
+
+  publish:
+    name: Publish to npm
+    needs: [check, browser]
+    runs-on: ubuntu-latest
+    # Add required reviewers to this environment to approve each release by hand. Without
+    # protection rules the job runs straight away.
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write   # npm trusted publishing and provenance
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.ref == 'HEAD' && github.sha || needs.check.outputs.ref }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or newer; Node 22 ships npm 10.
+      - name: Use npm 11
+        run: |
+          old=$(node -e 'const [a, b, c] = process.argv[1].split(".").map(Number); console.log(a < 11 || (a === 11 && (b < 5 || (b === 5 && c < 1))))' "$(npm --version)")
+          if [ "$old" = true ]; then npm install --global npm@11.21.3; fi
+          npm --version
+      # Checked again here: a version may have been published since the first check.
+      - run: node scripts/check-release.mjs --tag "$TAG" --ref "$REF" --main origin/main
+        env:
+          TAG: ${{ needs.check.outputs.tag }}
+          REF: ${{ needs.check.outputs.ref }}
+      - run: npm ci
+      # npm tries trusted publishing (OIDC) first. NODE_AUTH_TOKEN is used only when no
+      # trusted publisher is configured on npmjs.com and the NPM_TOKEN secret exists.
+      - name: npm publish
+        run: |
+          if [ "$DRY_RUN" = true ]; then dry=--dry-run; else dry=; fi
+          npm publish --access public --provenance --tag "$NPM_TAG" $dry
+        env:
+          NPM_TAG: ${{ needs.check.outputs.npm_tag }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  release:
+    name: GitHub release
+    needs: [check, publish]
+    if: github.event_name == 'push' || inputs.dry_run == false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create the release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Create the release unless it exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+          VERSION: ${{ needs.check.outputs.version }}
+          NPM_TAG: ${{ needs.check.outputs.npm_tag }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then echo "Release $TAG exists; leaving it."; exit 0; fi
+          node --input-type=module -e "
+            import { readFileSync, writeFileSync } from 'node:fs';
+            import { changelogSection } from './scripts/check-release.mjs';
+            const s = changelogSection(readFileSync('CHANGELOG.md', 'utf8'), process.env.VERSION);
+            writeFileSync('release-notes.md', (s?.body || '') + '\n');"
+          prerelease=; if [ "$NPM_TAG" = next ]; then prerelease=--prerelease; fi
+          gh release create "$TAG" --verify-tag --title "$VERSION" --notes-file release-notes.md $prerelease
