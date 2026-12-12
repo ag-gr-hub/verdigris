@@ -16,7 +16,9 @@
 // viewer from the sources on a fixed port (VG_GIF_PORT, default 4791) and opens the graph
 // at 900 by 640 in the light theme, tall enough to show the Age legend under the graph.
 // For the recording only, it sets the page, rail and graph textures to none through CSS
-// custom properties, so the background is flat paper; the product UI is unchanged.
+// custom properties, so the background is flat paper; the product UI is unchanged. The
+// page opens with ?still, which turns ambient motion off, so the replay's own easing and
+// arrival pulses are all that moves, timed by Playwright's page clock.
 // It moves the scrubber 40 days in, so a few copper findings are already on screen,
 // presses play and steps the page clock until the scrubber reaches each frame's date.
 // Frames follow a fixed schedule: about 3.6 days per frame, easing to about 2.5 near
@@ -38,6 +40,7 @@ const tools = process.env.VG_GIF_TOOLS || join(tmpdir(), 'verdigris-gif-tools');
 const port = Number(process.env.VG_GIF_PORT || 4791);
 const FPS = 12.5;            // GIF delays are in hundredths of a second: 8 cs per frame
 const FRAMES = 106;          // about 8.5 s of replay
+const SAME = 30;              // summed RGB difference below which a pixel is left as it was
 const START_DAY = 40;        // days after the first finding where the loop begins
 const HOLD_MS = 2000;
 const VIEW = { width: 900, height: 640 };
@@ -138,7 +141,7 @@ async function record(url) {
     page.on('pageerror', e => errors.push(String(e)));
     page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text()); });
     await page.addInitScript(() => { try { localStorage.setItem('vg-theme', 'light'); } catch { /* storage blocked */ } });
-    await page.goto(url);
+    await page.goto(url.replace('/#', '/?still#'));   // no ambient drift: every run draws the same frames
     await page.locator('.nav-item[data-view="graph"]').click();
     await page.waitForTimeout(1500);
     // Flat paper for the recording: no noise, blooms or arcs behind the page, rail or graph.
@@ -146,7 +149,10 @@ async function record(url) {
     await page.locator('#fit').click();
     await page.mouse.move(VIEW.width - 20, VIEW.height - 10);   // no hover marks in the frame
     await page.waitForTimeout(800);
+    // Installed, the page clock still runs with real time; paused, it moves only by runFor,
+    // so every run takes the same steps and draws the same frames.
     await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 1000);
     const range = page.locator('#time-range');
     const span = Number(await range.getAttribute('max'));
     await range.evaluate((el, day) => { el.value = String(day); el.dispatchEvent(new Event('input')); }, START_DAY);
@@ -185,15 +191,22 @@ function encode(pngs) {
     const last = i === images.length - 1;
     let frame = index;
     if (previous) {
-      // Unchanged pixels become transparent, so each frame stores only what moved.
+      // Pixels that look the same as what is already showing become transparent, so each
+      // frame stores only what visibly moved. "The same" allows a step of a few levels, so
+      // a glow drifting slowly towards green is not re-sent in full every frame; the
+      // comparison is with what is on screen, so the error never builds up.
       frame = new Uint8Array(index);
-      for (let p = 0; p < frame.length; p++) if (frame[p] === previous[p]) frame[p] = transparent;
-    }
+      for (let p = 0; p < frame.length; p++) {
+        if (index[p] === previous[p]) { frame[p] = transparent; continue; }
+        const a = palette[index[p]], b = palette[previous[p]];
+        if (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) <= SAME && !last) frame[p] = transparent;
+        else previous[p] = index[p];
+      }
+    } else previous = index;
     gif.writeFrame(frame, width, height, {
       palette, delay: last ? HOLD_MS : delay, repeat: 0,
-      ...(previous ? { transparent: true, transparentIndex: transparent, dispose: 1 } : {}),
+      ...(i ? { transparent: true, transparentIndex: transparent, dispose: 1 } : {}),
     });
-    previous = index;
   });
   gif.finish();
   return { bytes: gif.bytes(), width, height, frames: images.length, duration: (images.length - 1) * delay + HOLD_MS };

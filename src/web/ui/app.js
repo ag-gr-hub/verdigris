@@ -1,5 +1,5 @@
 import { storeClient, reconnectMessage } from './client.js';
-import { createGraph, ageStage, stageName, ageText, dayNumber, todayNumber, dayLabel } from './graph.js';
+import { createGraph, ageStage, stageName, ageText, dayNumber, todayNumber, dayLabel, patina } from './graph.js';
 
 const $ = id => document.getElementById(id);
 const TYPES = ['decision', 'pitfall', 'pattern', 'bug', 'workaround', 'context'];
@@ -1535,13 +1535,44 @@ if (/Mac|iPhone|iPad/.test(navigator.platform)) $('palette-kbd').textContent = '
 
 // ---------- graph ----------
 
-const graph = createGraph($('canvas'), { tip: $('tip'), onSelect: inspectNode, onOpen: openNode });
-let createdById = new Map();
+// ?still turns ambient motion off and keeps entrances instant, for screenshots and
+// recordings that must come out the same every time.
+const still = new URLSearchParams(location.search).has('still');
+const graph = createGraph($('canvas'), { tip: $('tip'), onSelect: inspectNode, onOpen: openNode, still });
+let createdById = new Map(), metaById = new Map();
+
+// Ambient motion in the graph: on unless switched off here; reduced motion always wins.
+const motionPref = () => { try { return localStorage.getItem('vg-motion') !== 'off'; } catch { return true; } };
+graph.setAmbient(motionPref());
+$('ambient-motion').checked = motionPref();
+$('ambient-motion').addEventListener('change', () => {
+  try { if ($('ambient-motion').checked) localStorage.removeItem('vg-motion'); else localStorage.setItem('vg-motion', 'off'); } catch { /* storage blocked */ }
+  graph.setAmbient($('ambient-motion').checked);
+});
 $('swatches').replaceChildren(...[...TYPES, ''].map(t => el('li', {}, glyph(t), el('span', { text: t || 'untyped' }))));
 
+// The list's dots use the graph's scale: this store's history from copper to verdigris.
 function nodeAgeClass(node) {
   const days = graph.ageOf(node);
-  return days === null ? '' : 'age-' + ageStage(days);
+  return days === null ? '' : 'age-' + Math.round(patina(days, graph.colourScale().span) * 4);
+}
+
+// Short ages for the legend ticks.
+function shortAge(days) {
+  days = Math.round(days);
+  if (days < 1) return 'today';
+  if (days < 14) return plural(days, 'day');
+  if (days < 60) return plural(Math.round(days / 7), 'week');
+  if (days < 548) return plural(Math.round(days / 30.4), 'month');
+  return plural(Math.round(days / 36.5) / 10, 'year');
+}
+
+// The age legend is scaled to the store: the ramp runs from new to the store's first
+// finding, and the dates say which history it spans.
+function syncLegend() {
+  const c = graph.colourScale();
+  $('legend-ticks').replaceChildren(el('span', { text: 'new' }), el('span', { text: shortAge(c.ageAt(.5)) }), el('span', { text: shortAge(c.span) }));
+  $('legend-span').textContent = c.end > c.start ? 'Scaled to this store: ' + dayLabel(c.start) + ' to ' + dayLabel(c.end) : 'Scaled to this store';
 }
 
 function describe(node) {
@@ -1597,13 +1628,15 @@ async function renderGraph(ticket) {
   const [data, all] = await Promise.all([api.json('graph'), api.json('findings?' + query({ history: '1', limit: '5000' }))]);
   if (ticket !== state.revision) return;
   createdById = new Map(all.map(f => [f.id, f.created]));
+  metaById = new Map(all.filter(f => f.pinned || f.suggested).map(f => [f.id, { pinned: f.pinned, review: f.suggested }]));
   state.graph = data;
   drawGraph();
 }
 
 function drawGraph() {
   if (!state.graph) return;
-  const nodes = graph.update(state.graph, { project: $('gp').value, terms: $('terms').checked, created: createdById });
+  const nodes = graph.update(state.graph, { project: $('gp').value, terms: $('terms').checked, created: createdById, meta: metaById });
+  syncLegend();
   $('plot').querySelector('.plot-empty')?.remove();
   if (!nodes.length) {
     $('plot').append(el('div', { class: 'plot-empty' }, emptyState('mark', 'Nothing to draw yet',

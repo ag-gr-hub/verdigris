@@ -255,6 +255,8 @@ for (const name of ['light', 'dark'] as const) {
       }
     }
     for (const v of ['--age-0', '--age-4']) check(`age ${v} on --surface`, c(v), c('--surface'), 3);
+    // The count inside a project's core sits on its age colour, any step of the ramp.
+    for (const v of ['--age-0', '--age-1', '--age-2', '--age-3', '--age-4']) check(`hub count on ${v}`, c('--graph-core-text'), c(v), 3);
     assert.deepEqual(failures, []);
   });
 

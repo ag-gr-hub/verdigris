@@ -57,7 +57,15 @@ async function viewerSuite(t: TestContext, engine: string) {
   seed.addFinding('billing', 'Refunds may need a second approver.', { type: 'context', confidence: 0.2 });
   seed.addFinding('ingest', 'Commit offsets after the write.', { type: 'pattern' });
   for (const text of ['First task', 'Second task', 'Third task']) seed.addTask('billing', text);
+  seed.addProject('history');
   seed.close();
+  // Dated findings, so the graph's replay has a history to move through.
+  const ago = (days: number) => new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+  writeFileSync(join(root, 'history', 'FINDINGS.md'), `# history findings\n\n## ${ago(120)}\n\n- [decision] Old history finding about retries. <!-- id:h0000001 status:active -->\n\n` +
+    `## ${ago(10)}\n\n- [pitfall] Recent history finding about retries. <!-- id:h0000002 status:active -->\n`);
+  const reindex = openStore(root);
+  reindex.reindex();
+  reindex.close();
 
   const { startWeb } = await import(pathToFileURL(join(build_, 'web/server.js')).href);
   const web = await startWeb({ root, open: false });
@@ -307,6 +315,62 @@ async function viewerSuite(t: TestContext, engine: string) {
       assert.ok(width <= 360, `${name} is ${width}px wide`);
     }
     await small.ctx.close();
+  });
+
+  await t.test('graph replay eases presence, and reduced motion steps', async () => {
+    const graphPage = async (options: Record<string, unknown> = {}, path = '') => {
+      const g = await open(options);
+      if (path) { await g.page.goto(web.url.replace('/#', '/' + path + '#')); await g.page.waitForSelector('body.ready'); }
+      await g.page.click('.nav-item[data-view="graph"]');
+      await g.page.waitForSelector('#view-graph:not([hidden])');
+      await g.page.waitForFunction(() => (document.getElementById('canvas') as any).vgGraph?.presenceOf('h0000002')?.p === 1);
+      return g;
+    };
+    // Samples the recent finding's presence every frame for a while after a key on the slider.
+    const trace = (page: any, key: string) => page.evaluate(async (k: string) => {
+      const range = document.getElementById('time-range') as HTMLInputElement;
+      range.focus();
+      range.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+      if (k === 'Home') range.value = '0'; else range.value = range.max;
+      range.dispatchEvent(new Event('input', { bubbles: true }));
+      const g = (document.getElementById('canvas') as any).vgGraph;
+      const seen: number[] = [];
+      const t0 = performance.now();
+      while (performance.now() - t0 < 1200) { await new Promise(r => requestAnimationFrame(r)); seen.push(g.presenceOf('h0000002').p); }
+      return { seen, end: g.presenceOf('h0000002'), text: range.getAttribute('aria-valuetext'), label: document.getElementById('time-label')!.textContent };
+    }, key);
+
+    const moving = await graphPage();
+    let r = await trace(moving.page, 'Home');
+    const between = r.seen.filter(p => p > .01 && p < .99);
+    assert.ok(between.length >= 3, `fades out over several frames: ${r.seen.slice(0, 12).map(p => p.toFixed(2))}`);
+    assert.ok(r.seen.every((p, i) => i === 0 || p <= r.seen[i - 1]! + 1e-9), 'never jumps back');
+    assert.deepEqual([r.end.p, r.end.target, r.end.visible], [0, 0, false]);
+    assert.match(r.text!, /\d{4}/, 'the slider still names the date');
+    r = await trace(moving.page, 'End');
+    assert.ok(r.seen.filter(p => p > .01 && p < .99).length >= 3, 'grows back in over several frames');
+    assert.deepEqual([r.end.p, r.end.target, r.end.visible], [1, 1, true]);
+    assert.equal(r.label, 'Today');
+    // Ambient motion runs by default and the Store switch turns it off and back on.
+    assert.equal(await moving.page.evaluate(() => (document.getElementById('canvas') as any).vgGraph.ambientActive()), true);
+    await moving.page.click('.nav-item[data-view="settings"]');
+    await moving.page.locator('label:has(#ambient-motion)').click();
+    assert.equal(await moving.page.evaluate(() => localStorage.getItem('vg-motion')), 'off');
+    assert.equal(await moving.page.evaluate(() => (document.getElementById('canvas') as any).vgGraph.ambientActive()), false);
+    await moving.page.locator('label:has(#ambient-motion)').click();
+    assert.equal(await moving.page.evaluate(() => localStorage.getItem('vg-motion')), null);
+    await moving.ctx.close();
+
+    const reduced = await graphPage({ reducedMotion: 'reduce' });
+    r = await trace(reduced.page, 'Home');
+    assert.equal(r.seen[0], 0, 'reduced motion: gone on the first frame');
+    assert.ok(r.seen.every(p => p === 0));
+    assert.equal(await reduced.page.evaluate(() => (document.getElementById('canvas') as any).vgGraph.ambientActive()), false);
+    await reduced.ctx.close();
+
+    const still = await graphPage({}, '?still');
+    assert.equal(await still.page.evaluate(() => (document.getElementById('canvas') as any).vgGraph.ambientActive()), false, '?still holds the picture');
+    await still.ctx.close();
   });
 
   assert.deepEqual(problems, []);

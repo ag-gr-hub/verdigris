@@ -35,7 +35,14 @@ Tick the box at the start of rows to select several, or the box above the list t
 
 ![Task board for one project with an Open and a Done column](screenshots/tasks.png)
 
-**Graph** connects projects, findings and terms shared between projects. Search for a node, filter by project, and inspect the selection. Drag the background to pan, scroll to zoom, or use the fit control to see the full layout. Shapes distinguish kinds and colour shows age. Replay the graph over finding dates with the time slider. A capped graph reports truncation.
+**Graph** connects projects, findings and terms shared between projects. Search for a node, filter by project, and inspect the selection. Drag the background to pan, scroll to zoom, or use the fit control to see the full layout. A capped graph reports truncation.
+
+- Each project is a hub sized by its findings. Its ring is split by finding type, its core shows the average age and the count, and a copper dot marks findings waiting in review. Related projects sit closer together, and the layout turns to fit a wide or a tall screen.
+- Findings circle their project; shape is the type, a ring marks a pinned finding, and a hollow mark a superseded or retracted one. Terms shared across projects are joined to them by faint curves that light up when you hover or select either end. The rest of the graph dims while something is in focus.
+- Colour is age, from copper when new to verdigris. The scale is the store's own: it runs from the first finding to today, or over three weeks for a younger store, and the legend under Age gives the dates. The same finding can look newer in a store with years of history than in one with weeks.
+- The time slider replays the graph over finding dates. Findings fade and grow in as the date passes them, colours drift as they age, and arrivals during playback get a short pulse. The slider names the date for screen readers, and the end of the replay reads Today.
+
+With **Ambient motion** on (Store view, on by default), the graph moves a little at rest: projects drift by a pixel, hub glows breathe, light travels along the links of what is in focus, and the newest findings shimmer copper. It runs at a low frame rate, slows after ten seconds without input and stops after a minute; it pauses when the tab is hidden or the graph is off screen. Reduced motion in the system turns ambient motion and every graph transition off, so the replay steps a month at a time. Adding `?still` to the viewer's address does the same for ambient motion and entrances only, for screenshots and tests.
 
 ![Graph of five projects, their findings and shared terms](screenshots/graph.png)
 

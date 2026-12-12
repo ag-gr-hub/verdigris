@@ -76,6 +76,11 @@
   --graph-term: color-mix(in srgb, var(--vg-paper) 85%, var(--vg-ramp-weathered));
   --graph-term-line: color-mix(in srgb, var(--vg-paper) 35%, var(--vg-ramp-weathered));
   --graph-hub: var(--vg-accent);
+  /* Hub depth, the colour of links that light up around the focus, and the count printed
+     on a hub's core, which sits on any step of the age ramp. */
+  --graph-shadow: color-mix(in srgb, var(--vg-ink) 16%, transparent);
+  --graph-flow: var(--vg-accent);
+  --graph-core-text: var(--vg-surface);
 
   /* Patina: a faint noise in verdigris and two blooms of oxidation. Off for high contrast. */
   --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .09 0 0 0 0 .376 0 0 0 0 .31 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.22'/%3E%3C/svg%3E");
@@ -131,6 +136,8 @@
   --graph-bg: color-mix(in srgb, var(--vg-paper) 60%, var(--vg-surface));
   --graph-term: var(--surface-3);
   --graph-term-line: color-mix(in srgb, var(--vg-surface) 55%, var(--vg-line));
+  --graph-shadow: color-mix(in srgb, black 42%, transparent);
+  --graph-core-text: var(--vg-paper);
 
   --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .533 0 0 0 0 .816 0 0 0 0 .694 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.12'/%3E%3C/svg%3E");
   --page-texture:
@@ -650,6 +657,7 @@ input[type="range"]:focus-visible::-webkit-slider-thumb { outline: 2px solid var
 .legend .panel-title:not(:first-child) { margin-top: var(--s2); }
 .legend-ramp { height: 8px; border-radius: 4px; }
 .legend-ticks { display: flex; justify-content: space-between; font-size: var(--fs-xs); color: var(--text-3); margin-top: -2px; }
+.legend-note { font-size: var(--fs-xs); color: var(--text-3); margin-top: 2px; }
 .node-detail { display: grid; gap: var(--s2); font-size: var(--fs-md); overflow-wrap: anywhere; }
 .node-detail .row-meta { gap: 6px; }
 .node-detail .node-text { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
@@ -658,8 +666,16 @@ input[type="range"]:focus-visible::-webkit-slider-thumb { outline: 2px solid var
 .legend-types { grid-template-columns: 1fr 1fr; }
 .legend-list li { display: flex; align-items: center; gap: var(--s2); }
 .legend-list .glyph { width: 12px; height: 12px; color: var(--text-2); }
-.key-hub, .key-chip, .key-dim, .key-dash { flex: none; }
-.key-hub { width: 14px; height: 14px; border-radius: 50%; background: var(--graph-hub); box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--age-2), 0 0 0 5px var(--surface), 0 0 0 6px var(--age-0); margin: 0 3px; }
+.key-hub, .key-chip, .key-dim, .key-dash, .key-review, .key-pin { flex: none; }
+/* A small hub: type ring round an age core, as drawn on the canvas. */
+.key-hub {
+  width: 18px; height: 18px; margin: 0 1px; border-radius: 50%; border: 1px solid var(--graph-term-line);
+  background:
+    radial-gradient(circle, var(--age-1) 0 37%, var(--surface) 38% 47%, transparent 48%),
+    conic-gradient(var(--t-decision) 0 32%, var(--surface) 0 34%, var(--t-pitfall) 0 56%, var(--surface) 0 58%, var(--t-pattern) 0 80%, var(--surface) 0 82%, var(--t-bug) 0 98%, var(--surface) 0);
+}
+.key-review { width: 8px; height: 8px; margin: 0 6px; border-radius: 50%; background: var(--copper); box-shadow: 0 0 0 1.5px var(--surface); }
+.key-pin { width: 12px; height: 12px; margin: 0 4px; border-radius: 50%; border: 1.2px solid var(--accent); background: radial-gradient(circle, var(--age-3) 0 32%, transparent 34%); }
 .key-chip { width: 14px; height: 8px; margin: 0 3px; border-radius: 3px; background: var(--graph-term); border: 1px solid var(--graph-term-line); }
 .key-dim { width: 10px; height: 10px; margin: 0 5px; border-radius: 50%; border: 1.5px solid var(--text-3); opacity: .7; }
 .key-dash { width: 18px; height: 0; margin: 0 1px; border-top: 2px dashed var(--danger); }
@@ -1137,3 +1153,5 @@ button.link:hover { text-decoration-color: currentColor; }
 .similar-list { margin: 0; padding-left: var(--s4); display: grid; gap: var(--s1); overflow-wrap: anywhere; }
 .similar-list code { font-size: var(--fs-xs); color: var(--text-3); }
 .similar-actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
+
+.motion-switch { margin-top: var(--s3); }

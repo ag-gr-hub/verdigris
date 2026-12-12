@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Changed
+
+- The viewer's graph is redrawn. Projects are hubs sized by their findings, with a ring split by finding type, a core in the average age with the count, and marks for pinned findings and findings waiting in review. Related projects sit closer and the layout fills wide and tall screens. Shared terms join their projects through faint curves at rest that light up, curved, for whatever is in focus. Project labels never overlap, keep one place, and shorten long names in the middle.
+- Age colour is scaled to the store's own span, from its first finding to today (at least three weeks), and changes continuously instead of in five steps. The legend gives the dates.
+- The time slider eases: findings fade and grow in, colours drift, and arrivals during playback pulse. Keyboard and screen reader behaviour and the end state are unchanged; with reduced motion the replay steps as before.
+
+### Added
+
+- **Ambient motion** in the Store view, on by default: a slight drift, breathing hub glows, light along focused links and a copper shimmer on the newest findings. It pauses when the tab is hidden or the graph is off screen, slows and then stops without input, and is off with reduced motion or `?still` in the viewer's address.
+
+### Fixed
+
+- `docs/brand/record-patina.mjs` pauses the page clock, so the GIF is the same on every run.
+
 ## 0.1.0 - 2026-12-09
 
 ### Changed

@@ -160,7 +160,7 @@ async function shoot(url) {
     page.on('pageerror', e => errors.push(String(e)));
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     await page.addInitScript(() => { try { localStorage.setItem('vg-theme', 'light'); } catch { /* storage blocked */ } });
-    await page.goto(url);
+    await page.goto(url.replace('/#', '/?still#'));   // ambient motion off, so the graph is the same every run
     await page.evaluate(() => document.documentElement.style.setProperty('--noise', 'none'));
     const view = async name => {
       await page.locator(`.nav-item[data-view="${name}"]`).click();

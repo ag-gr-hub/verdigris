@@ -210,6 +210,8 @@
         <section class="panel settings-panel" aria-labelledby="st-theme">
           <h2 class="panel-title" id="st-theme">Appearance</h2>
           <div class="segmented" role="radiogroup" aria-label="Theme" id="theme-seg"></div>
+          <label class="switch motion-switch"><input type="checkbox" role="switch" id="ambient-motion" checked><span class="track" aria-hidden="true"></span><span>Ambient motion</span></label>
+          <p class="panel-note">A slow drift and glow in the graph, and light along the links of what you point at. Off when your system asks for reduced motion, and paused when the graph is hidden or you stop using the page.</p>
         </section>
         <section class="panel settings-panel" aria-labelledby="st-config">
           <h2 class="panel-title" id="st-config">Settings</h2>
@@ -287,12 +289,15 @@
           <div class="panel legend">
             <h2 class="panel-title">Age</h2>
             <div class="legend-ramp" aria-hidden="true"></div>
-            <div class="legend-ticks"><span>now</span><span>6 months</span><span>1 year+</span></div>
+            <div class="legend-ticks" id="legend-ticks"><span>new</span><span></span><span>oldest</span></div>
+            <p class="legend-note" id="legend-span">Scaled to this store</p>
             <h2 class="panel-title">Finding type</h2>
             <ul class="legend-list legend-types" id="swatches"></ul>
             <h2 class="panel-title">Structure</h2>
             <ul class="legend-list" id="shapes">
-              <li><span class="key-hub" aria-hidden="true"></span>Project, rings grow with findings</li>
+              <li><span class="key-hub" aria-hidden="true"></span>Project: ring by finding type, core by average age</li>
+              <li><span class="key-review" aria-hidden="true"></span>Findings waiting in review</li>
+              <li><span class="key-pin" aria-hidden="true"></span>Pinned finding</li>
               <li><span class="key-chip" aria-hidden="true"></span>Term shared across projects</li>
               <li><span class="key-dim" aria-hidden="true"></span>Superseded or retracted</li>
               <li><span class="key-dash" aria-hidden="true"></span>Contradicts</li>

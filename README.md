@@ -221,7 +221,7 @@ Claude Code and Codex CLI configuration has been checked with the running client
 
 ## Why “Verdigris”?
 
-Verdigris is the green patina copper takes on as it weathers. The graph uses it for the age of a finding: new findings appear copper and turn green over a year. Age changes the colour, not the truth: an old decision can still rank first. [Why “Verdigris”](https://ag-gr-hub.github.io/verdigris/about/)
+Verdigris is the green patina copper takes on as it weathers. The graph uses it for the age of a finding: new findings appear copper and turn green as the store's history goes on. Age changes the colour, not the truth: an old decision can still rank first. [Why “Verdigris”](https://ag-gr-hub.github.io/verdigris/about/)
 
 ![Graph replay of thirteen months of findings weathering from copper to green](https://ag-gr-hub.github.io/verdigris/files/docs/screenshots/patina.gif)
 
