@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { changelogSection, checkRelease } from '../scripts/check-release.mjs';
+import { changelogSection, checkCi, checkRelease } from '../scripts/check-release.mjs';
 
 const repo = resolve(import.meta.dirname, '..');
 const script = join(repo, 'scripts/check-release.mjs');
@@ -67,6 +67,69 @@ test('the commit must be on main and the version not on npm', () => {
   assert.match(checkRelease({ ...facts, published: null }).problems.join(), /Could not ask npm/);
 });
 
+// The CI gate, against a stubbed GitHub API and clock.
+const SHA = 'a'.repeat(40);
+function stubGitHub(sequence: unknown[][]) {
+  const urls: string[] = [];
+  let t = 0, i = 0;
+  return {
+    urls,
+    opts: {
+      api: 'https://api.example/', repository: 'owner/repo', token: 'secret-token', sha: SHA, pollMs: 30e3, waitMs: 10 * 60e3,
+      now: () => t,
+      sleep: async (ms: number) => { t += ms; },
+      fetch: async (url: string, init: { headers: Record<string, string> }) => {
+        urls.push(url);
+        assert.equal(init.headers.authorization, 'Bearer secret-token');
+        const runs = sequence[Math.min(i++, sequence.length - 1)];
+        return { ok: true, status: 200, json: async () => ({ workflow_runs: runs }) };
+      },
+    },
+  };
+}
+const run = (status: string, conclusion: string | null, extra = {}) => ({ head_sha: SHA, status, conclusion, html_url: 'https://ci/1', created_at: '2027-01-15T10:00:00Z', run_attempt: 1, ...extra });
+
+test('CI gate: a successful run on main for the commit passes', async () => {
+  const gh = stubGitHub([[run('completed', 'success')]]);
+  const r = await checkCi(gh.opts);
+  assert.match(r.ok, /passed on main/);
+  const url = new URL(gh.urls[0]!);
+  assert.equal(url.pathname, '/repos/owner/repo/actions/workflows/ci.yml/runs');
+  assert.equal(url.searchParams.get('head_sha'), SHA);
+  assert.equal(url.searchParams.get('event'), 'push');
+  assert.equal(url.searchParams.get('branch'), 'main');
+});
+
+test('CI gate: waits for a run in progress, then takes its result', async () => {
+  const gh = stubGitHub([[run('queued', null)], [run('in_progress', null)], [run('completed', 'success')]]);
+  assert.ok((await checkCi(gh.opts)).ok);
+  assert.equal(gh.urls.length, 3);
+  const failing = stubGitHub([[run('in_progress', null)], [run('completed', 'failure')]]);
+  assert.match((await checkCi(failing.opts)).problem, /concluded "failure"/);
+});
+
+test('CI gate: gives up after the wait, and refuses a missing run after a short grace', async () => {
+  const slow = stubGitHub([[run('in_progress', null)]]);
+  assert.match((await checkCi(slow.opts)).problem, /not finished after 10 minutes/);
+  const missing = stubGitHub([[]]);
+  assert.match((await checkCi(missing.opts)).problem, /No CI \(ci.yml\) run/);
+  assert.ok(missing.urls.length <= 6, 'a missing run is not waited for the whole time');
+  const dry = stubGitHub([[]]);
+  const r = await checkCi({ ...dry.opts, missing: 'warn' });
+  assert.match(r.warning, /No CI/);
+  assert.equal(r.problem, undefined);
+});
+
+test('CI gate: the newest run counts, runs for other commits do not, and errors refuse', async () => {
+  const gh = stubGitHub([[run('completed', 'failure', { created_at: '2027-01-15T09:00:00Z' }), run('completed', 'success', { created_at: '2027-01-15T11:00:00Z' }), run('completed', 'success', { head_sha: 'b'.repeat(40) })]]);
+  assert.ok((await checkCi(gh.opts)).ok);
+  const other = stubGitHub([[run('completed', 'success', { head_sha: 'b'.repeat(40) })]]);
+  assert.match((await checkCi(other.opts)).problem, /No CI/);
+  const denied = { ...stubGitHub([]).opts, fetch: async () => ({ ok: false, status: 403, json: async () => ({}) }) };
+  assert.match((await checkCi(denied)).problem, /answered 403/);
+  assert.match((await checkCi({ ...stubGitHub([]).opts, token: '' })).problem, /GITHUB_TOKEN/);
+});
+
 // End to end: a throwaway repository and a stub registry that knows one version.
 test('the script checks a real repository against a registry', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'verdigris release '));
@@ -107,6 +170,31 @@ test('the script checks a real repository against a registry', async t => {
 
   r = await run('--tag', 'v1.2.0', '--ref', 'side');
   assert.equal(r.code, 1); assert.match(r.out, /not on main/);
+
+  // --require-ci asks the GitHub API for the tagged commit's CI run.
+  const tagged = execFileSync('git', ['rev-parse', 'v1.2.0^{commit}'], { cwd: dir, encoding: 'utf8' }).trim();
+  let conclusion = 'success';
+  const github = createServer((req, res) => {
+    const url = new URL(req.url || '', 'http://x');
+    const ok = url.pathname === '/repos/owner/repo/actions/workflows/ci.yml/runs' && req.headers.authorization === 'Bearer stub-token';
+    res.writeHead(ok ? 200 : 404, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ workflow_runs: ok && url.searchParams.get('head_sha') === tagged && conclusion !== 'none' ? [{ head_sha: tagged, status: 'completed', conclusion, html_url: 'https://ci/run', created_at: '2027-01-15T10:00:00Z' }] : [] }));
+  });
+  await new Promise<void>(ok => github.listen(0, '127.0.0.1', ok));
+  t.after(() => github.close());
+  const ci = ['--require-ci', '--api-url', `http://127.0.0.1:${(github.address() as AddressInfo).port}`, '--repository', 'owner/repo', '--ci-wait', '0'];
+  env.GITHUB_TOKEN = 'stub-token';
+  r = await run('--tag', 'v1.2.0', ...ci);
+  assert.equal(r.code, 0, r.out); assert.match(r.out, /CI \(ci.yml\) passed/);
+  assert.doesNotMatch(r.out, /stub-token/);
+  conclusion = 'failure';
+  r = await run('--tag', 'v1.2.0', ...ci);
+  assert.equal(r.code, 1); assert.match(r.out, /concluded "failure"/);
+  conclusion = 'none';   // no run listed: a dry run on a branch warns, a release refuses
+  r = await run('--tag', 'v1.2.0', ...ci, '--ci-missing', 'warn');
+  assert.equal(r.code, 0, r.out); assert.match(r.out, /Warning: No CI/);
+  r = await run('--tag', 'v1.2.0', ...ci);
+  assert.equal(r.code, 1); assert.match(r.out, /No CI \(ci.yml\) run/);
 
   known.add('1.2.0');
   r = await run('--tag', 'v1.2.0');

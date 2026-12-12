@@ -2,6 +2,7 @@
 //
 //   node scripts/check-release.mjs --tag v0.2.0 [--ref <commit>] [--main origin/main]
 //        [--notes-out notes.md] [--github-output "$GITHUB_OUTPUT"] [--registry <url>] [--repo <dir>]
+//        [--require-ci [--ci-workflow ci.yml] [--ci-wait 1800] [--ci-missing warn]]
 //
 // It refuses unless:
 // - the tag is v + the version in package.json, exactly (v1.2.3, or v1.2.3-rc.1 for a
@@ -9,7 +10,12 @@
 // - CHANGELOG.md has a dated heading for the version ("## 1.2.3 - 2027-01-15") and an
 //   Unreleased section above it;
 // - the commit (the tag's, or --ref) is reachable from the main branch;
-// - the version is not on npm yet (a 404 from npm view counts as free).
+// - the version is not on npm yet (a 404 from npm view counts as free);
+// - with --require-ci, the CI workflow (ci.yml) ran on a push to main for exactly this
+//   commit and succeeded. A run still queued or in progress is waited for, up to
+//   --ci-wait seconds (default 30 minutes); a failed, cancelled or missing run is refused.
+//   --ci-missing warn reports a missing run without refusing, for dry runs of a branch.
+//   It asks the GitHub API for GITHUB_REPOSITORY with GITHUB_TOKEN (actions: read).
 //
 // A prerelease is published under the dist-tag "next", anything else under "latest".
 // With --notes-out it writes the changelog section for the GitHub release; with
@@ -105,7 +111,46 @@ function isPublished(name, version, registry) {
   }
 }
 
-export function main(argv = process.argv.slice(2)) {
+// Asks GitHub whether the CI workflow succeeded on a push to main for this commit.
+// Returns { problem } or { warning } or { ok: message }. fetch, sleep and now are
+// injectable for tests. A run not yet listed counts as pending for the first two
+// minutes, since a tag pushed straight after main can beat CI to the queue.
+export async function checkCi({ api, repository, token, sha, workflow = 'ci.yml', branch = 'main', waitMs = 30 * 60e3, pollMs = 30e3,
+  missing = 'fail', fetch = globalThis.fetch, sleep = ms => new Promise(ok => setTimeout(ok, ms)), now = () => Date.now() }) {
+  if (!repository || !token) return { problem: 'Cannot check CI: GITHUB_REPOSITORY and GITHUB_TOKEN are needed.' };
+  const url = `${api.replace(/\/$/, '')}/repos/${repository}/actions/workflows/${encodeURIComponent(workflow)}/runs?` +
+    new URLSearchParams({ head_sha: sha, event: 'push', branch, per_page: '20' });
+  const short = sha.slice(0, 7);
+  const start = now();
+  const grace = Math.min(waitMs, 120e3);
+  for (;;) {
+    let runs;
+    try {
+      const res = await fetch(url, { headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${token}`, 'x-github-api-version': '2022-11-28' } });
+      if (!res.ok) return { problem: `Cannot check CI: GitHub answered ${res.status} for the ${workflow} runs.` };
+      runs = ((await res.json()).workflow_runs || []).filter(r => r.head_sha === sha);
+    } catch (error) {
+      return { problem: `Cannot check CI: ${error.message}.` };
+    }
+    // Newest first; a re-run of the same run counts as that run.
+    runs.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)) || (b.run_attempt || 0) - (a.run_attempt || 0));
+    const run = runs[0];
+    const waited = now() - start;
+    if (run && run.status === 'completed') {
+      if (run.conclusion === 'success') return { ok: `CI (${workflow}) passed on main for ${short}: ${run.html_url}` };
+      return { problem: `CI (${workflow}) on main for ${short} concluded "${run.conclusion}": ${run.html_url}. Fix main and tag a commit whose CI passed.` };
+    }
+    if (!run && (missing === 'warn' || waited >= grace)) {
+      const text = `No CI (${workflow}) run on a push to main for ${short}. Push the commit to main and let CI finish before tagging it.`;
+      return missing === 'warn' ? { warning: text } : { problem: text };
+    }
+    if (waited >= waitMs) return { problem: `CI (${workflow}) on main for ${short} has not finished after ${Math.round(waitMs / 60e3)} minutes${run ? ': ' + run.html_url : ''}.` };
+    console.log(run ? `Waiting for CI (${workflow}) on ${short}: ${run.status}.` : `Waiting for CI (${workflow}) on ${short} to start.`);
+    await sleep(Math.min(pollMs, Math.max(1000, waitMs - waited)));
+  }
+}
+
+export async function main(argv = process.argv.slice(2)) {
   const repo = resolve(arg(argv, 'repo', fileURLToPath(new URL('..', import.meta.url))));
   const pkg = JSON.parse(readFileSync(resolve(repo, 'package.json'), 'utf8'));
   const tag = arg(argv, 'tag', '');
@@ -118,6 +163,23 @@ export function main(argv = process.argv.slice(2)) {
     reachable: isReachable(repo, ref, arg(argv, 'main', 'origin/main')),
     published: isPublished(pkg.name, pkg.version, arg(argv, 'registry', '')),
   });
+  if (argv.includes('--require-ci')) {
+    let sha = '';
+    try { sha = git(repo, 'rev-parse', '--verify', ref + '^{commit}'); } catch { /* reported below */ }
+    const ci = sha ? await checkCi({
+      api: arg(argv, 'api-url', process.env.GITHUB_API_URL || 'https://api.github.com'),
+      repository: arg(argv, 'repository', process.env.GITHUB_REPOSITORY || ''),
+      token: process.env.GITHUB_TOKEN || '',
+      sha,
+      workflow: arg(argv, 'ci-workflow', 'ci.yml'),
+      waitMs: Number(arg(argv, 'ci-wait', '1800')) * 1000,
+      pollMs: Number(arg(argv, 'ci-poll', '30')) * 1000,
+      missing: arg(argv, 'ci-missing', 'fail'),
+    }) : { problem: `Cannot check CI: ${ref} is not a commit.` };
+    if (ci.problem) result.problems.push(ci.problem);
+    if (ci.warning) console.log('Warning: ' + ci.warning);
+    if (ci.ok) console.log(ci.ok);
+  }
   if (result.problems.length) {
     console.error(`Cannot release ${tag || '(no tag)'}:\n` + result.problems.map(p => '- ' + p).join('\n'));
     return 1;
@@ -130,4 +192,4 @@ export function main(argv = process.argv.slice(2)) {
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().then(code => { process.exitCode = code; });

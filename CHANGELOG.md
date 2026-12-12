@@ -4,7 +4,7 @@
 
 ### Added
 
-- Pushing a tag `vX.Y.Z` publishes that version to npm through the Publish workflow, with npm trusted publishing and provenance, after checking the tag, the changelog, that the commit is on `main` and that the version is new, and running the full tests. An optional `npm` environment gates it on approval. The GitHub release is created from the changelog. `scripts/check-release.mjs` runs the same checks locally. See `RELEASING.md`.
+- Pushing a tag `vX.Y.Z` publishes that version to npm through the Publish workflow, with npm trusted publishing and provenance, after checking the tag, the changelog, that the commit is on `main`, that CI passed on `main` for that commit on every platform, and that the version is new, and running the full tests. A token is used only if the `NPM_TOKEN` secret is set. An optional `npm` environment gates it on approval. The GitHub release is created from the changelog. `scripts/check-release.mjs` runs the same checks locally. See `RELEASING.md`.
 
 ## 0.1.1 - 2026-12-11
 

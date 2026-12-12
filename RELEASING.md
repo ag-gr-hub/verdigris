@@ -52,7 +52,8 @@ The [Publish workflow](.github/workflows/publish.yml) checks the tag, builds, te
    - the tag is `v` plus the version in `package.json`;
    - `CHANGELOG.md` has a dated heading `## 0.2.0 - YYYY-MM-DD` and an `Unreleased` section above it;
    - the tagged commit is on `main`;
-   - that version is not on npm yet.
+   - that version is not on npm yet;
+   - the CI workflow (Linux, macOS and Windows on Node.js 22 and 24) passed on a push to `main` for exactly the tagged commit. A CI run still in progress is waited for, up to 30 minutes; a failed, cancelled or missing run refuses the release. So push `main`, let CI go green, then push the tag. Locally, add `--require-ci` with `GITHUB_TOKEN` and `GITHUB_REPOSITORY=ag-gr-hub/verdigris` set to check this too.
 
    A prerelease version such as `0.2.0-rc.1`, tagged `v0.2.0-rc.1`, is published under the npm dist-tag `next` and marked as a prerelease on GitHub; anything else goes to `latest`. Tags of any other shape are refused.
 3. It then builds, typechecks, runs the full tests including the browser suite and the package check, and lists what will ship.
@@ -72,12 +73,19 @@ npm trusted publishers can only be configured on npmjs.com after the package exi
    - Repository: `verdigris`
    - Workflow filename: `publish.yml`
    - Environment name: `npm` (optional; leave it empty to allow any)
-2. Save. The workflow then publishes with a short-lived OIDC token and no stored secret, and npm shows provenance for each version.
+2. Save. The workflow then publishes with a short-lived OIDC token and no stored secret, and npm shows provenance for each version. npm does not check these fields when you save them: a mismatch shows up only at publish time, as `ENEEDAUTH` or `E404`.
+
+What trusted publishing needs, all of which the workflow and the package already have: a GitHub-hosted runner (self-hosted runners are not supported), `id-token: write` on the publishing job, npm 11.5.1 or newer (the workflow upgrades npm when Node.js 22's is older) on Node.js 22.14 or newer, `repository.url` in `package.json` matching this repository exactly, and the workflow file named `publish.yml`. Every field is case-sensitive. A newly configured trusted publisher must complete a publish within two days or it expires.
 3. Optionally, under **Settings → Publishing access**, require two-factor authentication and disallow tokens, so only the trusted publisher can publish.
 
 To require approval before each publish, in GitHub open **Settings → Environments → New environment**, name it `npm`, tick **Required reviewers** and add yourself. The workflow creates the environment on first use if it does not exist, and runs without waiting when it has no protection rules.
 
-If you would rather use a token, create a granular access token on npmjs.com with publish rights to `verdigris`, and add it as the repository or `npm` environment secret `NPM_TOKEN`. npm uses it only when trusted publishing is not configured. Prefer trusted publishing: no secret to leak or rotate.
+The publish job has two mutually exclusive steps, and the `NPM_TOKEN` secret decides which runs:
+
+- **Trusted publishing**, the default, runs when `NPM_TOKEN` is not set. No token is set anywhere: the workflow does not use setup-node's `registry-url`, whose `.npmrc` would carry `_authToken=${NODE_AUTH_TOKEN}`, so nothing can stand in the way of npm's OIDC exchange.
+- **Token**, opt-in, runs only when the `NPM_TOKEN` secret is set and not empty. The token goes into a temporary `.npmrc` used by that step alone and is never printed.
+
+To use a token instead, create a granular access token on npmjs.com with publish rights to `verdigris`, and add it as the repository or `npm` environment secret `NPM_TOKEN`. Remove the secret to go back to trusted publishing. Prefer trusted publishing: there is no secret to leak or rotate, and with **Settings → Publishing access** set to disallow tokens, a leaked token cannot publish.
 
 ## Publishing by hand (first release, or fallback)
 

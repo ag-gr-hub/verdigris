@@ -33,6 +33,9 @@ jobs:
   check:
     name: Check, build and test
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read   # read the CI workflow's runs for the tagged commit
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       ref: ${{ steps.tag.outputs.ref }}
@@ -54,18 +57,29 @@ jobs:
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
         run: |
+          ci_missing=fail
           if [ -n "$INPUT_TAG" ]; then tag="$INPUT_TAG"; ref="refs/tags/$INPUT_TAG"
           elif [ "$REF_TYPE" = tag ]; then tag="$REF_NAME"; ref="refs/tags/$REF_NAME"
-          elif [ "$DRY_RUN" = true ]; then tag="v$(node -p 'require("./package.json").version')"; ref=HEAD
+          elif [ "$DRY_RUN" = true ]; then tag="v$(node -p 'require("./package.json").version')"; ref=HEAD; ci_missing=warn
           else echo "::error::A real publish needs a tag: push one, or pick it in the tag field."; exit 1
           fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          {
+            echo "tag=$tag"
+            echo "ref=$ref"
+            echo "ci_missing=$ci_missing"
+          } >> "$GITHUB_OUTPUT"
+      # Also requires the full CI (ci.yml: Linux, macOS and Windows on Node 22 and 24) to
+      # have passed on main for this exact commit, waiting up to 30 minutes for a run in
+      # progress. A dry run on a branch only warns when there is no such run.
       - id: release
-        run: node scripts/check-release.mjs --tag "$TAG" --ref "$REF" --main origin/main --github-output "$GITHUB_OUTPUT"
+        run: >-
+          node scripts/check-release.mjs --tag "$TAG" --ref "$REF" --main origin/main
+          --require-ci --ci-wait 1800 --ci-missing "$CI_MISSING" --github-output "$GITHUB_OUTPUT"
         env:
           TAG: ${{ steps.tag.outputs.tag }}
           REF: ${{ steps.tag.outputs.ref }}
+          CI_MISSING: ${{ steps.tag.outputs.ci_missing }}
+          GITHUB_TOKEN: ${{ github.token }}
       - run: npm ci
       - run: npm run build
       - run: npm run typecheck
@@ -108,15 +122,22 @@ jobs:
     permissions:
       contents: read
       id-token: write   # npm trusted publishing and provenance
+    env:
+      # Whether the optional token fallback is set up. The token itself is only given to
+      # the step that uses it.
+      HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.check.outputs.ref == 'HEAD' && github.sha || needs.check.outputs.ref }}
           fetch-depth: 0
+      # No registry-url: it would write an .npmrc with _authToken=${NODE_AUTH_TOKEN}, and a
+      # token, even an empty one, must not stand in the way of trusted publishing. npm uses
+      # registry.npmjs.org by default. No cache input: setup-node advises against caching
+      # in a publishing job, and v4 only caches when asked.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          registry-url: https://registry.npmjs.org
       # Trusted publishing needs npm 11.5.1 or newer; Node 22 ships npm 10.
       - name: Use npm 11
         run: |
@@ -129,12 +150,27 @@ jobs:
           TAG: ${{ needs.check.outputs.tag }}
           REF: ${{ needs.check.outputs.ref }}
       - run: npm ci
-      # npm tries trusted publishing (OIDC) first. NODE_AUTH_TOKEN is used only when no
-      # trusted publisher is configured on npmjs.com and the NPM_TOKEN secret exists.
-      - name: npm publish
+      # The default: trusted publishing. npm exchanges the job's OIDC token for a
+      # short-lived publish token; no token is stored or set anywhere. Provenance comes with it.
+      - name: npm publish (trusted publishing)
+        if: env.HAS_NPM_TOKEN != 'true'
         run: |
           if [ "$DRY_RUN" = true ]; then dry=--dry-run; else dry=; fi
           npm publish --access public --provenance --tag "$NPM_TAG" $dry
+        env:
+          NPM_TAG: ${{ needs.check.outputs.npm_tag }}
+      # Opt-in fallback, only when the NPM_TOKEN secret is set: the token goes into an .npmrc
+      # of its own, read from the environment by npm, and is never printed.
+      - name: npm publish (NPM_TOKEN)
+        if: env.HAS_NPM_TOKEN == 'true'
+        run: |
+          if [ "$DRY_RUN" = true ]; then dry=--dry-run; else dry=; fi
+          npmrc="$RUNNER_TEMP/npm-token.npmrc"
+          # Single quotes on purpose: npm expands ${NODE_AUTH_TOKEN} itself when it reads the file.
+          # shellcheck disable=SC2016
+          printf '%s\n' '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' > "$npmrc"
+          NPM_CONFIG_USERCONFIG="$npmrc" npm publish --access public --provenance --tag "$NPM_TAG" $dry
+          rm -f "$npmrc"
         env:
           NPM_TAG: ${{ needs.check.outputs.npm_tag }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
