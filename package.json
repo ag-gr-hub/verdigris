@@ -1,6 +1,6 @@
 {
   "name": "verdigris",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Project memory in plain Markdown: findings, tasks and session notes in a local Git-backed store, with a CLI, an MCP server, prompt hooks and a local web viewer.",
   "keywords": [
     "memory",

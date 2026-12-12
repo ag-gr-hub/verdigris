@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.1 - 2026-12-11
+
 ### Changed
 
 - The viewer's graph is redrawn. Projects are hubs sized by their findings, with a ring split by finding type, a core in the average age with the count, and marks for pinned findings and findings waiting in review. Related projects sit closer and the layout fills wide and tall screens. Shared terms join their projects through faint curves at rest that light up, curved, for whatever is in focus. Project labels never overlap, keep one place, and shorten long names in the middle.
